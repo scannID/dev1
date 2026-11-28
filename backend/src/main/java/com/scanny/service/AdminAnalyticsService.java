@@ -41,6 +41,10 @@ public class AdminAnalyticsService {
     private final OrderRepository orderRepository;
     private final QrScanEventRepository qrScanEventRepository;
     private final BusinessRepository businessRepository;
+    private final QrScanAuditRepository qrScanAuditRepository;
+    private final PropertyViewPaymentRepository propertyViewPaymentRepository;
+    private final RentPaymentRepository rentPaymentRepository;
+    private final RentPropertyRepository rentPropertyRepository;
 
     public AdminAnalyticsService(
         TicketRepository ticketRepository,
@@ -51,7 +55,11 @@ public class AdminAnalyticsService {
         DeviceTransactionRepository deviceTransactionRepository,
         OrderRepository orderRepository,
         QrScanEventRepository qrScanEventRepository,
-        BusinessRepository businessRepository
+        BusinessRepository businessRepository,
+        QrScanAuditRepository qrScanAuditRepository,
+        PropertyViewPaymentRepository propertyViewPaymentRepository,
+        RentPaymentRepository rentPaymentRepository,
+        RentPropertyRepository rentPropertyRepository
     ) {
         this.ticketRepository = ticketRepository;
         this.ticketScanRepository = ticketScanRepository;
@@ -62,6 +70,10 @@ public class AdminAnalyticsService {
         this.orderRepository = orderRepository;
         this.qrScanEventRepository = qrScanEventRepository;
         this.businessRepository = businessRepository;
+        this.qrScanAuditRepository = qrScanAuditRepository;
+        this.propertyViewPaymentRepository = propertyViewPaymentRepository;
+        this.rentPaymentRepository = rentPaymentRepository;
+        this.rentPropertyRepository = rentPropertyRepository;
     }
 
     @Transactional(readOnly = true)
@@ -420,9 +432,63 @@ public class AdminAnalyticsService {
 
     @Transactional(readOnly = true)
     public AdminAnalyticsDtos.ScansOrdersSeries getScansOrders(String range) {
-        String normalized = range == null ? "daily" : range.toLowerCase(Locale.ROOT);
+        String normalized = normalizeScansRange(range);
         Instant now = Instant.now();
-        Instant lookback = switch (normalized) {
+        Instant lookback = lookbackFor(normalized, now);
+
+        List<Instant> scanAts = new ArrayList<>();
+        scanAts.addAll(ticketScanRepository.findScannedAtsAfter(lookback));
+        scanAts.addAll(qrScanEventRepository.findScannedAtsAfter(lookback));
+        List<Instant> orderAts = orderRepository.findCreatedAtsAfter(lookback);
+
+        return buildScansOrdersSeries(normalized, scanAts, orderAts, now);
+    }
+
+    /**
+     * Gate / vacant-unit interest: view attempts + completed viewing-fee payments.
+     * Falls back to PROPERTY_VIEW audit rows when payment rows are sparse.
+     */
+    @Transactional(readOnly = true)
+    public AdminAnalyticsDtos.ScansOrdersSeries getPropertyGateScans(String range) {
+        String normalized = normalizeScansRange(range);
+        Instant now = Instant.now();
+        Instant lookback = lookbackFor(normalized, now);
+
+        List<Instant> scanAts = new ArrayList<>(propertyViewPaymentRepository.findCreatedAtsAfter(lookback));
+        if (scanAts.isEmpty()) {
+            scanAts.addAll(qrScanAuditRepository.findScannedAtsByTokenTypeAfter("PROPERTY_VIEW", lookback));
+        }
+        List<Instant> conversionAts = propertyViewPaymentRepository.findCompletedPaidAtsAfter(lookback);
+
+        return buildScansOrdersSeries(normalized, scanAts, conversionAts, now);
+    }
+
+    /**
+     * Rent pay-page QR activity vs completed rent payments.
+     */
+    @Transactional(readOnly = true)
+    public AdminAnalyticsDtos.ScansOrdersSeries getPropertyRentScans(String range) {
+        String normalized = normalizeScansRange(range);
+        Instant now = Instant.now();
+        Instant lookback = lookbackFor(normalized, now);
+
+        List<Instant> scanAts = qrScanAuditRepository.findScannedAtsByTokenTypeAfter("RENT_PAY", lookback);
+        List<Instant> paymentAts = rentPaymentRepository.findCompletedPaidAtsAfter(lookback);
+
+        return buildScansOrdersSeries(normalized, scanAts, paymentAts, now);
+    }
+
+    private static String normalizeScansRange(String range) {
+        if (range == null) return "daily";
+        String normalized = range.toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "hourly", "weekly", "monthly", "yearly", "daily" -> normalized;
+            default -> "daily";
+        };
+    }
+
+    private static Instant lookbackFor(String normalized, Instant now) {
+        return switch (normalized) {
             case "hourly" -> now.minus(24, ChronoUnit.HOURS);
             // Instant does not support ChronoUnit.WEEKS — use days (16 week buckets).
             case "weekly" -> now.minus(16 * 7L, ChronoUnit.DAYS);
@@ -430,12 +496,10 @@ public class AdminAnalyticsService {
             case "yearly" -> now.minus(5 * 365L, ChronoUnit.DAYS);
             default -> now.minus(30, ChronoUnit.DAYS);
         };
+    }
 
-        List<Instant> scanAts = new ArrayList<>();
-        scanAts.addAll(ticketScanRepository.findScannedAtsAfter(lookback));
-        scanAts.addAll(qrScanEventRepository.findScannedAtsAfter(lookback));
-        List<Instant> orderAts = orderRepository.findCreatedAtsAfter(lookback);
-
+    private AdminAnalyticsDtos.ScansOrdersSeries buildScansOrdersSeries(
+            String normalized, List<Instant> scanAts, List<Instant> orderAts, Instant now) {
         return switch (normalized) {
             case "hourly" -> buildHourlySeries(scanAts, orderAts, now);
             case "weekly" -> buildWeeklySeries(scanAts, orderAts, now);

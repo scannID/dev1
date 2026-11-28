@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -43,4 +44,41 @@ public interface QrScanAuditRepository extends JpaRepository<QrScanAudit, Long> 
     @Query("SELECT COUNT(DISTINCT q.ipAddress) FROM QrScanAudit q " +
            "WHERE q.tokenHash = :tokenHash AND q.scannedAt >= :since")
     long countDistinctIpsByTokenHashSince(@Param("tokenHash") String tokenHash, @Param("since") Instant since);
+
+    /** Timestamps for property/rent QR analytics series. */
+    @Query("""
+        SELECT q.scannedAt FROM QrScanAudit q
+        WHERE q.tokenType = :tokenType
+          AND q.scannedAt >= :cutoff
+          AND q.outcome = 'SUCCESS'
+        """)
+    List<Instant> findScannedAtsByTokenTypeAfter(
+            @Param("tokenType") String tokenType,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Query("""
+        SELECT q.scannedAt FROM QrScanAudit q
+        WHERE q.tokenType IN :tokenTypes
+          AND q.scannedAt >= :cutoff
+          AND q.outcome = 'SUCCESS'
+        """)
+    List<Instant> findScannedAtsByTokenTypesAfter(
+            @Param("tokenTypes") Collection<String> tokenTypes,
+            @Param("cutoff") Instant cutoff
+    );
+
+    /** Historical gate scans that were logged as RENT_PAY before PROPERTY_GATE existed. */
+    @Query("""
+        SELECT q.scannedAt FROM QrScanAudit q
+        WHERE q.tokenType = 'RENT_PAY'
+          AND q.outcome = 'SUCCESS'
+          AND q.action = 'ACCESS'
+          AND q.scannedAt >= :cutoff
+          AND q.tokenHash IN :tokenHashes
+        """)
+    List<Instant> findScannedAtsByTokenHashesAfter(
+            @Param("tokenHashes") Collection<String> tokenHashes,
+            @Param("cutoff") Instant cutoff
+    );
 }

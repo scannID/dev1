@@ -16,43 +16,28 @@ export function useCatalog() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (silent = false) => {
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       setError(null)
       setData(await adminApi.catalog.list())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load catalog')
-      setData(null)
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load catalog')
+        setData(null)
+      }
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const response = await adminApi.catalog.list()
-        if (!cancelled) {
-          setData(response)
-          setError(null)
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load catalog')
-          setData(null)
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+    void refresh(false)
+  }, [refresh])
 
-  return { data, loading, error, refresh }
+  useAutoRefresh(() => void refresh(true), 30000)
+
+  return { data, loading, error, refresh: () => refresh(false) }
 }
 
 export function useUsers() {
@@ -60,30 +45,28 @@ export function useUsers() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const response = await adminApi.users.list()
-        if (!cancelled) {
-          setData(response)
-          setError(null)
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load users')
-          setData(null)
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
+  const refresh = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoading(true)
+      setError(null)
+      setData(await adminApi.users.list())
+    } catch (err) {
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load users')
+        setData(null)
       }
-    })()
-    return () => {
-      cancelled = true
+    } finally {
+      if (!silent) setLoading(false)
     }
   }, [])
 
-  return { data, loading, error }
+  useEffect(() => {
+    void refresh(false)
+  }, [refresh])
+
+  useAutoRefresh(() => void refresh(true), 20000)
+
+  return { data, loading, error, refresh: () => refresh(false) }
 }
 
 export function useQrActivity() {
@@ -121,31 +104,28 @@ export function useAuditLog(page = 1, limit = 20) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    ;(async () => {
-      try {
-        const response = await adminApi.audit.list({ page, limit })
-        if (!cancelled) {
-          setData(response)
-          setError(null)
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load audit log')
-          setData(null)
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
+  const refresh = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoading(true)
+      setError(null)
+      setData(await adminApi.audit.list({ page, limit }))
+    } catch (err) {
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load audit log')
+        setData(null)
       }
-    })()
-    return () => {
-      cancelled = true
+    } finally {
+      if (!silent) setLoading(false)
     }
   }, [page, limit])
 
-  return { data, loading, error }
+  useEffect(() => {
+    void refresh(false)
+  }, [refresh])
+
+  useAutoRefresh(() => void refresh(true), 10000)
+
+  return { data, loading, error, refresh: () => refresh(false) }
 }
 
 export function useSystemHealth() {
@@ -153,30 +133,28 @@ export function useSystemHealth() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const response = await adminApi.system.getHealth()
-        if (!cancelled) {
-          setData(response)
-          setError(null)
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load system health')
-          setData(null)
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
+  const refresh = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoading(true)
+      setError(null)
+      setData(await adminApi.system.getHealth())
+    } catch (err) {
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load system health')
+        setData(null)
       }
-    })()
-    return () => {
-      cancelled = true
+    } finally {
+      if (!silent) setLoading(false)
     }
   }, [])
 
-  return { data, loading, error }
+  useEffect(() => {
+    void refresh(false)
+  }, [refresh])
+
+  useAutoRefresh(() => void refresh(true), 30000)
+
+  return { data, loading, error, refresh: () => refresh(false) }
 }
 
 export function useRevenue() {
@@ -360,6 +338,8 @@ export function useBroadcasts() {
     void refresh(false)
   }, [refresh])
 
+  useAutoRefresh(() => void refresh(true), 20000)
+
   const publish = useCallback(
     async (payload: { title: string; body: string; severity?: 'INFO' | 'WARNING' | 'CRITICAL'; expiresAt?: string | null }) => {
       setSaving(true)
@@ -423,6 +403,8 @@ export function useCashCollections() {
   useEffect(() => {
     void refresh(false)
   }, [refresh])
+
+  useAdminMetricsRealtime(() => refresh(true))
 
   return { data, loading, error, refresh: () => refresh(false) }
 }

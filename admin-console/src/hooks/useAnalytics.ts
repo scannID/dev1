@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { adminApi } from '../api/services'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import type {
   TicketAnalytics,
   QuickPaymentAnalytics,
@@ -15,9 +16,9 @@ export function useAnalytics() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const loadAnalytics = useCallback(async () => {
+  const loadAnalytics = useCallback(async (silent = false) => {
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       setError(null)
       const [tickets, quickPayments, devices, revenue] = await Promise.all([
         adminApi.analytics.getTicketAnalytics(),
@@ -31,40 +32,19 @@ export function useAnalytics() {
       setRevenueOverview(revenue)
     } catch (err) {
       console.error('Failed to load analytics:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load analytics')
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load analytics')
+      }
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const [tickets, quickPayments, devices, revenue] = await Promise.all([
-          adminApi.analytics.getTicketAnalytics(),
-          adminApi.analytics.getQuickPaymentAnalytics(),
-          adminApi.analytics.getDeviceAnalytics(),
-          adminApi.analytics.getRevenueOverview(),
-        ])
-        if (cancelled) return
-        setTicketAnalytics(tickets)
-        setQuickPaymentAnalytics(quickPayments)
-        setDeviceAnalytics(devices)
-        setRevenueOverview(revenue)
-        setError(null)
-      } catch (err) {
-        if (cancelled) return
-        console.error('Failed to load analytics:', err)
-        setError(err instanceof Error ? err.message : 'Failed to load analytics')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+    void loadAnalytics(false)
+  }, [loadAnalytics])
+
+  useAutoRefresh(() => void loadAnalytics(true), 30000)
 
   return {
     ticketAnalytics,
@@ -73,7 +53,7 @@ export function useAnalytics() {
     revenueOverview,
     loading,
     error,
-    refresh: loadAnalytics,
+    refresh: () => loadAnalytics(false),
   }
 }
 

@@ -109,9 +109,18 @@ public class PlatformBroadcastService {
 
     @Transactional(readOnly = true)
     public PlatformBroadcastDtos.MerchantBroadcastListResponse listForMerchant() {
-        String userId = requireMerchantUserId();
+        return listForUser("MERCHANTS");
+    }
+
+    @Transactional(readOnly = true)
+    public PlatformBroadcastDtos.MerchantBroadcastListResponse listForPropertyManagers() {
+        return listForUser("PROPERTY_MANAGERS");
+    }
+
+    private PlatformBroadcastDtos.MerchantBroadcastListResponse listForUser(String targetAudience) {
+        String userId = requireUserId();
         Instant now = Instant.now();
-        List<PlatformBroadcast> active = broadcastRepository.findActivePublished(now);
+        List<PlatformBroadcast> active = broadcastRepository.findActivePublishedForAudience(now, targetAudience);
         Set<UUID> ids = active.stream().map(PlatformBroadcast::getId).collect(Collectors.toCollection(HashSet::new));
         Map<UUID, PlatformBroadcastAck> acks = ids.isEmpty()
                 ? Map.of()
@@ -190,6 +199,10 @@ public class PlatformBroadcastService {
 
     private String requireMerchantUserId() {
         merchantAccessService.requireCurrentMerchant();
+        return requireUserId();
+    }
+
+    private String requireUserId() {
         String actorId = merchantAccessService.actorId();
         if (actorId == null || actorId.isBlank() || "anonymous".equals(actorId)) {
             throw new ApiException(401, "Authentication required.");

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { adminApi } from '../api/services'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import type { AdminTicket, CreatedEventSummary, TicketAnalytics } from '../api/types'
 
 export function useTicketing() {
@@ -8,8 +9,8 @@ export function useTicketing() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async (search?: string) => {
-    setLoading(true)
+  const refresh = useCallback(async (search?: string, silent = false) => {
+    if (!silent) setLoading(true)
     setError(null)
     try {
       const [events, analyticsData] = await Promise.all([
@@ -19,19 +20,23 @@ export function useTicketing() {
       setCreatedEvents(events)
       setAnalytics(analyticsData)
     } catch (err) {
-      setCreatedEvents([])
-      setAnalytics(null)
-      setError(err instanceof Error ? err.message : 'Failed to load ticketing data')
+      if (!silent) {
+        setCreatedEvents([])
+        setAnalytics(null)
+        setError(err instanceof Error ? err.message : 'Failed to load ticketing data')
+      }
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void refresh()
+    void refresh(undefined, false)
   }, [refresh])
 
-  return { createdEvents, analytics, loading, error, refresh }
+  useAutoRefresh(() => void refresh(undefined, true), 15000)
+
+  return { createdEvents, analytics, loading, error, refresh: (search?: string) => refresh(search, false) }
 }
 
 export async function loadEventTickets(eventName: string): Promise<AdminTicket[]> {

@@ -104,12 +104,22 @@ public class PostingService {
         this.failureRepo     = failureRepo;
         this.objectMapper    = objectMapper;
         this.jdbc            = jdbc;
-        // Detect DB type once at construction so we never silently swallow real errors
+        // H2 in MODE=PostgreSQL still implements CURRENT_DATABASE(), so that is not a
+        // reliable signal. Use the JDBC product name / URL instead.
         boolean pg = false;
         try {
-            String url = jdbc.queryForObject("SELECT CURRENT_DATABASE()", String.class);
-            pg = url != null; // CURRENT_DATABASE() is PostgreSQL-only
-        } catch (Exception ignored) {}
+            pg = Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) conn -> {
+                String product = conn.getMetaData().getDatabaseProductName();
+                String url = conn.getMetaData().getURL();
+                boolean nameLooksPg = product != null && product.toLowerCase().contains("postgresql");
+                boolean urlLooksPg = url != null && url.toLowerCase().startsWith("jdbc:postgresql:");
+                boolean urlLooksH2 = url != null && url.toLowerCase().startsWith("jdbc:h2:");
+                return nameLooksPg && urlLooksPg && !urlLooksH2;
+            }));
+        } catch (Exception ex) {
+            log.warn("[Accounting] Could not detect DB product; assuming non-Postgres (no advisory locks): {}",
+                    ex.getMessage());
+        }
         this.isPostgres = pg;
         log.info("[Accounting] PostingService initialized. Advisory lock supported: {}", this.isPostgres);
     }

@@ -353,3 +353,60 @@ export interface SubmitMaintenanceRequest {
   tenantName?: string
   tenantPhone?: string
 }
+
+// ── Broadcasts ────────────────────────────────────────────────────────────────
+
+export interface PropertyBroadcast {
+  id: string
+  propertyId: string
+  title: string
+  body: string
+  priority: 'INFO' | 'IMPORTANT' | 'URGENT'
+  sendWhatsApp: boolean
+  sendEmail: boolean
+  scheduledFor: string | null
+  sentAt: string | null
+  targetAudience: 'ALL' | 'OVERDUE' | 'UNIT_IDS'
+  targetUnitIds: string[]
+  recipientsCount: number
+  readCount: number
+  readRate: number
+  cancelled: boolean
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  status: 'DRAFT' | 'SCHEDULED' | 'SENT' | 'CANCELLED'
+}
+
+export interface BroadcastReceipt {
+  id: string
+  tenantId: string
+  tenantName: string
+  unitNumber: string
+  sentAt: string
+  readAt: string | null
+  read: boolean
+  deliveryChannel: string
+  deliveryError: string | null
+}
+
+export interface TenantBroadcastMessage {
+  id: string
+  title: string
+  body: string
+  priority: 'INFO' | 'IMPORTANT' | 'URGENT'
+  sentAt: string
+  readAt: string | null
+  propertyName: string
+}
+
+export interface BroadcastStats {
+  totalBroadcasts: number
+  sentBroadcasts: number
+  scheduledBroadcasts: number
+  draftBroadcasts: number
+  totalRecipients: number
+  totalReads: number
+  averageReadRate: number
+}
+

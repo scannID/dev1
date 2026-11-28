@@ -149,14 +149,18 @@ public class PublicRentController {
             HttpServletRequest request) {
         try {
             RentDtos.TenantPayContext context = rentPaymentService.resolvePayContext(token);
-            
-            // Audit successful access
-            qrAuditService.logSuccess(token, "RENT_PAY", "ACCESS", request, 
-                context.propertyId() != null ? context.propertyId() : null);
-            
+
+            // Property QR = house-hunter "gate" scan (vacant units). Unit/tenant QR = rent pay scan.
+            boolean isGate = "property".equalsIgnoreCase(context.tokenType());
+            String auditType = isGate ? "PROPERTY_GATE" : "RENT_PAY";
+            String entityId = isGate
+                    ? context.propertyId()
+                    : (context.unitId() != null ? context.unitId() : context.propertyId());
+            qrAuditService.logSuccess(token, auditType, "ACCESS", request, entityId);
+
             return context;
         } catch (ApiException e) {
-            // Audit failed access
+            // Unknown token type at failure time — still attribute to rent-pay path by default.
             if (e.getStatus() == 404) {
                 qrAuditService.logInvalid(token, "RENT_PAY", request);
             } else if (e.getStatus() == 410) {

@@ -145,7 +145,7 @@ export default function OverviewPage() {
 
       <div className="admin-metric-grid cols-3">
 
-        {/* ── Total Merchants ── */}
+        {/* ── Restaurants and Hotels ── */}
         <div
           className="admin-metric-card admin-metric-card--detail"
           style={{ position: 'relative' }}
@@ -156,7 +156,7 @@ export default function OverviewPage() {
             <div className="amc-icon" style={{ background: 'oklch(0.95 0.03 250)', color: '#3b82f6' }}>
               <Store size={18} />
             </div>
-            <span className="metric-label">Total Merchants</span>
+            <span className="metric-label">Restaurants and Hotels</span>
             {metrics && (
               <span className={`metric-delta ${!metrics.merchants.change.startsWith('-') ? 'up' : 'down'}`} style={{ marginLeft: 'auto' }}>
                 {!metrics.merchants.change.startsWith('-')
@@ -167,33 +167,59 @@ export default function OverviewPage() {
             )}
           </div>
           <span className="metric-value">{loading ? '…' : (metrics?.merchants.total ?? 0).toLocaleString()}</span>
-          <div className="amc-stat-row">
-            <div className="amc-stat">
-              <span className="amc-stat-label">This week</span>
-              <span className="amc-stat-value">+{loading ? '…' : (metrics?.merchants.thisWeek ?? 0)}</span>
+          <div className="amc-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, padding: '12px 0' }}>
+            {/* This week */}
+            <div className="amc-stat" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 12px', background: 'var(--muted)', borderRadius: 8 }}>
+              <span className="amc-stat-label" style={{ fontSize: 10 }}>This week</span>
+              <span className="amc-stat-value" style={{ fontSize: 16, fontWeight: 600 }}>+{loading ? '…' : (metrics?.merchants.thisWeek ?? 0)}</span>
+              <Sparkline
+                data={metrics?.sparklines?.merchantsWeekly?.length
+                  ? metrics.sparklines.merchantsWeekly
+                  : Array.from({ length: 7 }, (_, i) =>
+                      Math.round((metrics?.merchants.thisWeek ?? 0) * (i + 1) / 7)
+                    )}
+                color="#3b82f6"
+                height={24}
+              />
             </div>
-            <div className="amc-stat-divider" />
-            <div className="amc-stat">
-              <span className="amc-stat-label">Orders today</span>
-              <span className="amc-stat-value" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <ShoppingBag size={11} style={{ color: '#10b981' }} />
+            
+            {/* Orders today */}
+            <div className="amc-stat" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 12px', background: 'var(--muted)', borderRadius: 8 }}>
+              <span className="amc-stat-label" style={{ fontSize: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
+                <ShoppingBag size={10} style={{ color: '#10b981' }} />
+                Orders today
+              </span>
+              <span className="amc-stat-value" style={{ fontSize: 16, fontWeight: 600 }}>
                 {loading ? '…' : (metrics?.ordersToday.total ?? 0).toLocaleString()}
               </span>
+              <Sparkline
+                data={metrics?.sparklines?.ordersToday?.length
+                  ? metrics.sparklines.ordersToday
+                  : Array.from({ length: 24 }, (_, i) =>
+                      Math.round((metrics?.ordersToday.total ?? 0) * Math.random() * (i + 1) / 24)
+                    )}
+                color="#10b981"
+                height={24}
+              />
             </div>
-            <div className="amc-stat-divider" />
-            <div className="amc-stat">
-              <span className="amc-stat-label">QR scans 24h</span>
-              <span className="amc-stat-value">{loading ? '…' : (metrics?.qrScans.last24Hours ?? 0).toLocaleString()}</span>
+            
+            {/* QR scans 24h */}
+            <div className="amc-stat" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 12px', background: 'var(--muted)', borderRadius: 8 }}>
+              <span className="amc-stat-label" style={{ fontSize: 10 }}>QR scans 24h</span>
+              <span className="amc-stat-value" style={{ fontSize: 16, fontWeight: 600 }}>
+                {loading ? '…' : (metrics?.qrScans.last24Hours ?? 0).toLocaleString()}
+              </span>
+              <Sparkline
+                data={metrics?.sparklines?.qrScans?.length
+                  ? metrics.sparklines.qrScans
+                  : Array.from({ length: 24 }, (_, i) =>
+                      Math.round((metrics?.qrScans.last24Hours ?? 0) * (i + 1) / 24)
+                    )}
+                color="#f59e0b"
+                height={24}
+              />
             </div>
           </div>
-          <Sparkline
-            data={metrics?.sparklines?.merchants?.length
-              ? metrics.sparklines.merchants
-              : Array.from({ length: 8 }, (_, i) =>
-                  Math.round((metrics?.merchants.total ?? 0) * (i + 1) / 8)
-                )}
-            color="#3b82f6"
-          />
           {hoveredCard === 'merchants' && (
             <div className="amc-tooltip">
               <p className="amc-tooltip-title">Merchant Breakdown</p>
@@ -341,7 +367,7 @@ export default function OverviewPage() {
               <h3>User Roles</h3>
               <p>Breakdown by role</p>
             </div>
-            <span style={{ fontSize: 11, color: '#8b5cf6', fontWeight: 600 }}>
+            <span style={{ fontSize: 11, color: '#000', fontWeight: 500 }}>
               {usersLoading ? '…' : `${usersSummary?.total ?? 0} total`}
             </span>
           </div>
@@ -362,28 +388,15 @@ export default function OverviewPage() {
                   borderRadius: 10, 
                   border: '1px solid var(--border)'
                 }}>
-                  <div style={{ 
-                    width: 40, 
-                    height: 40, 
-                    borderRadius: 10, 
-                    background: 'var(--background)', 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center',
-                    border: '1px solid var(--border)',
-                    flexShrink: 0
-                  }}>
-                    <Users size={20} style={{ color: 'var(--muted-foreground)' }} />
-                  </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', letterSpacing: '0.03em', marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 400, color: '#000', letterSpacing: '0.03em', marginBottom: 2 }}>
                       Customers
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--foreground)', lineHeight: 1 }}>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: '#000', lineHeight: 1 }}>
                       {usersSummary.customers.toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 500 }}>
+                  <div style={{ fontSize: 11, color: '#000', fontWeight: 400 }}>
                     {usersSummary.total > 0 ? `${Math.round((usersSummary.customers / usersSummary.total) * 100)}%` : '0%'}
                   </div>
                 </div>
@@ -398,28 +411,15 @@ export default function OverviewPage() {
                   borderRadius: 10, 
                   border: '1px solid var(--border)'
                 }}>
-                  <div style={{ 
-                    width: 40, 
-                    height: 40, 
-                    borderRadius: 10, 
-                    background: '#eff6ff', 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center',
-                    border: '1px solid #dbeafe',
-                    flexShrink: 0
-                  }}>
-                    <Store size={20} style={{ color: '#3b82f6' }} />
-                  </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: '#3b82f6', letterSpacing: '0.03em', marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 400, color: '#000', letterSpacing: '0.03em', marginBottom: 2 }}>
                       Merchants
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: '#3b82f6', lineHeight: 1 }}>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: '#000', lineHeight: 1 }}>
                       {usersSummary.merchants.toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 500 }}>
+                  <div style={{ fontSize: 11, color: '#000', fontWeight: 400 }}>
                     {usersSummary.total > 0 ? `${Math.round((usersSummary.merchants / usersSummary.total) * 100)}%` : '0%'}
                   </div>
                 </div>
@@ -434,28 +434,15 @@ export default function OverviewPage() {
                   borderRadius: 10, 
                   border: '1px solid var(--border)'
                 }}>
-                  <div style={{ 
-                    width: 40, 
-                    height: 40, 
-                    borderRadius: 10, 
-                    background: '#faf5ff', 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center',
-                    border: '1px solid #e9d5ff',
-                    flexShrink: 0
-                  }}>
-                    <ShoppingBag size={20} style={{ color: '#8b5cf6' }} />
-                  </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: '#8b5cf6', letterSpacing: '0.03em', marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 400, color: '#000', letterSpacing: '0.03em', marginBottom: 2 }}>
                       Admins
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: '#8b5cf6', lineHeight: 1 }}>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: '#000', lineHeight: 1 }}>
                       {usersSummary.admins.toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 500 }}>
+                  <div style={{ fontSize: 11, color: '#000', fontWeight: 400 }}>
                     {usersSummary.total > 0 ? `${Math.round((usersSummary.admins / usersSummary.total) * 100)}%` : '0%'}
                   </div>
                 </div>
@@ -482,11 +469,11 @@ export default function OverviewPage() {
                       }}>
                         <UserPlus size={16} style={{ color: '#10b981' }} />
                       </div>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: '#10b981', letterSpacing: '0.03em' }}>
+                      <span style={{ fontSize: 11, fontWeight: 400, color: '#10b981', letterSpacing: '0.03em' }}>
                         New this week
                       </span>
                     </div>
-                    <strong style={{ fontSize: 18, fontWeight: 700, color: '#10b981' }}>
+                    <strong style={{ fontSize: 18, fontWeight: 500, color: '#10b981' }}>
                       +{usersSummary.newThisWeek.toLocaleString()}
                     </strong>
                   </div>

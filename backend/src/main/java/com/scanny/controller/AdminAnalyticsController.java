@@ -45,6 +45,22 @@ public class AdminAnalyticsController {
         return adminAnalyticsService.getScansOrders(range);
     }
 
+    /** Property gate / vacant-unit view interest vs completed viewing payments. */
+    @GetMapping("/analytics/property-gate-scans")
+    public AdminAnalyticsDtos.ScansOrdersSeries getPropertyGateScans(
+        @RequestParam(defaultValue = "daily") String range
+    ) {
+        return adminAnalyticsService.getPropertyGateScans(range);
+    }
+
+    /** Rent QR pay-page scans vs completed rent payments. */
+    @GetMapping("/analytics/property-rent-scans")
+    public AdminAnalyticsDtos.ScansOrdersSeries getPropertyRentScans(
+        @RequestParam(defaultValue = "daily") String range
+    ) {
+        return adminAnalyticsService.getPropertyRentScans(range);
+    }
+
     @GetMapping("/analytics/traffic")
     public AdminAnalyticsDtos.TrafficAnalytics getTrafficAnalytics(
         @RequestParam(defaultValue = "daily") String range

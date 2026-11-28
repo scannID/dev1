@@ -1,0 +1,270 @@
+import { useEffect, useState } from 'react'
+import { Megaphone, X, AlertCircle, Info, AlertTriangle } from 'lucide-react'
+import { tenantBroadcastApi } from './api'
+import { DanceLoader } from '../components/DanceLoader'
+import type { TenantBroadcastMessage } from './types'
+
+interface TenantBroadcastSheetProps {
+  token: string
+  isOpen: boolean
+  onClose: () => void
+}
+
+function PriorityIcon({ priority }: { priority: 'INFO' | 'IMPORTANT' | 'URGENT' }) {
+  if (priority === 'URGENT') return <AlertCircle size={18} style={{ color: '#dc2626' }} />
+  if (priority === 'IMPORTANT') return <AlertTriangle size={18} style={{ color: '#ea580c' }} />
+  return <Info size={18} style={{ color: '#3b82f6' }} />
+}
+
+export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcastSheetProps) {
+  const [broadcasts, setBroadcasts] = useState<TenantBroadcastMessage[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    async function load() {
+      setLoading(true)
+      setError(null)
+      try {
+        const list = await tenantBroadcastApi.listBroadcasts(token) as TenantBroadcastMessage[]
+        setBroadcasts(list)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load messages')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    void load()
+  }, [token, isOpen])
+
+  async function markAsRead(id: string, readAt: string | null) {
+    if (readAt) return // Already read
+    try {
+      await tenantBroadcastApi.markRead(token, id)
+      setBroadcasts((prev) =>
+        prev.map((b) => (b.id === id ? { ...b, readAt: new Date().toISOString() } : b))
+      )
+    } catch {
+      // Silent fail - not critical
+    }
+  }
+
+  if (!isOpen) return null
+
+  return (
+    <>
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0, 0, 0, 0.5)',
+          zIndex: 999,
+          animation: 'fadeIn 0.2s ease-out',
+        }}
+      />
+
+      {/* Sheet */}
+      <div
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          maxHeight: '85vh',
+          background: 'var(--card)',
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          boxShadow: '0 -4px 24px rgba(0, 0, 0, 0.15)',
+          zIndex: 1000,
+          display: 'flex',
+          flexDirection: 'column',
+          animation: 'slideUp 0.3s ease-out',
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '16px 20px',
+            borderBottom: '1px solid var(--border)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Megaphone size={20} style={{ color: 'var(--primary)' }} />
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Announcements</h3>
+            {broadcasts.length > 0 && (
+              <span
+                style={{
+                  display: 'inline-block',
+                  padding: '2px 8px',
+                  borderRadius: 20,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  background: 'var(--muted)',
+                  color: 'var(--muted-foreground)',
+                }}
+              >
+                {broadcasts.filter((b) => !b.readAt).length} unread
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 4,
+              borderRadius: 6,
+              display: 'flex',
+              color: 'var(--muted-foreground)',
+            }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
+          {loading ? (
+            <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
+              <DanceLoader label="Loading messages..." size={80} />
+            </div>
+          ) : error ? (
+            <div
+              style={{
+                padding: 16,
+                background: '#fee2e2',
+                border: '1px solid #dc2626',
+                borderRadius: 8,
+                color: '#991b1b',
+                fontSize: 13,
+              }}
+            >
+              {error}
+            </div>
+          ) : broadcasts.length === 0 ? (
+            <div style={{ padding: 40, textAlign: 'center' }}>
+              <Megaphone size={48} style={{ color: 'var(--muted-foreground)', marginBottom: 12 }} />
+              <p style={{ margin: 0, fontSize: 14, color: 'var(--muted-foreground)' }}>No announcements yet</p>
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
+                You'll see updates from your property manager here
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {broadcasts.map((b) => (
+                <div
+                  key={b.id}
+                  onClick={() => void markAsRead(b.id, b.readAt)}
+                  style={{
+                    padding: 16,
+                    border: `1.5px solid ${b.readAt ? 'var(--border)' : 'var(--primary)'}`,
+                    borderRadius: 12,
+                    background: b.readAt ? 'var(--card)' : 'var(--muted)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
+                    <PriorityIcon priority={b.priority} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: 20,
+                            background:
+                              b.priority === 'URGENT'
+                                ? '#fee2e2'
+                                : b.priority === 'IMPORTANT'
+                                ? '#fef3c7'
+                                : '#dbeafe',
+                            color:
+                              b.priority === 'URGENT'
+                                ? '#991b1b'
+                                : b.priority === 'IMPORTANT'
+                                ? '#92400e'
+                                : '#1e40af',
+                          }}
+                        >
+                          {b.priority}
+                        </span>
+                        {!b.readAt && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: 'var(--primary)',
+                            }}
+                          >
+                            New
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: 14,
+                          lineHeight: 1.5,
+                          color: 'var(--foreground)',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
+                        {b.body}
+                      </p>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          marginTop: 8,
+                          fontSize: 11,
+                          color: 'var(--muted-foreground)',
+                        }}
+                      >
+                        <span>{b.propertyName}</span>
+                        <span>·</span>
+                        <span>{new Date(b.sentAt).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
+        @keyframes slideUp {
+          from {
+            transform: translateY(100%);
+          }
+          to {
+            transform: translateY(0);
+          }
+        }
+      `}</style>
+    </>
+  )
+}

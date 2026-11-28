@@ -26,7 +26,15 @@ public class AdminUserController {
     /** Returns the calling admin's own profile and permissions. */
     @GetMapping("/me")
     public AdminUserDtos.AdminMeResponse me(@AuthenticationPrincipal Jwt jwt) {
-        return adminUserService.me(toUuid(jwt.getSubject()));
+        String email = jwt.getClaimAsString("email");
+        if (email == null || email.isBlank()) {
+            email = jwt.getClaimAsString("preferred_username");
+        }
+        String displayName = jwt.getClaimAsString("name");
+        if (displayName == null || displayName.isBlank()) {
+            displayName = email;
+        }
+        return adminUserService.me(toUuid(jwt.getSubject()), email, displayName);
     }
 
     /** List all sub-admins (super admin only). */

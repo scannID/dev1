@@ -494,8 +494,7 @@ export default function CustomerApp({
     announcementsFetchedRef.current = true
     announcementsApi.listPublic(businessId).then((list) => {
       setAnnouncements(list)
-      // Auto-open so customers see announcements immediately when they scan
-      if (list.length > 0) setShowAnnouncements(true)
+      // Announcements are available via the megaphone button (sheet only, not auto-shown)
     }).catch((err) => {
       if (import.meta.env.DEV) {
         console.warn('[Announcements] Failed to load:', err instanceof Error ? err.message : err)

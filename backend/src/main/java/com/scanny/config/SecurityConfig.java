@@ -137,6 +137,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/merchant/**").hasRole("MERCHANT")
                 .requestMatchers("/api/auth/staff/**").hasRole("STAFF")
                 .requestMatchers("/api/auth/rent-manager/**").hasRole("RENT_MANAGER")
+                .requestMatchers("/api/properties/*/broadcasts/**").hasRole("RENT_MANAGER")
+                .requestMatchers("/api/tenants/*/broadcasts/**").permitAll()
                 .requestMatchers("/api/businesses/*/operations/kitchen/**").permitAll()
                 .requestMatchers("/api/businesses/*/operations/tables/**").permitAll()
                 .requestMatchers("/api/businesses/*/operations/table-sessions/**").permitAll()

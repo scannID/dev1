@@ -1,6 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { CreditCard, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useMemo, useState, useEffect, type ReactNode } from 'react'
+import { CreditCard, ChevronLeft, ChevronRight, Megaphone } from 'lucide-react'
 import type { TenantPayContext } from './types'
+import { TenantBroadcastSheet } from './TenantBroadcastSheet'
+import { tenantBroadcastApi } from './api'
 import './TenantHome.css'
 
 // Optional fields: if your backend sends them, they are used automatically.
@@ -31,6 +33,25 @@ export default function TenantHome({
 }) {
   const ctx = rawCtx as Ctx
   const today = startOfDay(new Date())
+
+  // Broadcast sheet state
+  const [showBroadcasts, setShowBroadcasts] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  // Load unread count - only if we have a tenantId
+  useEffect(() => {
+    if (!ctx.tenantId) return
+    
+    async function loadUnreadCount() {
+      try {
+        const list = await tenantBroadcastApi.listBroadcasts(ctx.tenantId!) as Array<{ readAt: string | null }>
+        setUnreadCount(list.filter(b => !b.readAt).length)
+      } catch {
+        // Silent fail
+      }
+    }
+    void loadUnreadCount()
+  }, [ctx.tenantId])
 
   // ── Cycle dates ──────────────────────────────────────────────────────────
   const { start, end } = useMemo(() => {
@@ -100,6 +121,56 @@ export default function TenantHome({
 
   return (
     <div className="th">
+
+      {/* Broadcast button - floating top right - only show if tenant has an ID */}
+      {ctx.tenantId && (
+        <button
+          type="button"
+          onClick={() => setShowBroadcasts(true)}
+          style={{
+            position: 'fixed',
+            top: 16,
+            right: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            background: 'var(--primary)',
+            color: 'var(--primary-foreground)',
+            border: 'none',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+            cursor: 'pointer',
+            zIndex: 50,
+          }}
+        >
+          <Megaphone size={20} />
+          {unreadCount > 0 && (
+            <span
+              style={{
+                position: 'absolute',
+                top: -4,
+                right: -4,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: 20,
+                height: 20,
+                padding: '0 6px',
+                borderRadius: 10,
+                background: '#dc2626',
+                color: '#fff',
+                fontSize: 11,
+                fontWeight: 700,
+                border: '2px solid var(--background)',
+              }}
+            >
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+        </button>
+      )}
 
       {/* ── Hero ── */}
       <section className={`th-hero th-${tone}`}>
@@ -316,6 +387,15 @@ export default function TenantHome({
       </section>
 
       {receiptsSlot}
+
+      {/* Broadcast sheet - only show if tenant has an ID */}
+      {ctx.tenantId && (
+        <TenantBroadcastSheet 
+          token={ctx.tenantId} 
+          isOpen={showBroadcasts} 
+          onClose={() => setShowBroadcasts(false)} 
+        />
+      )}
     </div>
   )
 }

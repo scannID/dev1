@@ -42,9 +42,9 @@ public class AdminUserService {
     // ── Me — auto-activates on first successful login ─────────────────────────
 
     @Transactional
-    public AdminUserDtos.AdminMeResponse me(UUID keycloakUserId) {
+    public AdminUserDtos.AdminMeResponse me(UUID keycloakUserId, String email, String displayName) {
         AdminUser admin = adminUserRepository.findByKeycloakUserId(keycloakUserId)
-                .orElseThrow(() -> new ApiException(404, "Admin account not found"));
+                .orElseGet(() -> bootstrapPlatformOwner(keycloakUserId, email, displayName));
 
         if (!admin.isActive() && !admin.isPending()) {
             throw new ApiException(403, "Admin account has been revoked");
@@ -68,6 +68,37 @@ public class AdminUserService {
                 admin.isSuperAdmin(),
                 perms
         );
+    }
+
+    /**
+     * Dev / first-boot path: Keycloak ADMIN users who are not yet in admin_users
+     * (e.g. local adminuser after H2 reset) are seeded as the platform super admin.
+     */
+    private AdminUser bootstrapPlatformOwner(UUID keycloakUserId, String email, String displayName) {
+        String resolvedEmail = (email == null || email.isBlank())
+                ? keycloakUserId + "@scanny.local"
+                : email.trim().toLowerCase();
+        String resolvedName = (displayName == null || displayName.isBlank())
+                ? resolvedEmail
+                : displayName.trim();
+
+        Optional<AdminUser> byEmail = adminUserRepository.findByEmail(resolvedEmail);
+        if (byEmail.isPresent()) {
+            AdminUser existing = byEmail.get();
+            existing.setKeycloakUserId(keycloakUserId);
+            if (!existing.isSuperAdmin() && adminUserRepository.count() == 1) {
+                existing.setSuperAdmin(true);
+            }
+            existing.setActive(true);
+            existing.setPending(false);
+            log.info("Linked existing admin {} to Keycloak subject {}", resolvedEmail, keycloakUserId);
+            return adminUserRepository.save(existing);
+        }
+
+        AdminUser owner = new AdminUser(keycloakUserId, resolvedEmail, resolvedName, true, null);
+        adminUserRepository.save(owner);
+        log.info("Bootstrapped platform super admin {} ({})", resolvedEmail, keycloakUserId);
+        return owner;
     }
 
     // ── Invite ────────────────────────────────────────────────────────────────

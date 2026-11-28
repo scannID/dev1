@@ -35,6 +35,17 @@ public class PlatformBroadcast {
     @Column(nullable = false, length = 20)
     private String status = "DRAFT";
 
+    /**
+     * Target audience for this broadcast.
+     * <ul>
+     *   <li>{@code MERCHANTS} — All merchants (default)</li>
+     *   <li>{@code PROPERTY_MANAGERS} — All property managers</li>
+     *   <li>{@code ALL} — Both merchants and property managers</li>
+     * </ul>
+     */
+    @Column(name = "target_audience", nullable = false, length = 32)
+    private String targetAudience = "MERCHANTS";
+
     @Column(name = "created_by", length = 100)
     private String createdBy;
 
@@ -128,5 +139,13 @@ public class PlatformBroadcast {
 
     public void setExpiresAt(Instant expiresAt) {
         this.expiresAt = expiresAt;
+    }
+
+    public String getTargetAudience() {
+        return targetAudience;
+    }
+
+    public void setTargetAudience(String targetAudience) {
+        this.targetAudience = targetAudience;
     }
 }

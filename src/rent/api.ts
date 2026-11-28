@@ -446,4 +446,68 @@ export const rentDashboardApi = {
       `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/maintenance/${encodeURIComponent(requestId)}/status`,
       { status },
     ),
+
+  // ── Broadcast endpoints ──────────────────────────────────────────────────
+
+  /** Create a broadcast to tenants (property manager). */
+  createBroadcast: (
+    propertyId: string,
+    req: {
+      message: string
+      targetAudience: 'ALL' | 'OVERDUE' | 'UNIT_IDS'
+      targetUnitIds?: string[]
+      channels: ('IN_APP' | 'WHATSAPP' | 'EMAIL')[]
+      priority: 'INFO' | 'IMPORTANT' | 'URGENT'
+      scheduledFor?: string
+    },
+  ): Promise<unknown> => {
+    // Transform frontend format to backend format
+    const backendReq = {
+      title: `Broadcast - ${new Date().toLocaleDateString()}`,  // Auto-generate title
+      body: req.message,
+      priority: req.priority,
+      sendWhatsApp: req.channels.includes('WHATSAPP'),
+      sendEmail: req.channels.includes('EMAIL'),
+      scheduledFor: req.scheduledFor || null,
+      targetAudience: req.targetAudience,
+      targetUnitIds: req.targetUnitIds || []
+    }
+    return post(`/api/properties/${propertyId}/broadcasts`, backendReq)
+  },
+
+  /** List broadcasts for a property (manager view). */
+  listBroadcasts: (propertyId: string): Promise<unknown[]> =>
+    get(`/api/properties/${propertyId}/broadcasts`),
+
+  /** Get broadcast details with read tracking. */
+  getBroadcast: (propertyId: string, broadcastId: string): Promise<unknown> =>
+    get(`/api/properties/${propertyId}/broadcasts/${broadcastId}`),
+
+  /** Get broadcast read receipts. */
+  getBroadcastReceipts: (propertyId: string, broadcastId: string): Promise<unknown> =>
+    get(`/api/properties/${propertyId}/broadcasts/${broadcastId}/receipts`),
+
+  /** Get broadcast analytics/stats. */
+  getBroadcastStats: (propertyId: string): Promise<unknown> =>
+    get(`/api/properties/${propertyId}/broadcasts/stats`),
+
+  /** Cancel a scheduled broadcast. */
+  cancelBroadcast: (propertyId: string, broadcastId: string): Promise<void> =>
+    post(`/api/properties/${propertyId}/broadcasts/${broadcastId}`, { status: 'CANCELLED' }),
+
+  /** Get admin broadcasts for property managers. */
+  listAdminBroadcasts: (): Promise<unknown[]> =>
+    authRequest('/api/auth/property-manager/broadcasts'),
+}
+
+// ── Tenant broadcast API ──────────────────────────────────────────────────────
+
+export const tenantBroadcastApi = {
+  /** List broadcasts for a tenant (via pay token). */
+  listBroadcasts: (token: string): Promise<unknown[]> =>
+    get(`/api/tenants/${encodeURIComponent(token)}/broadcasts`),
+
+  /** Mark a broadcast as read. */
+  markRead: (token: string, receiptId: string): Promise<void> =>
+    post(`/api/tenants/${encodeURIComponent(token)}/broadcasts/${receiptId}/read`),
 }

@@ -108,9 +108,8 @@ export default function ReceiptPage() {
 
       {/* Paper */}
       <div className="rp-paper">
-        {receipt.orderStatus === 'Completed' && (
-          <div className="rp-settled-stamp" aria-hidden="true">SETTLED</div>
-        )}
+        {/* Receipts are only saved after successful payment - always show SETTLED stamp */}
+        <div className="rp-settled-stamp" aria-hidden="true">SETTLED</div>
         <div className="rp-paper-top">
           <p className="rp-paper-eyebrow">Payment receipt</p>
           <h1 className="rp-paper-biz">{receipt.businessName}</h1>

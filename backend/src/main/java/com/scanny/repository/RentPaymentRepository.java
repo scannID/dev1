@@ -89,4 +89,13 @@ public interface RentPaymentRepository extends JpaRepository<RentPayment, Long> 
         ORDER BY SUM(p.amount) DESC
         """)
     List<Object[]> sumCollectedPerProperty();
+
+    /** Completed rent payment timestamps for admin analytics series. */
+    @Query("""
+        SELECT p.paidAt FROM RentPayment p
+        WHERE p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+          AND p.paidAt IS NOT NULL
+          AND p.paidAt >= :cutoff
+        """)
+    List<Instant> findCompletedPaidAtsAfter(@Param("cutoff") Instant cutoff);
 }

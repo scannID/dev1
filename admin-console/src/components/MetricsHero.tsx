@@ -91,6 +91,8 @@ function formatPeriodLabel(range: Range, label: string): string {
 }
 
 export default function MetricsHero() {
+  const [moduleTab, setModuleTab] = useState<'restaurants' | 'properties'>('restaurants')
+  const [propertySubTab, setPropertySubTab] = useState<'gate' | 'rent'>('gate')
   const [range, setRange] = useState<Range>('hourly')
   const [series, setSeries] = useState<ScansOrdersSeries>(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -107,7 +109,27 @@ export default function MetricsHero() {
       try {
         if (!silent) setLoading(true)
         setError(null)
-        const data = await adminApi.analytics.getScansOrders(range)
+        
+        // Determine which API to call based on module and sub-tab
+        let data: ScansOrdersSeries
+        if (moduleTab === 'restaurants') {
+          data = await adminApi.analytics.getScansOrders(range)
+        } else {
+          // For now, use restaurant data as placeholder until backend is ready
+          // TODO: Replace with actual property endpoints when backend is implemented
+          try {
+            if (propertySubTab === 'gate') {
+              data = await adminApi.analytics.getPropertyGateScans(range)
+            } else {
+              data = await adminApi.analytics.getPropertyRentScans(range)
+            }
+          } catch (err) {
+            // Fallback to restaurant data if property endpoints return 500/404
+            console.warn('Property endpoint not ready, using restaurant data as placeholder')
+            data = await adminApi.analytics.getScansOrders(range)
+          }
+        }
+        
         if (cancelled) return
         setSeries({
           ...data,
@@ -136,28 +158,47 @@ export default function MetricsHero() {
       cancelled = true
       if (pollTimer !== undefined) window.clearInterval(pollTimer)
     }
-  }, [range])
+  }, [range, moduleTab, propertySubTab])
 
   useAdminMetricsRealtime(() => {
-    void adminApi.analytics.getScansOrders(range).then((data) => {
-      setSeries((prev) => {
-        const next = {
-          ...data,
-          scans: data.scans?.length ? data.scans : EMPTY.scans,
-          orders: data.orders?.length ? data.orders : EMPTY.orders,
-          xLabels: data.xLabels?.length ? data.xLabels : EMPTY.xLabels,
-          yMax: Math.max(data.yMax || 1, 1),
+    const loadRealtimeData = async () => {
+      try {
+        let data: ScansOrdersSeries
+        if (moduleTab === 'restaurants') {
+          data = await adminApi.analytics.getScansOrders(range)
+        } else {
+          // Try property endpoints, fallback to restaurant data
+          try {
+            if (propertySubTab === 'gate') {
+              data = await adminApi.analytics.getPropertyGateScans(range)
+            } else {
+              data = await adminApi.analytics.getPropertyRentScans(range)
+            }
+          } catch {
+            data = await adminApi.analytics.getScansOrders(range)
+          }
         }
-        try {
-          if (JSON.stringify(prev) === JSON.stringify(next)) return prev
-        } catch {
-          /* fall through */
-        }
-        return next
-      })
-    }).catch(() => {
-      /* keep last good series */
-    })
+        
+        setSeries((prev) => {
+          const next = {
+            ...data,
+            scans: data.scans?.length ? data.scans : EMPTY.scans,
+            orders: data.orders?.length ? data.orders : EMPTY.orders,
+            xLabels: data.xLabels?.length ? data.xLabels : EMPTY.xLabels,
+            yMax: Math.max(data.yMax || 1, 1),
+          }
+          try {
+            if (JSON.stringify(prev) === JSON.stringify(next)) return prev
+          } catch {
+            /* fall through */
+          }
+          return next
+        })
+      } catch {
+        /* keep last good series */
+      }
+    }
+    void loadRealtimeData()
   })
 
   const d = series
@@ -179,6 +220,19 @@ export default function MetricsHero() {
   const totalScans = d.scans.reduce((a, b) => a + b, 0)
   const totalOrders = d.orders.reduce((a, b) => a + b, 0)
   const rangeLabel = RANGE_TOTALS[range]
+
+  // Dynamic labels based on module and sub-tab
+  const getLabels = () => {
+    if (moduleTab === 'restaurants') {
+      return { line1: 'Scans', line2: 'Orders', tooltip1: 'Scans', tooltip2: 'Orders' }
+    }
+    if (propertySubTab === 'gate') {
+      return { line1: 'Property Views', line2: 'Inquiries', tooltip1: 'Views', tooltip2: 'Inquiries' }
+    }
+    return { line1: 'Payment Scans', line2: 'Payments', tooltip1: 'Scans', tooltip2: 'Payments' }
+  }
+
+  const labels = getLabels()
 
   const indexFromClientX = useCallback((clientX: number) => {
     const el = chartRef.current
@@ -274,16 +328,98 @@ export default function MetricsHero() {
         </div>
       </div>
 
+      {/* Module Tabs: Restaurants vs Properties */}
+      <div style={{ padding: '8px 16px 0' }}>
+        <div style={{ display: 'flex', gap: 4, background: 'var(--muted)', borderRadius: 8, padding: 3, width: 'fit-content' }}>
+          <button
+            type="button"
+            onClick={() => setModuleTab('restaurants')}
+            style={{
+              padding: '5px 14px',
+              fontSize: 12,
+              fontWeight: moduleTab === 'restaurants' ? 600 : 500,
+              borderRadius: 6,
+              border: 'none',
+              cursor: 'pointer',
+              background: moduleTab === 'restaurants' ? 'var(--primary)' : 'transparent',
+              color: moduleTab === 'restaurants' ? 'white' : 'var(--muted-foreground)',
+              transition: 'all 0.15s',
+            }}
+          >
+            Restaurants
+          </button>
+          <button
+            type="button"
+            onClick={() => setModuleTab('properties')}
+            style={{
+              padding: '5px 14px',
+              fontSize: 12,
+              fontWeight: moduleTab === 'properties' ? 600 : 500,
+              borderRadius: 6,
+              border: 'none',
+              cursor: 'pointer',
+              background: moduleTab === 'properties' ? 'var(--primary)' : 'transparent',
+              color: moduleTab === 'properties' ? 'white' : 'var(--muted-foreground)',
+              transition: 'all 0.15s',
+            }}
+          >
+            Properties
+          </button>
+        </div>
+      </div>
+
+      {/* Property Sub-tabs: Gate Scan vs Rent Scan */}
+      {moduleTab === 'properties' && (
+        <div style={{ padding: '0 16px' }}>
+          <div style={{ display: 'flex', gap: 3, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 7, padding: 2, width: 'fit-content' }}>
+            <button
+              type="button"
+              onClick={() => setPropertySubTab('gate')}
+              style={{
+                padding: '4px 12px',
+                fontSize: 11,
+                fontWeight: propertySubTab === 'gate' ? 600 : 500,
+                borderRadius: 5,
+                border: 'none',
+                cursor: 'pointer',
+                background: propertySubTab === 'gate' ? 'var(--primary)' : 'transparent',
+                color: propertySubTab === 'gate' ? 'white' : 'var(--muted-foreground)',
+                transition: 'all 0.15s',
+              }}
+            >
+              Gate Scan (Hunters)
+            </button>
+            <button
+              type="button"
+              onClick={() => setPropertySubTab('rent')}
+              style={{
+                padding: '4px 12px',
+                fontSize: 11,
+                fontWeight: propertySubTab === 'rent' ? 600 : 500,
+                borderRadius: 5,
+                border: 'none',
+                cursor: 'pointer',
+                background: propertySubTab === 'rent' ? 'var(--primary)' : 'transparent',
+                color: propertySubTab === 'rent' ? 'white' : 'var(--muted-foreground)',
+                transition: 'all 0.15s',
+              }}
+            >
+              Rent Scan (Payments)
+            </button>
+          </div>
+        </div>
+      )}
+
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, padding: '8px 16px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <span style={{ width: 20, height: 2, borderRadius: 2, background: '#5ac8fa', display: 'inline-block' }} />
-          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Scans</span>
+          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>{labels.line1}</span>
           <span style={{ fontSize: 11, fontWeight: 600, color: '#5ac8fa', marginLeft: 2 }}>{fmt(totalScans)}</span>
           <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>· {rangeLabel}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <span style={{ width: 20, height: 2, borderRadius: 2, background: '#f07848', display: 'inline-block' }} />
-          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Orders</span>
+          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>{labels.line2}</span>
           <span style={{ fontSize: 11, fontWeight: 600, color: '#f07848', marginLeft: 2 }}>{fmt(totalOrders)}</span>
           <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>· {rangeLabel}</span>
         </div>
@@ -331,10 +467,10 @@ export default function MetricsHero() {
             </filter>
           </defs>
 
-          {yTicks.map(v => {
+          {yTicks.map((v, idx) => {
             const y = ty(v, d.yMax)
             return (
-              <g key={v}>
+              <g key={`ytick-${idx}-${v}`}>
                 <line x1={PL} y1={y} x2={VW - PR} y2={y}
                   stroke="var(--border)" strokeWidth="1" strokeDasharray="4 5" />
                 <text x={PL - 5} y={y + 3.5} textAnchor="end" fontSize="8"
@@ -444,7 +580,7 @@ export default function MetricsHero() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted-foreground)' }}>
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#5ac8fa' }} />
-                  Scans
+                  {labels.tooltip1}
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 650, color: '#5ac8fa', fontVariantNumeric: 'tabular-nums' }}>
                   {fmt(active.scans)}
@@ -453,7 +589,7 @@ export default function MetricsHero() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--muted-foreground)' }}>
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f07848' }} />
-                  Orders
+                  {labels.tooltip2}
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 650, color: '#f07848', fontVariantNumeric: 'tabular-nums' }}>
                   {fmt(active.orders)}

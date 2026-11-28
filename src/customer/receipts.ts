@@ -28,7 +28,7 @@ export interface CustomerReceipt {
   paymentProvider: PaymentProvider
   paymentReference?: string | null
   paidAt: string
-  /** Set once the kitchen marks the order Completed. Drives the SETTLED stamp. */
+  /** Order fulfillment status (Pending, Preparing, Ready, Completed, etc.). */
   orderStatus?: OrderStatus
   /** Public order ID used to re-check status from the backend on receipt open. */
   orderPublicId?: string | null

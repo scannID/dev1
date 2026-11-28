@@ -79,15 +79,11 @@ function ReceiptDetail({
   onReorder?: (receipt: CustomerReceipt) => void
   onSettle?: (orderId: string) => void
 }) {
-  // Local settled flag so the stamp appears immediately on this device
-  // even before the parent refreshes its receipts list.
-  const [localSettled, setLocalSettled] = useState(
-    receipt.orderStatus === 'Completed',
-  )
-  const isSettled = localSettled || receipt.orderStatus === 'Completed'
+  // Receipts are only saved after successful payment, so they're always settled.
+  // The SETTLED stamp indicates payment has been confirmed and recorded.
+  const isSettled = true
 
-  // Lazy-fetch the real order status on open — covers cases where the customer
-  // navigated away or closed the tab before the kitchen marked it Completed.
+  // Lazy-fetch the real order fulfillment status on open
   useEffect(() => {
     if (receipt.orderStatus === 'Completed') return
     if (!receipt.orderPublicId || !receipt.orderPhone) return
@@ -98,8 +94,6 @@ function ReceiptDetail({
         if (cancelled) return
         if (tracked.status === 'Completed') {
           updateReceiptStatus(receipt.orderId, 'Completed')
-          setLocalSettled(true)
-          onSettle?.(receipt.orderId)
         }
       })
       .catch(() => {})

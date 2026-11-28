@@ -59,6 +59,19 @@ public interface RentChargeRepository extends JpaRepository<RentCharge, Long> {
             @Param("propertyId") String propertyId,
             @Param("today") LocalDate today);
 
+    /** Overdue charges for broadcasts - uses Instant for property timezone support. */
+    @Query("""
+        SELECT c FROM RentCharge c
+        JOIN FETCH c.unit u
+        JOIN FETCH c.tenant t
+        WHERE u.property.id = :propertyId
+          AND c.status IN ('UNPAID', 'PARTIAL', 'OVERDUE')
+          AND c.dueDate < :now
+        """)
+    List<RentCharge> findOverdueChargesByProperty(
+            @Param("propertyId") String propertyId,
+            @Param("now") java.time.Instant now);
+
     /** Count of overdue charges for a property — avoids loading full entities just for a count. */
     @Query("""
         SELECT COUNT(c) FROM RentCharge c

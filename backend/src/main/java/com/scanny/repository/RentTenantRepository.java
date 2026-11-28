@@ -20,6 +20,12 @@ public interface RentTenantRepository extends JpaRepository<RentTenant, String> 
     /** All active tenants across the platform — used by the charge scheduler. */
     List<RentTenant> findByActiveTrue();
 
+    /** All active tenants for a specific property (via unit.property). */
+    List<RentTenant> findByUnit_Property_IdAndActiveTrue(String propertyId);
+
+    /** All active tenants for specific units. */
+    List<RentTenant> findByUnit_IdInAndActiveTrue(List<String> unitIds);
+
     /** Count of active tenants platform-wide — used by admin summary. */
     long countByActiveTrue();
 

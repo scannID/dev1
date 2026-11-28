@@ -1,6 +1,6 @@
 ﻿import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import QRCodeStyling from 'qr-code-styling'
-import { Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, DollarSign, FileText, Home, LayoutGrid, LogOut, Maximize2, Menu, Minimize2, Moon, Plus, Search, SlidersHorizontal, Sun, Users, Wallet, Wrench, X } from 'lucide-react'
+import { Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, DollarSign, FileText, Home, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, Minimize2, Moon, Plus, Search, SlidersHorizontal, Sun, Users, Wallet, Wrench, X } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts'
 import { rentDashboardApi } from './api'
 import { logoutRentManager } from '../keycloak'
@@ -22,6 +22,7 @@ import type {
   MaintenanceRequest,
 } from './types'
 import AddPropertyModal from './AddPropertyModal'
+import { BroadcastPanel } from './BroadcastPanel'
 
 // ── RED sparkline animation for vacant units ──────────────────────────────────────
 const style = document.createElement('style')
@@ -507,7 +508,7 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [period, setPeriod] = useState<string>(currentPeriod())
-  const [activeTab, setActiveTab] = useState<'units' | 'config' | 'access'>('units')
+  const [activeTab, setActiveTab] = useState<'units' | 'broadcasts' | 'config' | 'access'>('units')
 
   // Add unit inline form
   const [showAddUnit, setShowAddUnit] = useState(false)
@@ -938,8 +939,9 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
   }
 
   const d = dashboard!
-  const tabs: { key: 'units' | 'config' | 'access'; label: string }[] = [
+  const tabs: { key: 'units' | 'broadcasts' | 'config' | 'access'; label: string; icon?: React.ReactNode }[] = [
     { key: 'units',  label: 'Units'  },
+    { key: 'broadcasts', label: 'Broadcasts', icon: <Megaphone size={14} /> },
     ...(canManage ? [{ key: 'config' as const, label: 'Config' }] : []),
     ...(canManage ? [{ key: 'access' as const, label: 'Access' }] : []),
   ]
@@ -1005,6 +1007,9 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
             type="button"
             onClick={() => setActiveTab(t.key)}
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
               padding: '10px 16px',
               fontSize: 14,
               fontWeight: 700,
@@ -1017,6 +1022,7 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
               marginBottom: -1,
             }}
           >
+            {t.icon}
             {t.label}
           </button>
         ))}
@@ -1139,6 +1145,11 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
               )}
             </div>
         </div>
+      )}
+
+      {/* ── Broadcasts tab ────────────────────────────────────────────────── */}
+      {activeTab === 'broadcasts' && (
+        <BroadcastPanel propertyId={propertyId} units={d.units.map(row => row.unit)} />
       )}
 
       {/* ── Config tab ────────────────────────────────────────────────────── */}

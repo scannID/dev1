@@ -166,6 +166,14 @@ export const analyticsApi = {
     return api.get<ScansOrdersSeries>(`/admin/analytics/scans-orders?range=${range}`)
   },
 
+  getPropertyGateScans: async (range: ScansOrdersRange = 'daily'): Promise<ScansOrdersSeries> => {
+    return api.get<ScansOrdersSeries>(`/admin/analytics/property-gate-scans?range=${range}`)
+  },
+
+  getPropertyRentScans: async (range: ScansOrdersRange = 'daily'): Promise<ScansOrdersSeries> => {
+    return api.get<ScansOrdersSeries>(`/admin/analytics/property-rent-scans?range=${range}`)
+  },
+
   getTrafficAnalytics: async (range: TrafficRange = 'daily'): Promise<TrafficAnalytics> => {
     return api.get<TrafficAnalytics>(`/admin/analytics/traffic?range=${range}`)
   },

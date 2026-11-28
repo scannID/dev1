@@ -102,7 +102,7 @@ const PAGE_META: Record<View, { eyebrow: string; title: string }> = {
   communications:            { eyebrow: 'Admin · Restaurants',     title: 'Communications' },
   revenue:                   { eyebrow: 'Admin · Restaurants',     title: 'Revenue & Payments' },
   'cash-collections':        { eyebrow: 'Admin · Restaurants',     title: 'Cash Collections' },
-  'qr-activity':             { eyebrow: 'Admin · Restaurants',     title: 'QR Activity' },
+  'qr-activity':             { eyebrow: 'Admin · Platform',        title: 'QR Activity' },
   'cookie-consent':          { eyebrow: 'Admin · Analytics',       title: 'Cookie Consent' },
   reports:                   { eyebrow: 'Admin · Ticketing',       title: 'Reports' },
   'funnel-drops':            { eyebrow: 'Admin · Analytics',       title: 'Funnel Drop-offs' },
