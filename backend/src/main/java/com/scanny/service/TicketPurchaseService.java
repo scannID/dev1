@@ -144,6 +144,20 @@ public class TicketPurchaseService {
 
     @Transactional
     public PublicTicketDtos.PurchaseResponse startPurchase(PublicTicketDtos.PurchaseRequest request) {
+        return startPurchase(request, true);
+    }
+
+    /**
+     * Completes a purchase for an entry already being drained by {@link QueueProcessorScheduler}.
+     * Skips auto-queue redirection so processing cannot re-enqueue a duplicate Waiting row.
+     */
+    @Transactional
+    public PublicTicketDtos.PurchaseResponse startPurchaseFromQueue(PublicTicketDtos.PurchaseRequest request) {
+        return startPurchase(request, false);
+    }
+
+    private PublicTicketDtos.PurchaseResponse startPurchase(
+            PublicTicketDtos.PurchaseRequest request, boolean allowAutoQueue) {
         Ticket master = requireEventTemplateForUpdate(request.masterQrToken());
         Instant now = Instant.now();
         if (master.getSaleStartsAt() != null && now.isBefore(master.getSaleStartsAt())) {
@@ -167,16 +181,19 @@ public class TicketPurchaseService {
         // Count how many requests are currently active (Waiting or Processing)
         // for this event. If we're over threshold, redirect this request into the
         // queue automatically — no merchant action required.
-        long activeInQueue = ticketQueueRepository.countByMasterIdAndStatus(master.getId(), "Waiting")
-            + ticketQueueRepository.countByMasterIdAndStatus(master.getId(), "Processing");
+        // Skipped when draining an existing queue entry (would create duplicates).
+        if (allowAutoQueue) {
+            long activeInQueue = ticketQueueRepository.countByMasterIdAndStatus(master.getId(), "Waiting")
+                + ticketQueueRepository.countByMasterIdAndStatus(master.getId(), "Processing");
 
-        if (activeInQueue >= queueActivationThreshold) {
-            org.slf4j.LoggerFactory.getLogger(TicketPurchaseService.class)
-                .info("AUTO_QUEUE event={} activeInQueue={} threshold={} phone={}",
-                    master.getEventName(), activeInQueue, queueActivationThreshold, phone);
-            // Delegate to joinQueue — returns a QueueStatusResponse wrapped as a 202
-            // The controller checks for this and returns HTTP 202 when queueToken is set.
-            throw new AutoQueueRedirectException(joinQueueInternal(request, master, name, phone, email, ticketClass, now));
+            if (activeInQueue >= queueActivationThreshold) {
+                org.slf4j.LoggerFactory.getLogger(TicketPurchaseService.class)
+                    .info("AUTO_QUEUE event={} activeInQueue={} threshold={} phone={}",
+                        master.getEventName(), activeInQueue, queueActivationThreshold, phone);
+                // Delegate to joinQueue — returns a QueueStatusResponse wrapped as a 202
+                // The controller checks for this and returns HTTP 202 when queueToken is set.
+                throw new AutoQueueRedirectException(joinQueueInternal(request, master, name, phone, email, ticketClass, now));
+            }
         }
 
         // Skip duplicate-phone check for group bookings (qty>1 may be buying for friends)

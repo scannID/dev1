@@ -85,6 +85,14 @@ public class RentLease {
     @Column(nullable = false, length = 16)
     private RentLeaseStatus status = RentLeaseStatus.PENDING;
 
+    /** True when the manager confirmed the security deposit was received at assignment. */
+    @Column(name = "security_deposit_received", nullable = false)
+    private boolean securityDepositReceived = false;
+
+    /** Number of rent cycles marked paid upfront at assignment. */
+    @Column(name = "prepaid_months", nullable = false)
+    private int prepaidMonths = 0;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -122,6 +130,12 @@ public class RentLease {
 
     public RentLeaseStatus getStatus()                 { return status; }
     public void setStatus(RentLeaseStatus s)           { this.status = s; }
+
+    public boolean isSecurityDepositReceived()         { return securityDepositReceived; }
+    public void setSecurityDepositReceived(boolean v)  { this.securityDepositReceived = v; }
+
+    public int getPrepaidMonths()                      { return prepaidMonths; }
+    public void setPrepaidMonths(int m)                { this.prepaidMonths = Math.max(0, m); }
 
     public Instant getCreatedAt()                      { return createdAt; }
     public void setCreatedAt(Instant t)                { this.createdAt = t; }

@@ -80,31 +80,28 @@ export function useFloorPlan(businessId: string) {
     [businessId]
   )
 
-  const saveCanvas = useCallback(
-    async (
-      planId: string,
-      payload: Parameters<typeof floorPlanApi.saveCanvas>[2]
-    ) => {
-      setSaving(true)
-      setError(null)
-      try {
-        const plan = await floorPlanApi.saveCanvas(businessId, planId, payload)
-        setActivePlan(plan)
-        setPlans((prev) =>
-          prev.map((p) =>
-            p.id === planId ? { ...p, name: plan.name, updatedAt: plan.updatedAt } : p
-          )
+  async function saveCanvas(
+    planId: string,
+    payload: Parameters<typeof floorPlanApi.saveCanvas>[2]
+  ) {
+    setSaving(true)
+    setError(null)
+    try {
+      const plan = await floorPlanApi.saveCanvas(businessId, planId, payload)
+      setActivePlan(plan)
+      setPlans((prev) =>
+        prev.map((p) =>
+          p.id === planId ? { ...p, name: plan.name, updatedAt: plan.updatedAt } : p
         )
-        return plan
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to save floor plan')
-        return null
-      } finally {
-        setSaving(false)
-      }
-    },
-    [businessId]
-  )
+      )
+      return plan
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save floor plan')
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const deletePlan = useCallback(
     async (planId: string) => {

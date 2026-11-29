@@ -145,7 +145,7 @@ public final class RentDtos {
              * from which rent cycles are anchored. Defaults to today if not provided.
              */
             String activationDate,
-            /** Lease term in whole months. Must be ≥ 1. Defaults to 12. */
+            /** Lease term in whole months. Must be ≥ 1. Defaults to max(12, prepaidMonths). */
             Integer termMonths,
             String moveInDate,   // ISO date string "2026-11-01", nullable (alias for activationDate on tenant record)
             /**
@@ -155,7 +155,14 @@ public final class RentDtos {
              */
             String leaseEnd,
             /** Optional national ID number for identification. */
-            @Size(max = 64) String nationalIdNumber
+            @Size(max = 64) String nationalIdNumber,
+            /**
+             * Number of rent months already paid at assignment. Those cycles are
+             * created as PAID automatically (no separate Generate / Mark paid step).
+             */
+            Integer prepaidMonths,
+            /** When true, records that the unit security deposit was received. */
+            Boolean securityDepositReceived
     ) {}
 
     /**
@@ -428,15 +435,24 @@ public final class RentDtos {
             Instant paidAt,
             Instant failedAt,
             String failureReason,
-            Instant createdAt
+            Instant createdAt,
+            /** Charge period this payment applies to, e.g. "2026-11". */
+            String periodLabel
     ) {
         public static PaymentSummary from(RentPayment p) {
+            String period = null;
+            try {
+                if (p.getCharge() != null) period = p.getCharge().getPeriodLabel();
+            } catch (Exception ignored) {
+                // lazy charge may be unavailable outside a session
+            }
             return new PaymentSummary(
                     p.getId(), p.getTransactionRef(),
                     p.getAmount(), p.getCurrency(), p.getPaymentMethod().name(),
                     p.getStatus().name(),
                     p.getPaidAt(), p.getFailedAt(), p.getFailureReason(),
-                    p.getCreatedAt());
+                    p.getCreatedAt(),
+                    period);
         }
     }
 
@@ -468,6 +484,11 @@ public final class RentDtos {
             Long paidAmount,
             /** Outstanding balance = totalRent − paidAmount (minor units). */
             Long balance,
+            /**
+             * Sum of in-flight Pending payments for this period (minor units).
+             * Reserved against the balance so a second full pay cannot start.
+             */
+            Long pendingAmount,
             /** ISO year-month label of the current charge period, e.g. "2026-11". */
             String periodLabel,
             /** Start date of the current rent cycle — anchored to the lease activation day-of-month. */
@@ -493,6 +514,12 @@ public final class RentDtos {
             Integer monthNumber,
             /** Days remaining on the whole lease (may be negative if expired). */
             Long leaseDaysRemaining,
+            /** Months marked paid at assignment (0 if none). */
+            Integer prepaidMonths,
+            /** Whether security deposit was confirmed received at assignment. */
+            Boolean securityDepositReceived,
+            /** Unit security deposit amount (minor units). */
+            Long depositAmount,
             // ── Payment config ────────────────────────────────────────────────
             /** Whether the tenant may pay less than the full outstanding balance. */
             boolean partialPaymentAllowed,
@@ -502,11 +529,25 @@ public final class RentDtos {
              */
             long minPaymentAmount,
             // ── Recent payments ───────────────────────────────────────────────
-            /** Most recent completed payments for this charge period (max 5). */
+            /**
+             * Payments toward the current charge period (Completed + Pending),
+             * newest first — used to track partial pays for the same month.
+             */
             List<PaymentSummary> recentPayments,
+            /**
+             * Paid / waived cycle windows for the calendar (green ticks).
+             * Empty when there is no tenant or no paid charges yet.
+             */
+            List<CoveredPeriod> coveredPeriods,
             // ── Unit picker (property-level token only) ───────────────────────
             /** List of units to pick from when token is property-level. */
             List<UnitPickOption> units
+    ) {}
+
+    /** One paid rent cycle window shown as covered days on the tenant calendar. */
+    public record CoveredPeriod(
+            java.time.LocalDate start,
+            java.time.LocalDate end
     ) {}
 
     public record UnitPickOption(

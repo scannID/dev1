@@ -113,7 +113,7 @@ class RentTenantServiceTest {
         // The service calls findByUnit_IdAndActiveTrue first, deactivates, then adds new tenant.
 
         var req = new RentDtos.CreateTenantRequest(
-                "New Tenant", "0700123456", "new@example.com", "2026-11-01", 12, "2026-11-01", null, null);
+                "New Tenant", "0700123456", "new@example.com", "2026-11-01", 12, "2026-11-01", null, null, 3, true);
 
         // We need to mock requireManagerAccess properly — use a mock accessor
         var access = new com.scanny.entity.RentPropertyAccess();
@@ -166,7 +166,7 @@ class RentTenantServiceTest {
                 .thenReturn(Optional.of(access));
 
         var req = new RentDtos.CreateTenantRequest(
-                "First Tenant", "0712345678", null, null, null, null, null, null);
+                "First Tenant", "0712345678", null, null, null, null, null, null, null, null);
 
         var result = propertyService.addTenant(account, "RP-TEST-01", "RU-VACANT", req);
 

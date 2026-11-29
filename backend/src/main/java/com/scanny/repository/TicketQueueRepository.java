@@ -16,6 +16,7 @@ public interface TicketQueueRepository extends JpaRepository<TicketQueueEntry, S
             SELECT COUNT(q) FROM TicketQueueEntry q
             WHERE q.masterId = :masterId
               AND q.status = :status
+              AND q.id <> :id
               AND (q.queuedAt < :queuedAt OR (q.queuedAt = :queuedAt AND q.id < :id))
             """)
     long countWaitingAhead(

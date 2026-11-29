@@ -58,12 +58,12 @@ export function getRentAccessKey(): string | null {
 
 /** @deprecated Legacy fallback during migration to full Keycloak Bearer auth. */
 export function setRentAccessKey(key: string): void {
-  try { localStorage.setItem(ACCESS_KEY_STORAGE, key) } catch {}
+  try { localStorage.setItem(ACCESS_KEY_STORAGE, key) } catch { /* ignore storage failures */ }
 }
 
 /** @deprecated Legacy fallback during migration to full Keycloak Bearer auth. */
 export function clearRentAccessKey(): void {
-  try { localStorage.removeItem(ACCESS_KEY_STORAGE) } catch {}
+  try { localStorage.removeItem(ACCESS_KEY_STORAGE) } catch { /* ignore storage failures */ }
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
@@ -92,22 +92,43 @@ async function request<T>(
   path: string,
   options: RequestInit = {},
   accessKey?: string | null,
+  opts?: { skipAuth?: boolean; timeoutMs?: number },
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   }
 
-  Object.assign(headers, await resolveAuthHeaders(accessKey))
-
-  const res = await fetch(`${BASE}${path}`, { ...options, headers })
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => null) as { message?: string; error?: string } | null
-    throw new RentApiError(res.status, body?.message ?? body?.error ?? `HTTP ${res.status}`)
+  if (!opts?.skipAuth) {
+    Object.assign(headers, await resolveAuthHeaders(accessKey))
   }
-  if (res.status === 204) return {} as T
-  return res.json() as Promise<T>
+
+  const timeoutMs = opts?.timeoutMs
+  const controller = timeoutMs != null ? new AbortController() : null
+  const timer = controller
+    ? window.setTimeout(() => controller.abort(), timeoutMs)
+    : null
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      ...options,
+      headers,
+      signal: controller?.signal ?? options.signal,
+    })
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => null) as { message?: string; error?: string } | null
+      throw new RentApiError(res.status, body?.message ?? body?.error ?? `HTTP ${res.status}`)
+    }
+    if (res.status === 204) return {} as T
+    return res.json() as Promise<T>
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new RentApiError(408, 'Request timed out. Check that you can reach the server on this network.')
+    }
+    throw err
+  } finally {
+    if (timer != null) window.clearTimeout(timer)
+  }
 }
 
 function get<T>(path: string, accessKey?: string | null) {
@@ -119,6 +140,18 @@ function post<T>(path: string, body?: unknown, accessKey?: string | null) {
     method: 'POST',
     body: body !== undefined ? JSON.stringify(body) : undefined,
   }, accessKey)
+}
+
+/** Public tenant endpoints — no Keycloak, hard timeout so the pay page never spins forever. */
+function publicGet<T>(path: string, timeoutMs = 12000) {
+  return request<T>(path, { method: 'GET' }, null, { skipAuth: true, timeoutMs })
+}
+
+function publicPost<T>(path: string, body?: unknown, timeoutMs = 12000) {
+  return request<T>(path, {
+    method: 'POST',
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  }, null, { skipAuth: true, timeoutMs })
 }
 
 // ── Bearer-token helper (Keycloak) ────────────────────────────────────────────
@@ -172,18 +205,18 @@ export const rentPublicApi = {
 
   /** Resolve a pay-page token into context for the payment form. */
   resolvePayContext: (token: string): Promise<TenantPayContext> =>
-    get(`/public/rent/pay/${encodeURIComponent(token)}`),
+    publicGet(`/public/rent/pay/${encodeURIComponent(token)}`),
 
   /** Submit a maintenance request from the tenant app. */
   submitMaintenance: (
     token: string,
     req: { title: string; description: string; tenantName?: string; tenantPhone?: string },
   ): Promise<MaintenanceRequest> =>
-    post(`/public/rent/maintenance/${encodeURIComponent(token)}`, req),
+    publicPost(`/public/rent/maintenance/${encodeURIComponent(token)}`, req),
 
   /** Fetch maintenance requests for the current tenant/unit token. */
   listMyMaintenance: (token: string): Promise<MaintenanceRequest[]> =>
-    get(`/public/rent/maintenance/${encodeURIComponent(token)}`),
+    publicGet(`/public/rent/maintenance/${encodeURIComponent(token)}`),
 
   /** Initiate a MoMo rent payment. */
   initiatePayment: (
@@ -196,7 +229,7 @@ export const rentPublicApi = {
     if (unitId) params.set('unitId', unitId)
     if (chargeId != null) params.set('chargeId', String(chargeId))
     const qs = params.toString()
-    return post(
+    return publicPost(
       `/public/rent/pay/${encodeURIComponent(token)}${qs ? `?${qs}` : ''}`,
       req,
     )
@@ -208,7 +241,7 @@ export const rentPublicApi = {
    * a redirect alone.
    */
   pollPaymentStatus: (ref: string): Promise<PaymentStatusResponse> =>
-    get(`/public/rent/payments/${encodeURIComponent(ref)}`),
+    publicGet(`/public/rent/payments/${encodeURIComponent(ref)}`),
 
   // ── Property view payment endpoints ──────────────────────────────────────
 
@@ -506,11 +539,11 @@ export const rentDashboardApi = {
 // ── Tenant broadcast API ──────────────────────────────────────────────────────
 
 export const tenantBroadcastApi = {
-  /** List broadcasts for a tenant (via pay token). */
-  listBroadcasts: (token: string): Promise<unknown[]> =>
-    get(`/api/tenants/${encodeURIComponent(token)}/broadcasts`),
+  /** List broadcasts for a tenant (tenant id). */
+  listBroadcasts: (tenantId: string): Promise<{ broadcasts: Array<{ readAt: string | null }>; unreadCount: number }> =>
+    publicGet(`/tenants/${encodeURIComponent(tenantId)}/broadcasts`),
 
   /** Mark a broadcast as read. */
-  markRead: (token: string, receiptId: string): Promise<void> =>
-    post(`/api/tenants/${encodeURIComponent(token)}/broadcasts/${receiptId}/read`),
+  markRead: (tenantId: string, receiptId: string): Promise<void> =>
+    publicPost(`/tenants/${encodeURIComponent(tenantId)}/broadcasts/${receiptId}/read`),
 }

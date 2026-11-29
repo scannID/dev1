@@ -10,7 +10,7 @@ interface Props {
   onCancel: () => void
 }
 
-export default function RentCreate({ onDone, onCancel }: Props) {
+export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
   const [step, setStep] = useState<Step>('register')
 
   // Step 1 — registration

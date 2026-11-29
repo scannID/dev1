@@ -112,6 +112,8 @@ export interface PaymentSummary {
   failedAt: string | null
   failureReason: string | null
   createdAt: string
+  /** Charge period this payment applies to, e.g. "2026-11". */
+  periodLabel?: string | null
 }
 
 // ── Pay-page context (tenant-facing) ─────────────────────────────────────────
@@ -132,6 +134,8 @@ export interface TenantPayContext {
   totalRent: number | null
   paidAmount: number | null
   balance: number | null
+  /** In-flight Pending payments for this period (reserved against balance). */
+  pendingAmount?: number | null
   periodLabel: string | null
   /** Start date of the current rent cycle (ISO). */
   periodStart: string | null
@@ -150,10 +154,18 @@ export interface TenantPayContext {
   monthNumber: number | null
   /** Days remaining on the whole lease (negative if expired). */
   leaseDaysRemaining: number | null
+  /** Months marked paid when the tenant was assigned. */
+  prepaidMonths?: number | null
+  /** Security deposit confirmed at assignment. */
+  securityDepositReceived?: boolean | null
+  /** Unit security deposit amount (minor units). */
+  depositAmount?: number | null
   // ── Payment config ─────────────────────────────────────────────────────────
   partialPaymentAllowed: boolean
   minPaymentAmount: number
   recentPayments: PaymentSummary[]
+  /** Paid / waived cycle windows — green ticks on the calendar. */
+  coveredPeriods?: CoveredPeriod[]
   units: UnitPickOption[]
 }
 
@@ -269,13 +281,22 @@ export interface CreateTenantRequest {
   name: string
   phone: string
   email?: string
-  /** ISO date string — lease activation date. Defaults to today. */
+  /** ISO date string — lease activation / start date. Defaults to today. */
   activationDate?: string
-  /** Lease term in months (min 1, default 12). */
+  /** Lease term in months (min 1, default max(12, prepaidMonths)). */
   termMonths?: number
   moveInDate?: string
   /** ISO date string — optional fixed lease end date (computed automatically from activationDate + termMonths). */
   leaseEnd?: string
+  /** Months already paid at assignment — those cycles are created as PAID. */
+  prepaidMonths?: number
+  /** Manager confirms the unit security deposit was received. */
+  securityDepositReceived?: boolean
+}
+
+export interface CoveredPeriod {
+  start: string
+  end: string
 }
 
 export interface GenerateChargesRequest {

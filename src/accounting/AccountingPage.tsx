@@ -76,11 +76,6 @@ function shortDate(iso: string) {
   })
 }
 
-function pct(value: number) {
-  const sign = value >= 0 ? '+' : ''
-  return `${sign}${value.toFixed(1)}%`
-}
-
 /* ─── Sparkline ──────────────────────────────────────────────────────────── */
 
 function MiniSpark({ data, color }: { data: number[]; color: string }) {
@@ -236,7 +231,6 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
 
   /* Compute from/to strings for the current range */
   const [fromStr, toStr] = rangeToFromTo(range, customFrom, customTo)
-  const rangeLabel = RANGES.find((r) => r.key === range)?.label ?? range
 
   /* ── Fetch summary + series ── */
   const fetchSummary = useCallback(async () => {

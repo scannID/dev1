@@ -168,7 +168,7 @@ const AccountingLedger: React.FC = () => {
     return icons[type] || '📄';
   };
 
-  const getStatusBadge = (status: string): JSX.Element => {
+  const getStatusBadge = (status: string): React.ReactElement => {
     if (status === 'POSTED') {
       return <span className="status-badge status-posted">✓ Posted</span>;
     } else if (status === 'DRAFT') {

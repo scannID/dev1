@@ -3,7 +3,8 @@ spring:
     activate:
       on-profile: test
   datasource:
-    url: jdbc:h2:mem:scanny;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    # INIT creates accounting schema before Hibernate DDL (entities use schema="accounting")
+    url: jdbc:h2:mem:scanny;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;INIT=CREATE SCHEMA IF NOT EXISTS accounting
     username: sa
     password:
     driver-class-name: org.h2.Driver
@@ -22,6 +23,9 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  task:
+    scheduling:
+      enabled: false
 
 keycloak:
   admin-username: test
@@ -34,6 +38,9 @@ scanny:
   cors:
     allowed-origin-patterns: http://localhost:*
   rate-limit:
+    enabled: false
+  # Keep @Scheduled queue drain off in tests; call processNextQueueBatch() explicitly.
+  queue-processor:
     enabled: false
 
 spring.security.oauth2.resourceserver.jwt:

@@ -22,6 +22,7 @@ import type {
   MaintenanceRequest,
 } from './types'
 import AddPropertyModal from './AddPropertyModal'
+import AddTenantModal from './AddTenantModal'
 import { BroadcastPanel } from './BroadcastPanel'
 
 // ── RED sparkline animation for vacant units ──────────────────────────────────────
@@ -193,7 +194,7 @@ function QRCodePanel({
   url,
   label,
   sublabel,
-  defaultExpanded = true,
+  defaultExpanded: _defaultExpanded = true,
   size = 180,
 }: {
   url: string
@@ -204,7 +205,6 @@ function QRCodePanel({
 }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
-  const qrContainerRef = useRef<HTMLDivElement>(null)
   const qrCodeRef = useRef<QRCodeStyling | null>(null)
 
   useEffect(() => {
@@ -266,7 +266,7 @@ function QRCodePanel({
         setGenError('Could not generate QR image')
       })
       
-    } catch (error) {
+    } catch {
       setGenError('Could not generate QR image')
     }
     
@@ -280,7 +280,7 @@ function QRCodePanel({
     const w = window.open('', '_blank')
     if (!w) return
     w.document.write(
-      `<html><head><title>QR — ${label}</title><style>body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;gap:12px;}img{width:260px;height:260px;}p{margin:0;font-size:14px;color:#111;}small{font-size:12px;color:#6b7280;word-break:break-all;max-width:280px;text-align:center;}</style></head><body><p><strong>${label}</strong></p>${sublabel ? `<p style="font-size:13px;color:#6b7280">${sublabel}</p>` : ''}<img src="${dataUrl}" alt="QR code" /><small>${url}</small><script>window.onload=()=>{window.print();window.close()}<\/script></body></html>`,
+      `<html><head><title>QR — ${label}</title><style>body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;gap:12px;}img{width:260px;height:260px;}p{margin:0;font-size:14px;color:#111;}small{font-size:12px;color:#6b7280;word-break:break-all;max-width:280px;text-align:center;}</style></head><body><p><strong>${label}</strong></p>${sublabel ? `<p style="font-size:13px;color:#6b7280">${sublabel}</p>` : ''}<img src="${dataUrl}" alt="QR code" /><small>${url}</small><script>window.onload=()=>{window.print();window.close()}</scr` + `ipt></body></html>`,
     )
     w.document.close()
   }
@@ -420,7 +420,6 @@ function UnitRow({
   row,
   currency,
   canManage,
-  onGenerateCharge,
   onShowQr,
   onEditUnit,
   onManageTenant,
@@ -428,7 +427,6 @@ function UnitRow({
   row: UnitDashboardRow
   currency: string
   canManage: boolean
-  onGenerateCharge: (unitId: string) => void
   onShowQr: (unit: RentUnit) => void
   onEditUnit: (unit: RentUnit) => void
   onManageTenant: (unit: RentUnit) => void
@@ -482,9 +480,7 @@ function UnitRow({
             )}
           </div>
         ) : tenant ? (
-          canManage ? (
-            <button type="button" onClick={() => onGenerateCharge(unit.id)} className="scanny-link-btn" style={{ fontSize: 12 }}>Generate</button>
-          ) : <span className="text-muted-foreground text-sm">—</span>
+          <span className="text-muted-foreground text-sm">Auto</span>
         ) : <span className="text-muted-foreground text-sm">—</span>}
       </TableCell>
       <TableCell className="pr-5 py-2.5">
@@ -533,14 +529,10 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
   const [savingUnit, setSavingUnit] = useState(false)
   const [editUnitError, setEditUnitError] = useState<string | null>(null)
 
-  // Tenant management modal
+  // Tenant management modal (view / edit occupied units)
   const [manageTenantUnit, setManageTenantUnit] = useState<RentUnit | null>(null)
-  const [tenantPanel, setTenantPanel] = useState<'view' | 'add' | 'edit'>('view')
-  const [tenantName, setTenantName] = useState('')
-  const [tenantPhone, setTenantPhone] = useState('')
-  const [tenantEmail, setTenantEmail] = useState('')
-  const [tenantMoveIn, setTenantMoveIn] = useState('')
-  const [tenantLeaseEnd, setTenantLeaseEnd] = useState('')
+  const [tenantPanel, setTenantPanel] = useState<'view' | 'edit'>('view')
+  const [addTenantUnit, setAddTenantUnit] = useState<RentUnit | null>(null)
   const [editTenantPhone, setEditTenantPhone] = useState('')
   const [editTenantEmail, setEditTenantEmail] = useState('')
   const [editTenantLeaseEnd, setEditTenantLeaseEnd] = useState('')
@@ -560,8 +552,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
   const [propPartial, setPropPartial] = useState(true)
   const [propMinPayment, setPropMinPayment] = useState('0')
   const [savingProp, setSavingProp] = useState(false)
-  const [propSaveError, setPropSaveError] = useState<string | null>(null)
-  const [propSaveOk, setPropSaveOk] = useState(false)
 
   // Access form
   const [grantEmail, setGrantEmail] = useState('')
@@ -621,36 +611,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
   }, [load])
 
   const currency = dashboard?.property.currency ?? 'UGX'
-
-  async function handleGenerateCharges() {
-    try {
-      await rentDashboardApi.generateCharges(propertyId, { periodLabel: period })
-      await load()
-      if (onDataChanged) onDataChanged()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate charges')
-    }
-  }
-
-  async function handleGenerateSingle(unitId: string) {
-    try {
-      await rentDashboardApi.generateChargeForUnit(propertyId, unitId, { periodLabel: period })
-      await load()
-      if (onDataChanged) onDataChanged()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate charge')
-    }
-  }
-
-  async function handleRegeneratePropertyQr() {
-    if (!window.confirm('Regenerate the property QR token? Previously printed QR codes will stop working.')) return
-    try {
-      await rentDashboardApi.regeneratePropertyQrToken(propertyId)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to regenerate QR')
-    }
-  }
 
   async function handleRegenerateUnitQr(unitId: string) {
     if (!window.confirm('Regenerate this unit\'s QR token? Previously printed door stickers will stop working.')) return
@@ -764,44 +724,13 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
   }
 
   function openManageTenant(unit: RentUnit) {
-    setManageTenantUnit(unit)
-    setTenantPanel(unit.activeTenant ? 'view' : 'add')
-    setTenantName('')
-    setTenantPhone('')
-    setTenantEmail('')
-    setTenantMoveIn('')
-    setTenantLeaseEnd('')
-    setTenantOpError(null)
-  }
-
-  async function handleAddTenant(e: FormEvent) {
-    e.preventDefault()
-    if (!manageTenantUnit) return
-    setTenantOpError(null)
-    if (!tenantName.trim() || !tenantPhone.trim()) {
-      setTenantOpError('Name and phone are required')
+    if (!unit.activeTenant) {
+      setAddTenantUnit(unit)
       return
     }
-    setTenantOpBusy(true)
-    try {
-      await rentDashboardApi.addTenant(propertyId, manageTenantUnit.id, {
-        name: tenantName.trim(),
-        phone: tenantPhone.trim(),
-        email: tenantEmail.trim() || undefined,
-        moveInDate: tenantMoveIn || undefined,
-        leaseEnd: tenantLeaseEnd || undefined,
-      })
-      // Reload data FIRST to fetch the newly added tenant
-      await load()
-      // Notify parent to refresh overview
-      if (onDataChanged) onDataChanged()
-      // THEN close the modal so user sees the updated state
-      setManageTenantUnit(null)
-    } catch (err) {
-      setTenantOpError(err instanceof Error ? err.message : 'Could not add tenant')
-    } finally {
-      setTenantOpBusy(false)
-    }
+    setManageTenantUnit(unit)
+    setTenantPanel('view')
+    setTenantOpError(null)
   }
 
   function openEditTenant(tenant: TenantSummary) {
@@ -853,8 +782,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
     // Save property details + fees in one call
     setFeeSaveError(null)
     setFeeSaveOk(false)
-    setPropSaveError(null)
-    setPropSaveOk(false)
     setSavingFees(true)
     setSavingProp(true)
     try {
@@ -1061,11 +988,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
                   <Plus size={16} /> Add unit
                 </button>
               )}
-              {canManage && (
-                <button type="button" onClick={handleGenerateCharges} style={btnPrimaryStyle}>
-                  Generate all charges
-                </button>
-              )}
             </div>
           </div>
 
@@ -1119,7 +1041,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
                       row={row}
                       currency={currency}
                       canManage={canManage}
-                      onGenerateCharge={handleGenerateSingle}
                       onShowQr={setActiveQrUnit}
                       onEditUnit={openEditUnit}
                       onManageTenant={openManageTenant}
@@ -1551,7 +1472,7 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-                {tenantPanel === 'view' ? 'Tenant' : tenantPanel === 'add' ? 'Add tenant' : 'Edit tenant'} — Unit {manageTenantUnit.unitNumber}
+                {tenantPanel === 'view' ? 'Tenant' : 'Edit tenant'} — Unit {manageTenantUnit.unitNumber}
               </h2>
               <button type="button" onClick={() => setManageTenantUnit(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}>
                 <X size={20} />
@@ -1605,45 +1526,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
                   </button>
                 </div>
               </div>
-            )}
-
-            {/* Add panel */}
-            {tenantPanel === 'add' && (
-              <form onSubmit={handleAddTenant} style={{ display: 'grid', gap: 12 }} noValidate>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Name *</span>
-                  <input className="scanny-input" value={tenantName} onChange={(e) => setTenantName(e.target.value)} style={fieldInputStyle} disabled={tenantOpBusy} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Phone *</span>
-                  <input className="scanny-input" type="tel" value={tenantPhone} onChange={(e) => setTenantPhone(e.target.value)} style={fieldInputStyle} disabled={tenantOpBusy} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Email</span>
-                  <input className="scanny-input" type="email" value={tenantEmail} onChange={(e) => setTenantEmail(e.target.value)} style={fieldInputStyle} disabled={tenantOpBusy} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Move-in date</span>
-                  <DatePicker 
-                    value={tenantMoveIn} 
-                    onChange={setTenantMoveIn} 
-                    disabled={tenantOpBusy}
-                    placeholder="Select move-in date"
-                  />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Lease end</span>
-                  <DatePicker 
-                    value={tenantLeaseEnd} 
-                    onChange={setTenantLeaseEnd} 
-                    disabled={tenantOpBusy}
-                    placeholder="Select lease end date"
-                  />
-                </label>
-                <button type="submit" disabled={tenantOpBusy} style={btnPrimaryStyle}>
-                  {tenantOpBusy ? 'Adding…' : 'Add tenant'}
-                </button>
-              </form>
             )}
 
             {/* Edit panel */}
@@ -1746,6 +1628,19 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
             )}
           </div>
         </div>
+      )}
+
+      {addTenantUnit && (
+        <AddTenantModal
+          propertyId={propertyId}
+          unit={addTenantUnit}
+          currency={currency}
+          onClose={() => setAddTenantUnit(null)}
+          onAdded={async () => {
+            await load()
+            if (onDataChanged) onDataChanged()
+          }}
+        />
       )}
     </div>
   )
@@ -2020,25 +1915,19 @@ function UnitSheet({
   currency,
   onClose,
   onChanged,
+  onRequestAddTenant,
 }: {
   row: UnitDashboardRow
   propertyId: string
   currency: string
   onClose: () => void
   onChanged: () => void
+  onRequestAddTenant: (unit: RentUnit) => void
 }) {
   const { unit, currentCharge } = row
   const tenant = unit.activeTenant
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-
-  // Add tenant form
-  const [showAdd, setShowAdd] = useState(false)
-  const [tName, setTName] = useState('')
-  const [tPhone, setTPphone] = useState('')
-  const [tEmail, setTEmail] = useState('')
-  const [tMoveIn, setTMoveIn] = useState('')
-  const [tLeaseEnd, setTLeaseEnd] = useState('')
 
   async function markPaid() {
     if (!currentCharge) return
@@ -2049,45 +1938,6 @@ function UnitSheet({
       onChanged()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not mark paid')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function generateCharge() {
-    setBusy(true)
-    setErr(null)
-    try {
-      await rentDashboardApi.generateChargeForUnit(propertyId, unit.id, {
-        periodLabel: currentPeriod(),
-      })
-      onChanged()
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not generate charge')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function addTenant(e: FormEvent) {
-    e.preventDefault()
-    setErr(null)
-    if (!tName.trim() || !tPhone.trim()) {
-      setErr('Name and phone are required')
-      return
-    }
-    setBusy(true)
-    try {
-      await rentDashboardApi.addTenant(propertyId, unit.id, {
-        name: tName.trim(),
-        phone: tPhone.trim(),
-        email: tEmail.trim() || undefined,
-        moveInDate: tMoveIn || undefined,
-        leaseEnd: tLeaseEnd || undefined,
-      })
-      onChanged()
-    } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : 'Could not add tenant')
     } finally {
       setBusy(false)
     }
@@ -2160,20 +2010,16 @@ function UnitSheet({
                 Remove tenant
               </button>
             </div>
-          ) : showAdd ? (
-            <form onSubmit={addTenant} style={{ marginTop: 8, display: 'grid', gap: 8 }}>
-              <input className="scanny-input" value={tName} onChange={(e) => setTName(e.target.value)} style={fieldInputStyle} placeholder="Tenant name" disabled={busy} />
-              <input className="scanny-input" type="tel" value={tPhone} onChange={(e) => setTPphone(e.target.value)} style={fieldInputStyle} placeholder="Phone" disabled={busy} />
-              <input className="scanny-input" type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} style={fieldInputStyle} placeholder="Email (optional)" disabled={busy} />
-              <input className="scanny-input" type="date" value={tMoveIn} onChange={(e) => setTMoveIn(e.target.value)} style={fieldInputStyle} disabled={busy} />
-              <input className="scanny-input" type="date" value={tLeaseEnd} onChange={(e) => setTLeaseEnd(e.target.value)} style={fieldInputStyle} disabled={busy} />
-              <button type="submit" disabled={busy} style={btnPrimaryStyle}>Add tenant</button>
-              <button type="button" onClick={() => setShowAdd(false)} style={{ ...btnSecondaryStyle, padding: '6px 12px' }}>Cancel</button>
-            </form>
           ) : (
             <div style={{ marginTop: 6 }}>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>Vacant</p>
-              <button type="button" onClick={() => setShowAdd(true)} style={{ ...btnSecondaryStyle, marginTop: 8, padding: '6px 12px' }}>Add tenant</button>
+              <button
+                type="button"
+                onClick={() => onRequestAddTenant(unit)}
+                style={{ ...btnSecondaryStyle, marginTop: 8, padding: '6px 12px' }}
+              >
+                Add tenant
+              </button>
             </div>
           )}
         </section>
@@ -2222,10 +2068,9 @@ function UnitSheet({
             </div>
           ) : (
             <div style={{ marginTop: 6 }}>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>No charge this period.</p>
-              <button type="button" disabled={busy} onClick={generateCharge} style={{ ...btnSecondaryStyle, marginTop: 8, padding: '7px 14px' }}>
-                {busy ? '…' : 'Generate charge'}
-              </button>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>
+                {tenant ? 'Charge will appear automatically for this cycle.' : 'No charge this period.'}
+              </p>
             </div>
           )}
         </section>
@@ -2387,8 +2232,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   const [selectedProperty, setSelectedProperty] = useState<{ id: string; role: string } | null>(null)
   const [activePropId, setActivePropId] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
-  const [showAddUnit, setShowAddUnit] = useState(false)
-  const [overviewQrUnit, setOverviewQrUnit] = useState<RentUnit | null>(null)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [darkMode, setDarkMode] = useState(() => readDarkMode())
@@ -2441,6 +2284,11 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   const [allDashboards, setAllDashboards] = useState<PropertyDashboard[]>([])
   const [dashLoading, setDashLoading] = useState(false)
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null)
+  const [overviewAddTenant, setOverviewAddTenant] = useState<{
+    propertyId: string
+    unit: RentUnit
+    currency: string
+  } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -2500,41 +2348,34 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     }
   }, [activePropId])
 
-  // Load all property dashboards for the unit map (grouped by property).
-  // Deduplicates against the already-loaded active dashboard so we don't
-  // fire N+1 requests — the active property was already fetched by loadDashboard.
+  // Load all property dashboards for the unit map (full unit lists).
+  // Search / occupancy filtering is done client-side in the matrix so it stays
+  // instant and doesn't race with the active-property load.
   const loadAllDashboards = useCallback(async () => {
     if (portfolio.length === 0) return
-    const others = portfolio.filter((p) => p.propertyId !== activePropId)
-    if (others.length === 0) return
     try {
-      const search = matrixSearch.trim() || undefined
-      const filter = matrixFilter !== 'all' ? matrixFilter : undefined
       const loaded = await Promise.all(
-        others.map((p) => rentDashboardApi.getPropertyDashboard(p.propertyId, undefined, search, filter)),
+        portfolio.map((p) => rentDashboardApi.getPropertyDashboard(p.propertyId)),
       )
-      setAllDashboards((prev) => {
-        // Merge: keep any entries already present (e.g. the active one), add the rest
-        const map = new Map(prev.map((d) => [d.property.id, d]))
-        for (const d of loaded) map.set(d.property.id, d)
-        return Array.from(map.values())
-      })
+      setAllDashboards(loaded)
     } catch {
       // non-fatal
     }
-  }, [portfolio, activePropId, matrixSearch, matrixFilter])
+  }, [portfolio])
 
   useEffect(() => {
     void loadDashboard()
   }, [loadDashboard])
 
-  // Debounce matrix search - reload dashboards after 500ms of no typing
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadAllDashboards()
-    }, 500)
-    return () => clearTimeout(timer)
-  }, [matrixSearch, matrixFilter, loadAllDashboards])
+    void loadAllDashboards()
+  }, [loadAllDashboards])
+
+  // Reset per-property unit pages when matrix filters change
+  useEffect(() => {
+    setPropertyUnitPages({})
+    setMatrixFsPage(0)
+  }, [matrixSearch, matrixFilter])
 
   function handleCreatedProperty(property: RentProperty) {
     setShowAdd(false)
@@ -2559,12 +2400,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       void logoutRentManager(window.location.origin + '/')
     }
   }
-
-  // The active property's name for the sidebar header
-  const activeEntry = portfolio.find((p) => p.propertyId === activePropId) ?? null
-  const activePropertyName = dashboard?.property.name ?? activeEntry?.propertyName ?? 'Properties'
-
-  const totalUnits = portfolio.reduce((sum, p) => sum + p.totalUnits, 0)
 
   // ── Tab data — computed at component level so hooks are always called ─────
   // Use allDashboards when loaded; fall back to single dashboard; empty array when nothing yet.
@@ -3058,27 +2893,66 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
 
     // ── Matrix helpers (shared by the inline card and the fullscreen overlay) ──
 
+    function matchesMatrixQuery(row: UnitDashboardRow, propertyName: string, propertyCity: string) {
+      const q = matrixSearch.trim().toLowerCase()
+      if (!q) return true
+      const unitNum = row.unit.unitNumber.toLowerCase()
+      const tenant = row.unit.activeTenant?.name?.toLowerCase() ?? ''
+      const phone = row.unit.activeTenant?.phone?.toLowerCase() ?? ''
+      return (
+        unitNum.includes(q) ||
+        tenant.includes(q) ||
+        phone.includes(q) ||
+        propertyName.toLowerCase().includes(q) ||
+        (propertyCity || '').toLowerCase().includes(q)
+      )
+    }
+
+    function filterMatrixUnits(propDash: PropertyDashboard): UnitDashboardRow[] {
+      const propName = propDash.property.name
+      const propCity = propDash.property.city || ''
+      const q = matrixSearch.trim().toLowerCase()
+      const propertyHit = !!q && (
+        propName.toLowerCase().includes(q) ||
+        propCity.toLowerCase().includes(q)
+      )
+      return propDash.units.filter((row) => {
+        if (matrixFilter === 'vacant' && row.unit.activeTenant) return false
+        if (matrixFilter === 'occupied' && !row.unit.activeTenant) return false
+        if (!q) return true
+        // Property name/city match → keep units that pass occupancy filter
+        if (propertyHit) return true
+        return matchesMatrixQuery(row, propName, propCity)
+      })
+    }
+
+    function openAssignTenant(propDash: PropertyDashboard, unit: RentUnit) {
+      setOverviewAddTenant({
+        propertyId: propDash.property.id,
+        unit,
+        currency: propDash.property.currency,
+      })
+    }
+
     function renderMatrixGroups(wide: boolean, paginate: boolean = false) {
       let anyShown = false
       const UNITS_PER_PAGE = 24 // 24 units per page in fullscreen
       const groups = allD.map((propDash) => {
         const propOccPct = propDash.totalUnits > 0 ? Math.round((propDash.occupiedUnits / propDash.totalUnits) * 100) : 0
-        
-        // Backend already filtered units based on search and filter params
-        const allUnits = propDash.units
+        const allUnits = filterMatrixUnits(propDash)
         if (allUnits.length === 0) return null
         anyShown = true
-        
+
         // Get current page for this property (default to 0)
         const currentPage = propertyUnitPages[propDash.property.id] || 0
-        const totalPages = Math.ceil(allUnits.length / UNITS_PER_PAGE)
+        const totalPages = Math.max(1, Math.ceil(allUnits.length / UNITS_PER_PAGE))
         const safeCurrentPage = Math.min(currentPage, totalPages - 1)
-        
+
         // Paginate units if in fullscreen view
-        const units = paginate 
+        const units = paginate
           ? allUnits.slice(safeCurrentPage * UNITS_PER_PAGE, (safeCurrentPage + 1) * UNITS_PER_PAGE)
           : allUnits
-        
+
         return (
           <div key={propDash.property.id}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
@@ -3087,22 +2961,24 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   {propDash.property.name}
                 </span>
-                <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>· {allUnits.length}/{propDash.totalUnits} unit{propDash.totalUnits !== 1 ? 's' : ''}</span>
+                <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>
+                  · {allUnits.length} shown / {propDash.totalUnits} unit{propDash.totalUnits !== 1 ? 's' : ''}
+                </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 10, fontWeight: 700, color: propOccPct >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)' }}>{propOccPct}% Occupancy</span>
                 {paginate && totalPages > 1 && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <button 
-                      type="button" 
-                      disabled={safeCurrentPage === 0} 
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage === 0}
                       onClick={() => setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: Math.max(0, safeCurrentPage - 1) }))}
-                      style={{ 
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', 
-                        width: 24, height: 24, borderRadius: 5, 
-                        border: '1px solid var(--border)', background: 'var(--card)', 
-                        cursor: safeCurrentPage === 0 ? 'not-allowed' : 'pointer', 
-                        opacity: safeCurrentPage === 0 ? 0.4 : 1 
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        width: 24, height: 24, borderRadius: 5,
+                        border: '1px solid var(--border)', background: 'var(--card)',
+                        cursor: safeCurrentPage === 0 ? 'not-allowed' : 'pointer',
+                        opacity: safeCurrentPage === 0 ? 0.4 : 1,
                       }}
                     >
                       <ChevronLeft size={12} />
@@ -3110,16 +2986,16 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                     <span style={{ fontSize: 10, color: 'var(--muted-foreground)', minWidth: 70, textAlign: 'center' }}>
                       {safeCurrentPage + 1} / {totalPages}
                     </span>
-                    <button 
-                      type="button" 
-                      disabled={safeCurrentPage >= totalPages - 1} 
+                    <button
+                      type="button"
+                      disabled={safeCurrentPage >= totalPages - 1}
                       onClick={() => setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: Math.min(totalPages - 1, safeCurrentPage + 1) }))}
-                      style={{ 
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', 
-                        width: 24, height: 24, borderRadius: 5, 
-                        border: '1px solid var(--border)', background: 'var(--card)', 
-                        cursor: safeCurrentPage >= totalPages - 1 ? 'not-allowed' : 'pointer', 
-                        opacity: safeCurrentPage >= totalPages - 1 ? 0.4 : 1 
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        width: 24, height: 24, borderRadius: 5,
+                        border: '1px solid var(--border)', background: 'var(--card)',
+                        cursor: safeCurrentPage >= totalPages - 1 ? 'not-allowed' : 'pointer',
+                        opacity: safeCurrentPage >= totalPages - 1 ? 0.4 : 1,
                       }}
                     >
                       <ChevronRight size={12} />
@@ -3138,7 +3014,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                   <button
                     key={row.unit.id}
                     type="button"
-                    onClick={() => setSelectedUnitId(isSelected ? null : row.unit.id)}
+                    onClick={() => {
+                      if (isVacant) {
+                        openAssignTenant(propDash, row.unit)
+                        return
+                      }
+                      setSelectedUnitId(isSelected ? null : row.unit.id)
+                    }}
                     className={isVacant ? 'vacant-unit-pulse' : ''}
                     style={{
                       padding: '8px 12px', borderRadius: 8, minWidth: wide ? 96 : 80,
@@ -3155,9 +3037,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                     <div style={{ fontSize: 10, opacity: 0.9 }}>
                       {row.unit.activeTenant ? money(row.unit.monthlyAmount, propDash.property.currency) : 'Available'}
                     </div>
-                    {row.unit.activeTenant && <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: wide ? 110 : 90 }}>{row.unit.activeTenant.name}</div>}
+                    {row.unit.activeTenant && (
+                      <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: wide ? 110 : 90 }}>
+                        {row.unit.activeTenant.name}
+                      </div>
+                    )}
                     {status === 'vacant' && (
-                      <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1 }}>+ List Unit</div>
+                      <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
                     )}
                   </button>
                 )
@@ -3180,6 +3066,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
 
     function renderSelectedFooter() {
       if (!selectedRow || !selectedDash) return null
+      const isVacant = !selectedRow.unit.activeTenant
       const goManage = () => {
         setMatrixFullscreen(false)
         setSidebarTab('units')
@@ -3194,6 +3081,9 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             <div>
               <p style={{ margin: 0, fontSize: 9, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--muted-foreground)', textTransform: 'uppercase' }}>Selected Unit</p>
               <p style={{ margin: 0, fontSize: 12, fontWeight: 700 }}>{selectedRow.unit.unitNumber} · {selectedDash.property.name}</p>
+              {isVacant && (
+                <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--muted-foreground)' }}>Vacant</p>
+              )}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -3209,12 +3099,24 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 </p>
               </div>
             )}
-            <button type="button" onClick={goManage} style={{ ...btnSecondaryStyle, fontSize: 11, padding: '5px 12px' }}>
-              View Lease
-            </button>
-            <button type="button" onClick={goManage} style={{ ...btnPrimaryStyle, fontSize: 11, padding: '5px 12px' }}>
-              Manage
-            </button>
+            {isVacant ? (
+              <button
+                type="button"
+                onClick={() => openAssignTenant(selectedDash, selectedRow.unit)}
+                style={{ ...btnPrimaryStyle, fontSize: 11, padding: '5px 12px' }}
+              >
+                Assign tenant
+              </button>
+            ) : (
+              <>
+                <button type="button" onClick={goManage} style={{ ...btnSecondaryStyle, fontSize: 11, padding: '5px 12px' }}>
+                  View Lease
+                </button>
+                <button type="button" onClick={goManage} style={{ ...btnPrimaryStyle, fontSize: 11, padding: '5px 12px' }}>
+                  Manage
+                </button>
+              </>
+            )}
           </div>
         </div>
       )
@@ -3647,7 +3549,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                             <button
                               key={row.unit.id}
                               type="button"
-                              onClick={() => setSelectedUnitId(isSelected ? null : row.unit.id)}
+                              onClick={() => {
+                                if (isVacant) {
+                                  openAssignTenant(propDash, row.unit)
+                                  return
+                                }
+                                setSelectedUnitId(isSelected ? null : row.unit.id)
+                              }}
                               className={isVacant ? 'vacant-unit-pulse' : ''}
                               style={{
                                 padding: '8px 12px', borderRadius: 8, minWidth: 80,
@@ -3665,6 +3573,9 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                                 <p style={{ margin: 0, fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                   {row.unit.activeTenant.name}
                                 </p>
+                              )}
+                              {isVacant && (
+                                <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
                               )}
                             </button>
                           )
@@ -3889,12 +3800,12 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           if (!propDash) return null
           
           const propOccPct = propDash.totalUnits > 0 ? Math.round((propDash.occupiedUnits / propDash.totalUnits) * 100) : 0
-          const allUnits = propDash.units  // Backend already filtered
+          const allUnits = filterMatrixUnits(propDash)
           
           // Pagination
           const UNITS_PER_PAGE = 24
           const currentPage = propertyUnitPages[propDash.property.id] || 0
-          const totalPages = Math.ceil(allUnits.length / UNITS_PER_PAGE)
+          const totalPages = Math.max(1, Math.ceil(allUnits.length / UNITS_PER_PAGE))
           const safeCurrentPage = Math.min(currentPage, totalPages - 1)
           const displayUnits = allUnits.slice(safeCurrentPage * UNITS_PER_PAGE, (safeCurrentPage + 1) * UNITS_PER_PAGE)
           
@@ -3936,7 +3847,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                           <button
                             key={row.unit.id}
                             type="button"
-                            onClick={() => setSelectedUnitId(isSelected ? null : row.unit.id)}
+                            onClick={() => {
+                              if (isVacant) {
+                                openAssignTenant(propDash, row.unit)
+                                return
+                              }
+                              setSelectedUnitId(isSelected ? null : row.unit.id)
+                            }}
                             className={isVacant ? 'vacant-unit-pulse' : ''}
                             style={{
                               padding: '8px 12px', borderRadius: 8, minWidth: 96,
@@ -3955,7 +3872,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                             </div>
                             {row.unit.activeTenant && <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 110 }}>{row.unit.activeTenant.name}</div>}
                             {status === 'vacant' && (
-                              <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1 }}>+ List Unit</div>
+                              <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
                             )}
                           </button>
                         )
@@ -4063,7 +3980,14 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               </div>
               <button
                 type="button"
-                onClick={() => { setMatrixFullscreen(false); setSelectedUnitId(null); setMatrixSearch(''); setMatrixFsPage(0); setSinglePropertyView(null) }}
+                onClick={() => {
+                  setMatrixFullscreen(false)
+                  setSelectedUnitId(null)
+                  setMatrixSearch('')
+                  setMatrixFilter('all')
+                  setMatrixFsPage(0)
+                  setSinglePropertyView(null)
+                }}
                 style={{ ...btnSecondaryStyle, padding: '8px 14px' }}
               >
                 <Minimize2 size={15} /> Exit fullscreen
@@ -4073,12 +3997,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             {/* Body */}
             <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* Properties list (paginated, 8 per page) */}
+                {/* Properties list (paginated; respects search + occupancy filter) */}
                 {(() => {
+                  const filteredProps = allD.filter((pd) => filterMatrixUnits(pd).length > 0)
                   const [fsPage, setFsPage] = [matrixFsPage, setMatrixFsPage]
-                  const totalFsPages = Math.max(1, Math.ceil(allD.length / matrixFsPageSize))
+                  const totalFsPages = Math.max(1, Math.ceil(filteredProps.length / matrixFsPageSize))
                   const safeFsPage = Math.min(fsPage, totalFsPages - 1)
-                  const pageProperties = allD.slice(safeFsPage * matrixFsPageSize, (safeFsPage + 1) * matrixFsPageSize)
+                  const pageProperties = filteredProps.slice(safeFsPage * matrixFsPageSize, (safeFsPage + 1) * matrixFsPageSize)
                   return (
                     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
                       {/* Properties header */}
@@ -4086,7 +4011,9 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <Building2 size={14} color="var(--muted-foreground)" />
                           <span style={{ fontSize: 13, fontWeight: 700 }}>Properties</span>
-                          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>· {allD.length} total</span>
+                          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
+                            · {filteredProps.length} shown{filteredProps.length !== allD.length ? ` / ${allD.length}` : ''}
+                          </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted-foreground)' }}>
                           <span>Show</span>
@@ -4109,20 +4036,28 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                           <thead>
                             <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                              {['Property', 'City', 'Units', 'Occupied', 'Occupancy'].map((h) => (
+                              {['Property', 'City', 'Matching units', 'Occupied', 'Occupancy'].map((h) => (
                                 <th key={h} style={{ padding: '8px 14px', textAlign: 'left', fontWeight: 600, color: 'var(--muted-foreground)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody>
-                            {pageProperties.map((pd) => {
+                            {pageProperties.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} style={{ padding: '20px 14px', textAlign: 'center', color: 'var(--muted-foreground)' }}>
+                                  No properties match your filters.
+                                </td>
+                              </tr>
+                            ) : pageProperties.map((pd) => {
+                              const matched = filterMatrixUnits(pd)
+                              const matchedOccupied = matched.filter((r) => r.unit.activeTenant).length
                               const occ = pd.totalUnits > 0 ? Math.round((pd.occupiedUnits / pd.totalUnits) * 100) : 0
                               return (
                                 <tr key={pd.property.id} style={{ borderBottom: '1px solid var(--border)' }}>
                                   <td style={{ padding: '8px 14px', fontWeight: 600 }}>{pd.property.name}</td>
                                   <td style={{ padding: '8px 14px', color: 'var(--muted-foreground)' }}>{pd.property.city || '—'}</td>
-                                  <td style={{ padding: '8px 14px' }}>{pd.totalUnits}</td>
-                                  <td style={{ padding: '8px 14px' }}>{pd.occupiedUnits}</td>
+                                  <td style={{ padding: '8px 14px' }}>{matched.length} / {pd.totalUnits}</td>
+                                  <td style={{ padding: '8px 14px' }}>{matchedOccupied}</td>
                                   <td style={{ padding: '8px 14px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                       <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', minWidth: 50 }}>
@@ -4138,9 +4073,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                         </table>
                       </div>
                       {/* Pagination footer */}
-                      {(totalFsPages > 1 || allD.length > 0) && (
+                      {(totalFsPages > 1 || filteredProps.length > 0) && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 14px', borderTop: '1px solid var(--border)', fontSize: 12, color: 'var(--muted-foreground)' }}>
-                          <span>{safeFsPage * matrixFsPageSize + 1}–{Math.min((safeFsPage + 1) * matrixFsPageSize, allD.length)} of {allD.length} properties</span>
+                          <span>
+                            {filteredProps.length === 0
+                              ? '0 properties'
+                              : `${safeFsPage * matrixFsPageSize + 1}–${Math.min((safeFsPage + 1) * matrixFsPageSize, filteredProps.length)} of ${filteredProps.length} properties`}
+                          </span>
                           {totalFsPages > 1 && (
                             <div style={{ display: 'flex', gap: 4 }}>
                               <button type="button" disabled={safeFsPage === 0} onClick={() => setFsPage((p) => Math.max(0, p - 1))} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', cursor: safeFsPage === 0 ? 'not-allowed' : 'pointer', opacity: safeFsPage === 0 ? 0.4 : 1 }}>
@@ -4173,6 +4112,25 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             currency={selectedDash.property.currency}
             onClose={() => setSelectedUnitId(null)}
             onChanged={() => void loadDashboard()}
+            onRequestAddTenant={(unit) =>
+              setOverviewAddTenant({
+                propertyId: selectedDash.property.id,
+                unit,
+                currency: selectedDash.property.currency,
+              })
+            }
+          />
+        )}
+
+        {overviewAddTenant && (
+          <AddTenantModal
+            propertyId={overviewAddTenant.propertyId}
+            unit={overviewAddTenant.unit}
+            currency={overviewAddTenant.currency}
+            onClose={() => setOverviewAddTenant(null)}
+            onAdded={async () => {
+              await Promise.all([loadDashboard(), loadAllDashboards()])
+            }}
           />
         )}
       </div>
@@ -4423,20 +4381,28 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     }
   }
 
+  const activeConfigPd =
+    tabDashboards.find((pd) => pd.property.id === configPropId) ??
+    tabDashboards[0] ??
+    null
+
+  useEffect(() => {
+    if (sidebarTab !== 'config' || !activeConfigPd) return
+    if (activeConfigPd.property.id !== configPropId) {
+      setConfigPropId(activeConfigPd.property.id)
+      return
+    }
+    seedConfig(activeConfigPd)
+  }, [sidebarTab, activeConfigPd, configPropId])
+
   function renderConfig() {
     if (loading) return (
       <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
         <DanceLoader label="Loading configuration…" size={100} />
       </div>
     )
-    if (tabDashboards.length === 0) return <p style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>No properties found.</p>
-
-    // Auto-select first property if none selected
-    const activePd = tabDashboards.find(pd => pd.property.id === configPropId) ?? tabDashboards[0]
-    if (activePd.property.id !== configPropId) {
-      setConfigPropId(activePd.property.id)
-    }
-    seedConfig(activePd)
+    if (!activeConfigPd) return <p style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>No properties found.</p>
+    const activePd = activeConfigPd
 
     const p = activePd.property
 

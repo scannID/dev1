@@ -38,6 +38,7 @@ public class PostingRule {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "rule_json", nullable = false, columnDefinition = "jsonb")
     private String ruleJson;
 

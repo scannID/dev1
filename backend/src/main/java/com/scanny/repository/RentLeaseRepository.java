@@ -19,6 +19,9 @@ public interface RentLeaseRepository extends JpaRepository<RentLease, String> {
     /** All leases for a tenant, newest first. */
     List<RentLease> findByTenant_IdOrderByActivationDateDesc(String tenantId);
 
+    /** All leases with a given status. */
+    List<RentLease> findByStatus(RentLeaseStatus status);
+
     /** Leases that are ACTIVE and whose leaseEnd date is before or on today — candidates for expiry. */
     @Query("SELECT l FROM RentLease l WHERE l.status = 'ACTIVE' AND l.leaseEnd <= :today")
     List<RentLease> findExpiredActive(@Param("today") LocalDate today);

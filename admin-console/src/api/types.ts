@@ -21,6 +21,7 @@ export interface DashboardMetrics {
   }
   sparklines: {
     merchants: number[]
+    merchantsWeekly: number[]
     ordersToday: number[]
     qrScans: number[]
     revenue: number[]

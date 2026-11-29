@@ -20,15 +20,26 @@ public class QueueProcessorScheduler {
 
     private final TicketQueueRepository ticketQueueRepository;
     private final TicketPurchaseService ticketPurchaseService;
+    private final boolean schedulingEnabled;
 
     public QueueProcessorScheduler(
             TicketQueueRepository ticketQueueRepository,
-            TicketPurchaseService ticketPurchaseService) {
+            TicketPurchaseService ticketPurchaseService,
+            @org.springframework.beans.factory.annotation.Value("${scanny.queue-processor.enabled:true}")
+            boolean schedulingEnabled) {
         this.ticketQueueRepository = ticketQueueRepository;
         this.ticketPurchaseService = ticketPurchaseService;
+        this.schedulingEnabled = schedulingEnabled;
     }
 
     @Scheduled(fixedDelay = 2000)
+    public void scheduledProcessNextQueueBatch() {
+        if (!schedulingEnabled) {
+            return;
+        }
+        processNextQueueBatch();
+    }
+
     public void processNextQueueBatch() {
         List<TicketQueueEntry> batch = ticketQueueRepository.findNextBatchByStatus(
                 "Waiting", PageRequest.of(0, BATCH_SIZE));
@@ -55,7 +66,7 @@ public class QueueProcessorScheduler {
                         null
                 );
 
-                result = ticketPurchaseService.startPurchase(purchaseRequest);
+                result = ticketPurchaseService.startPurchaseFromQueue(purchaseRequest);
                 entry.setStatus("Complete");
                 entry.setAttendeeTicketId(result.attendeeTicketId());
                 entry.setViewUrl(result.viewUrl());
@@ -90,6 +101,9 @@ public class QueueProcessorScheduler {
 
     @Scheduled(fixedDelay = 60000)
     public void cleanupExpiredQueueEntries() {
+        if (!schedulingEnabled) {
+            return;
+        }
         try {
             Instant now = Instant.now();
             List<TicketQueueEntry> expired = ticketQueueRepository.findByExpiresAtBeforeAndStatus(now, "Waiting");

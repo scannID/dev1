@@ -51,9 +51,7 @@ export function InventoryPage({
   tab: tabProp,
   onTabChange,
   search: searchProp,
-  onSearchChange,
   movementSearch: movementSearchProp,
-  onMovementSearchChange,
   showAdd: showAddProp,
   onShowAddChange,
 }: {
@@ -69,8 +67,8 @@ export function InventoryPage({
   onShowAddChange?: (v: boolean) => void
 }) {
   const [tabLocal, setTabLocal] = useState<Tab>('stock')
-  const [searchLocal, setSearchLocal] = useState('')
-  const [movementSearchLocal, setMovementSearchLocal] = useState('')
+  const [searchLocal] = useState('')
+  const [movementSearchLocal] = useState('')
   const [showAddLocal, setShowAddLocal] = useState(false)
 
   // Data states
@@ -82,15 +80,17 @@ export function InventoryPage({
 
   // Use controlled value when provided, otherwise fall back to local state
   const tab = tabProp ?? tabLocal
-  const setTab = (v: Tab) => { onTabChange ? onTabChange(v) : setTabLocal(v) }
+  const setTab = (v: Tab) => {
+    if (onTabChange) onTabChange(v)
+    else setTabLocal(v)
+  }
   const search = searchProp ?? searchLocal
-  const setSearch = (v: string) => { onSearchChange ? onSearchChange(v) : setSearchLocal(v) }
   const movementSearch = movementSearchProp ?? movementSearchLocal
-  const setMovementSearch = (v: string) => { onMovementSearchChange ? onMovementSearchChange(v) : setMovementSearchLocal(v) }
   const showAdd = showAddProp ?? showAddLocal
   const setShowAdd = (fn: ((v: boolean) => boolean) | boolean) => {
     const next = typeof fn === 'function' ? fn(showAdd) : fn
-    onShowAddChange ? onShowAddChange(next) : setShowAddLocal(next)
+    if (onShowAddChange) onShowAddChange(next)
+    else setShowAddLocal(next)
   }
 
   const foodItems = useMemo(

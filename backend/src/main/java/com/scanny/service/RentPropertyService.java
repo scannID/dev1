@@ -505,7 +505,14 @@ public class RentPropertyService {
             activationDate = LocalDate.now();
         }
 
-        int termMonths = (req.termMonths() != null && req.termMonths() >= 1) ? req.termMonths() : 12;
+        int prepaidMonths = (req.prepaidMonths() != null && req.prepaidMonths() >= 0)
+                ? req.prepaidMonths() : 0;
+        // Assign form only collects "months paid" — that is the lease term unless
+        // an explicit termMonths is sent. (Avoids every scan showing ~365 days left.)
+        int termMonths = (req.termMonths() != null && req.termMonths() >= 1)
+                ? req.termMonths()
+                : (prepaidMonths >= 1 ? prepaidMonths : 12);
+        boolean securityDepositReceived = Boolean.TRUE.equals(req.securityDepositReceived());
         LocalDate computedLeaseEnd = com.scanny.entity.RentLease
                 .clampedDatePlusMonths(activationDate, termMonths);
 
@@ -526,14 +533,18 @@ public class RentPropertyService {
 
         RentTenant saved = tenantRepository.save(tenant);
 
-        // Create the lease — this also generates all current/past cycle charges
-        leaseService.createLease(saved, unit, property, activationDate, termMonths, account.getEmail());
+        // Create the lease — auto-generates cycles and marks prepaid months PAID
+        leaseService.createLease(
+                saved, unit, property, activationDate, termMonths,
+                prepaidMonths, securityDepositReceived, account.getEmail());
 
         RentDtos.TenantSummary result = RentDtos.TenantSummary.fromWithUrl(saved, customerUrl);
         auditService.success("RENT_TENANT_ADDED", "rent_tenant", saved.getId(),
                 Map.of("unitId", unitId, "propertyId", propertyId,
                        "tenantName", saved.getName(), "by", account.getEmail(),
-                       "activationDate", activationDate.toString(), "termMonths", termMonths));
+                       "activationDate", activationDate.toString(), "termMonths", termMonths,
+                       "prepaidMonths", prepaidMonths,
+                       "securityDepositReceived", securityDepositReceived));
         return result;
     }
 

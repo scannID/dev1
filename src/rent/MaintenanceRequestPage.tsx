@@ -214,12 +214,14 @@ export default function MaintenanceRequestPage({ token }: { token: string }) {
       {/* ── Header ── */}
       <header className="rp-topbar">
         <div className="rp-brand">
-          <span className="rp-brand-name">
-            {ctx.tenantFirstName ? `Hi, ${ctx.tenantFirstName}` : ctx.propertyName}
-          </span>
-          <span className="rp-brand-sub">
-            {ctx.propertyName}{unitLabel ? ` · Unit ${unitLabel}` : ''} · Maintenance
-          </span>
+          <img src="/koddlylogo3.png" alt="" className="rp-brand-logo" />
+          <h1 className="rp-brand-text">
+            <span className="rp-brand-name">Koddly</span>
+            <span className="rp-brand-biz">
+              {ctx.tenantFirstName ? `Hi, ${ctx.tenantFirstName}` : ctx.propertyName}
+              {unitLabel ? ` · Unit ${unitLabel}` : ''} · Maintenance
+            </span>
+          </h1>
         </div>
         <div className="rp-topbar-actions">
           {maintRequests.length > 0 && (

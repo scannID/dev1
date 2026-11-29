@@ -358,7 +358,13 @@ public class PostingService {
     /** Parses the rule_json array into typed {@link RuleLine} records. */
     private List<RuleLine> parseRuleLines(String ruleJson) {
         try {
-            return objectMapper.readValue(ruleJson, new TypeReference<List<RuleLine>>() {});
+            // H2/jsonb String mappings sometimes return a JSON-encoded string
+            // (\"[...]\") rather than a raw array; unwrap one level when needed.
+            com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(ruleJson);
+            if (node != null && node.isTextual()) {
+                node = objectMapper.readTree(node.asText());
+            }
+            return objectMapper.convertValue(node, new TypeReference<List<RuleLine>>() {});
         } catch (Exception e) {
             throw new PostingException("Could not parse posting rule JSON: " + e.getMessage());
         }

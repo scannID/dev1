@@ -20,10 +20,10 @@ import java.util.Collections;
  * 
  * Uses DataSourceScriptDatabaseInitializer which runs before JPA initialization.
  * 
- * Only active on the H2 profile where Flyway migrations don't run.
+ * Only active on H2/test profiles where Flyway migrations don't run.
  */
 @Configuration
-@Profile("h2")
+@Profile({"h2", "test"})
 public class AccountingSchemaConfig {
 
     private static final Logger log = LoggerFactory.getLogger(AccountingSchemaConfig.class);

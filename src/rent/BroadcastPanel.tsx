@@ -128,7 +128,7 @@ export function BroadcastPanel({ propertyId, units }: { propertyId: string; unit
     setLoading(true)
     setError(null)
     try {
-      const response = await rentDashboardApi.listBroadcasts(propertyId) as { broadcasts: PropertyBroadcast[]; total: number }
+      const response = await rentDashboardApi.listBroadcasts(propertyId) as unknown as { broadcasts: PropertyBroadcast[]; total: number }
       setBroadcasts(response.broadcasts)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load broadcasts')

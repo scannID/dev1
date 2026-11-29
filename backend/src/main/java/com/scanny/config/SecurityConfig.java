@@ -20,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -78,8 +79,10 @@ public class SecurityConfig {
                 headers.frameOptions(frame -> frame.deny());
                 headers.referrerPolicy(referrer ->
                         referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN));
-                headers.permissionsPolicy(permissions ->
-                        permissions.policy("camera=(), microphone=(), geolocation=(), payment=()"));
+                headers.addHeaderWriter(new StaticHeadersWriter(
+                        "Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=(), payment=()"
+                ));
                 if (contentSecurityPolicy != null && !contentSecurityPolicy.isBlank()) {
                     headers.contentSecurityPolicy(csp -> csp.policyDirectives(contentSecurityPolicy));
                 }

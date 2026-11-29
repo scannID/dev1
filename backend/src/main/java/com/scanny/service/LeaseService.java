@@ -3,14 +3,19 @@ package com.scanny.service;
 import com.scanny.dto.RentDtos;
 import com.scanny.entity.RentCharge;
 import com.scanny.entity.RentLease;
+import com.scanny.entity.RentPayment;
 import com.scanny.entity.RentProperty;
 import com.scanny.entity.RentTenant;
 import com.scanny.entity.RentUnit;
 import com.scanny.exception.ApiException;
 import com.scanny.model.enums.RentChargeStatus;
 import com.scanny.model.enums.RentLeaseStatus;
+import com.scanny.model.enums.RentPaymentMethod;
+import com.scanny.model.enums.RentPaymentStatus;
 import com.scanny.repository.RentChargeRepository;
 import com.scanny.repository.RentLeaseRepository;
+import com.scanny.repository.RentPaymentRepository;
+import com.scanny.repository.RentUnitRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -52,12 +57,18 @@ public class LeaseService {
 
     private final RentLeaseRepository leaseRepository;
     private final RentChargeRepository chargeRepository;
+    private final RentPaymentRepository paymentRepository;
+    private final RentUnitRepository unitRepository;
 
     public LeaseService(
             RentLeaseRepository leaseRepository,
-            RentChargeRepository chargeRepository) {
+            RentChargeRepository chargeRepository,
+            RentPaymentRepository paymentRepository,
+            RentUnitRepository unitRepository) {
         this.leaseRepository = leaseRepository;
         this.chargeRepository = chargeRepository;
+        this.paymentRepository = paymentRepository;
+        this.unitRepository = unitRepository;
     }
 
     // ── Create lease ──────────────────────────────────────────────────────────
@@ -65,21 +76,12 @@ public class LeaseService {
     /**
      * Creates a {@link RentLease} for the given tenant/unit pair.
      *
-     * <p>The monthly rent amount is snapshotted from {@code unit.monthlyAmount}
-     * at the time of creation so future unit price changes don't rewrite this
-     * lease's charges.
-     *
-     * <p>If {@code activationDate} is today or in the past, the lease is set to
-     * ACTIVE immediately and all past cycles (up to today) are generated.
-     * Otherwise the lease stays PENDING until the daily scheduler activates it.
-     *
-     * @param tenant         the tenant being assigned
-     * @param unit           the unit being leased
-     * @param property       the property (for currency)
-     * @param activationDate the date rent cycles start (may be today, past, or future)
-     * @param termMonths     lease duration in whole months (minimum 1; default 12)
-     * @param createdBy      audit trail identifier (manager email)
-     * @return the persisted lease
+     * <p>Also:
+     * <ul>
+     *   <li>Syncs {@code unit.dueDayOfMonth} to the activation day (1–28).</li>
+     *   <li>Generates started cycles (and any prepaid cycles) as charges.</li>
+     *   <li>Marks the first {@code prepaidMonths} cycles PAID with a CASH payment.</li>
+     * </ul>
      */
     @Transactional
     public RentLease createLease(
@@ -88,10 +90,26 @@ public class LeaseService {
             RentProperty property,
             LocalDate activationDate,
             int termMonths,
+            int prepaidMonths,
+            boolean securityDepositReceived,
             String createdBy) {
 
         if (termMonths < 1) {
             throw new ApiException(400, "Lease term must be at least 1 month");
+        }
+        if (prepaidMonths < 0) {
+            throw new ApiException(400, "Prepaid months cannot be negative");
+        }
+        if (prepaidMonths > termMonths) {
+            throw new ApiException(400, "Prepaid months cannot exceed the lease term");
+        }
+
+        // Align unit due-day with the lease anniversary so scheduler / legacy
+        // paths stay consistent with lease cycle math.
+        int dueDay = Math.min(28, Math.max(1, activationDate.getDayOfMonth()));
+        if (unit.getDueDayOfMonth() != dueDay) {
+            unit.setDueDayOfMonth(dueDay);
+            unitRepository.save(unit);
         }
 
         LocalDate leaseEnd = RentLease.clampedDatePlusMonths(activationDate, termMonths);
@@ -105,6 +123,8 @@ public class LeaseService {
         lease.setActivationDate(activationDate);
         lease.setTermMonths(termMonths);
         lease.setLeaseEnd(leaseEnd);
+        lease.setSecurityDepositReceived(securityDepositReceived);
+        lease.setPrepaidMonths(prepaidMonths);
         lease.setCreatedAt(Instant.now());
         lease.setCreatedBy(createdBy);
 
@@ -117,50 +137,57 @@ public class LeaseService {
 
         lease = leaseRepository.save(lease);
 
-        // Generate any charges already due (covers today's and all past cycles)
-        if (lease.getStatus() == RentLeaseStatus.ACTIVE) {
-            generateLeaseCharges(lease, today, createdBy);
+        // Always create prepaid cycles (even if lease is still PENDING / future).
+        // Also create any started cycles up to today when ACTIVE.
+        LocalDate generateThrough = lease.getStatus() == RentLeaseStatus.ACTIVE ? today : activationDate;
+        List<RentCharge> created = generateLeaseCharges(lease, generateThrough, prepaidMonths, createdBy);
+        if (prepaidMonths > 0) {
+            markPrepaidPaid(lease, created, prepaidMonths, createdBy);
         }
 
-        log.info("[Lease] Created lease {} for tenant {} in unit {} — status={} activation={} end={}",
+        log.info("[Lease] Created lease {} for tenant {} in unit {} — status={} activation={} end={} prepaid={} deposit={}",
                 lease.getId(), tenant.getId(), unit.getId(),
-                lease.getStatus(), activationDate, leaseEnd);
+                lease.getStatus(), activationDate, leaseEnd, prepaidMonths, securityDepositReceived);
         return lease;
+    }
+
+    /** Backward-compatible overload used by tests / callers without prepaid. */
+    @Transactional
+    public RentLease createLease(
+            RentTenant tenant,
+            RentUnit unit,
+            RentProperty property,
+            LocalDate activationDate,
+            int termMonths,
+            String createdBy) {
+        return createLease(tenant, unit, property, activationDate, termMonths, 0, false, createdBy);
     }
 
     // ── Generate charges for a lease ─────────────────────────────────────────
 
     /**
-     * Generates all overdue/current {@link RentCharge} rows for a lease up to
-     * {@code upToDate} (inclusive of the cycle containing that date).
-     *
-     * <p>A charge is generated for each cycle N where:
-     * <ul>
-     *   <li>N ≤ lease.termMonths, and</li>
-     *   <li>the cycle's due date ≤ upToDate + some look-ahead (we generate
-     *       the current cycle before it is due so the pay page can show it).</li>
-     * </ul>
-     *
-     * <p>Idempotent: existing charges for a period label are skipped.
-     *
-     * @param lease     the lease to generate charges for
-     * @param upToDate  generate charges for cycles whose period start ≤ upToDate
-     * @param createdBy audit trail
-     * @return list of newly created charges
+     * Generates charges for cycles that have started by {@code upToDate}, plus
+     * any additional prepaid cycles (1..prepaidMonths) even if they start later.
      */
     @Transactional
     public List<RentCharge> generateLeaseCharges(RentLease lease, LocalDate upToDate, String createdBy) {
+        return generateLeaseCharges(lease, upToDate, lease.getPrepaidMonths(), createdBy);
+    }
+
+    @Transactional
+    public List<RentCharge> generateLeaseCharges(
+            RentLease lease, LocalDate upToDate, int prepaidMonths, String createdBy) {
         List<RentCharge> created = new ArrayList<>();
 
         for (int n = 1; n <= lease.getTermMonths(); n++) {
             LocalDate cycleStart = lease.cycleStart(n);
-            // Only generate charges for cycles that have started by upToDate
-            if (cycleStart.isAfter(upToDate)) break;
+            boolean prepaidCycle = n <= prepaidMonths;
+            // Started cycles always; prepaid cycles even if their start is still ahead.
+            if (!prepaidCycle && cycleStart.isAfter(upToDate)) break;
 
             LocalDate dueDate = lease.cycleDueDate(n);
             String periodLabel = toPeriodLabel(dueDate);
 
-            // Idempotent: skip if this cycle already has a charge
             boolean exists = chargeRepository.existsByTenant_IdAndPeriodLabel(
                     lease.getTenant().getId(), periodLabel);
             if (exists) continue;
@@ -177,6 +204,9 @@ public class LeaseService {
             charge.setStatus(RentChargeStatus.UNPAID);
             charge.setCreatedAt(Instant.now());
             charge.setCreatedBy(createdBy);
+            if (prepaidCycle) {
+                charge.setNotes("Prepaid at assignment");
+            }
 
             created.add(chargeRepository.save(charge));
         }
@@ -187,6 +217,48 @@ public class LeaseService {
         return created;
     }
 
+    /**
+     * Marks cycles 1..prepaidMonths as PAID and records a matching CASH payment.
+     */
+    private void markPrepaidPaid(
+            RentLease lease, List<RentCharge> newlyCreated, int prepaidMonths, String createdBy) {
+        int marked = 0;
+        for (int n = 1; n <= prepaidMonths; n++) {
+            String periodLabel = toPeriodLabel(lease.cycleDueDate(n));
+            RentCharge charge = chargeRepository
+                    .findByTenant_IdAndPeriodLabel(lease.getTenant().getId(), periodLabel)
+                    .orElse(null);
+            if (charge == null) continue;
+            if (charge.getStatus() == RentChargeStatus.PAID
+                    || charge.getStatus() == RentChargeStatus.WAIVED) {
+                continue;
+            }
+
+            RentPayment payment = new RentPayment();
+            payment.setCharge(charge);
+            payment.setTransactionRef("PREPAY-" + lease.getId() + "-M" + n);
+            payment.setAmount(charge.getAmount());
+            payment.setCurrency(charge.getCurrency());
+            payment.setPaymentMethod(RentPaymentMethod.CASH);
+            payment.setStatus(RentPaymentStatus.Completed);
+            payment.setPaidAt(Instant.now());
+            payment.setRecordedBy(createdBy);
+            payment.setCreatedBy(createdBy);
+            paymentRepository.save(payment);
+
+            charge.getPayments().add(payment);
+            charge.setStatus(RentChargeStatus.PAID);
+            charge.setUpdatedAt(Instant.now());
+            if (charge.getNotes() == null || charge.getNotes().isBlank()) {
+                charge.setNotes("Prepaid at assignment");
+            }
+            chargeRepository.save(charge);
+            marked++;
+        }
+        log.info("[Lease] Marked {} prepaid cycle(s) PAID for lease {} (created={})",
+                marked, lease.getId(), newlyCreated != null ? newlyCreated.size() : 0);
+    }
+
     // ── Activate / expire leases ──────────────────────────────────────────────
 
     /**
@@ -195,6 +267,7 @@ public class LeaseService {
      *   <li>Activates PENDING leases whose activationDate has arrived.</li>
      *   <li>Expires ACTIVE leases whose leaseEnd date has passed.</li>
      *   <li>For each newly active lease, generates any outstanding charges.</li>
+     *   <li>For every ACTIVE lease, generates the current cycle if missing.</li>
      * </ol>
      */
     @Scheduled(cron = "${scanny.rent.lease-job-cron:0 30 6 * * *}", zone = "Africa/Kampala")
@@ -205,6 +278,7 @@ public class LeaseService {
 
         int activated = 0;
         int expired   = 0;
+        int toppedUp  = 0;
 
         // Activate PENDING leases
         for (RentLease lease : leaseRepository.findPendingDueForActivation(today)) {
@@ -223,24 +297,24 @@ public class LeaseService {
             expired++;
         }
 
-        log.info("[Lease] Daily lease jobs done — activated={}, expired={}", activated, expired);
+        // Auto-create the current cycle charge for every ACTIVE lease (no manual Generate)
+        for (RentLease lease : leaseRepository.findByStatus(RentLeaseStatus.ACTIVE)) {
+            if (lease.getLeaseEnd().isBefore(today)) continue;
+            List<RentCharge> created = generateLeaseCharges(lease, today, "scheduler");
+            if (!created.isEmpty()) toppedUp += created.size();
+        }
+
+        log.info("[Lease] Daily lease jobs done — activated={}, expired={}, chargesCreated={}",
+                activated, expired, toppedUp);
     }
 
     // ── Queries ───────────────────────────────────────────────────────────────
 
-    /**
-     * Returns the active lease for a unit, or empty if the unit is vacant/
-     * has no active lease.
-     */
     @Transactional(readOnly = true)
     public Optional<RentLease> findActiveLease(String unitId) {
         return leaseRepository.findByUnit_IdAndStatus(unitId, RentLeaseStatus.ACTIVE);
     }
 
-    /**
-     * Returns the active lease for a tenant (by tenant ID), or empty.
-     * Scans the tenant's leases and returns the one with ACTIVE status.
-     */
     @Transactional(readOnly = true)
     public Optional<RentLease> findActiveLeaseForTenant(String tenantId) {
         return leaseRepository.findByTenant_IdOrderByActivationDateDesc(tenantId)
@@ -249,11 +323,26 @@ public class LeaseService {
                 .findFirst();
     }
 
+    /**
+     * Paid / waived cycle windows for the tenant calendar.
+     */
+    @Transactional(readOnly = true)
+    public List<RentDtos.CoveredPeriod> coveredPeriodsForTenant(String tenantId) {
+        return chargeRepository.findByTenant_IdOrderByDueDateDesc(tenantId).stream()
+                .filter(c -> c.getStatus() == RentChargeStatus.PAID
+                        || c.getStatus() == RentChargeStatus.WAIVED)
+                .map(c -> {
+                    LocalDate end = c.getDueDate();
+                    LocalDate start = c.getPeriodStart() != null
+                            ? c.getPeriodStart()
+                            : end.minusMonths(1);
+                    return new RentDtos.CoveredPeriod(start, end);
+                })
+                .toList();
+    }
+
     // ── DTOs ──────────────────────────────────────────────────────────────────
 
-    /**
-     * Converts a {@link RentLease} to a {@link RentDtos.LeaseResponse} DTO.
-     */
     public RentDtos.LeaseResponse toResponse(RentLease lease) {
         LocalDate today = LocalDate.now(KAMPALA);
         int monthNo = lease.currentMonthNumber(today);
@@ -276,10 +365,6 @@ public class LeaseService {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /**
-     * Returns the "YYYY-MM" period label for a due date.
-     * The period label is the year-month of the due date.
-     */
     static String toPeriodLabel(LocalDate dueDate) {
         return String.format("%04d-%02d", dueDate.getYear(), dueDate.getMonthValue());
     }

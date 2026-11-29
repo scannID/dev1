@@ -64,6 +64,10 @@ public record AccountingEvent(
 ) {
     /** Convenience: look up a named amount field used by posting rules. */
     public long getAmountField(String field) {
+        // Prefer explicit extras (V68+ rules) when provided.
+        if (extras != null && extras.containsKey(field) && extras.get(field) != null) {
+            return extras.get(field);
+        }
         return switch (field) {
             case "gross_amount_ugx"          -> grossAmountUgx;
             case "platform_commission_ugx"   -> platformCommissionUgx;
@@ -71,6 +75,9 @@ public record AccountingEvent(
             case "psp_fee_ugx"               -> pspFeeUgx;
             case "late_fee_ugx"              -> lateFeeUgx;
             case "deposit_amount_ugx"        -> depositAmountUgx;
+            // V68 IFRS principal fields — fall back to core amounts when extras omitted
+            case "order_total_ugx"           -> grossAmountUgx;
+            case "merchant_net_ugx"          -> payeeAmountUgx;
             // legacy field names from the posting rules seeded in V67
             case "platform_fee_ugx"          -> platformCommissionUgx;
             case "charge_amount_ugx"         -> grossAmountUgx;
@@ -82,7 +89,7 @@ public record AccountingEvent(
             case "settled_amount_ugx"        -> grossAmountUgx;
             case "promotion_fee_ugx"         -> grossAmountUgx;
             case "total_deferred_ugx"        -> grossAmountUgx;
-            default -> extras != null ? extras.getOrDefault(field, 0L) : 0L;
+            default -> 0L;
         };
     }
 }

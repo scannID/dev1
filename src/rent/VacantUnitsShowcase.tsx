@@ -21,8 +21,8 @@ function money(n: number, currency: string) {
 
 export default function VacantUnitsShowcase({
   propertyName,
-  propertyAddress,
-  city,
+  propertyAddress: _propertyAddress,
+  city: _city,
   units,
   currency,
   ownerName,

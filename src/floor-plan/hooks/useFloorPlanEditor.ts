@@ -22,6 +22,7 @@ export interface EditorElement {
   parentElementId: string | null
   businessTableId: string | null
   businessTableLabel: string | null
+  customStyle?: string | null
 }
 
 // ─── Hook ──────────────────────────────────────────────────────────────────────

@@ -168,6 +168,7 @@ public class RentPaymentService {
         long totalRent  = (charge != null) ? charge.getAmount()    : unit.getMonthlyAmount();
         long paid       = (charge != null) ? charge.getPaidAmount() : 0;
         long balance    = (charge != null) ? charge.getOutstandingAmount() : totalRent;
+        long pending    = (charge != null) ? charge.getPendingAmount() : 0;
         LocalDate due  = (charge != null) ? charge.getDueDate()
                                           : unit.dueDateForPeriod(period);
         // Prefer the charge's periodStart (set by the lease), fall back to lease-computed value
@@ -194,18 +195,24 @@ public class RentPaymentService {
             }
         }
 
+        List<RentDtos.CoveredPeriod> covered = leaseService.coveredPeriodsForTenant(tenant.getId());
+        Integer prepaidMonths = leaseOpt.map(l -> l.getPrepaidMonths()).orElse(0);
+        Boolean depositReceived = leaseOpt.map(l -> l.isSecurityDepositReceived()).orElse(false);
+
         return new RentDtos.TenantPayContext(
                 "tenant",
                 prop.getId(), prop.getName(), prop.getOwnerName(), prop.getOwnerMomo(), prop.getCurrency(),
                 unit.getId(), unit.getUnitNumber(),
                 tenant.getId(), firstName,
-                totalRent, paid, balance,
+                totalRent, paid, balance, pending,
                 period, periodStart, due,
                 computeDaysRemaining(due, prop.getTimezone(), unit.getGracePeriodDays()),
                 status,
                 tenancyStart, leaseEndDate, leaseTermMonths, monthNumber, leaseDaysRemaining,
+                prepaidMonths, depositReceived, unit.getDepositAmount(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
                 recent,
+                covered,
                 List.of());
     }
 
@@ -239,6 +246,7 @@ public class RentPaymentService {
                        : (tenant != null ? unit.getMonthlyAmount() : 0);
         long paid       = (charge != null) ? charge.getPaidAmount() : 0;
         long balance    = (charge != null) ? charge.getOutstandingAmount() : totalRent;
+        long pending    = (charge != null) ? charge.getPendingAmount() : 0;
         LocalDate due  = (charge != null) ? charge.getDueDate()
                                           : unit.dueDateForPeriod(period);
         if (charge != null && charge.getPeriodStart() != null) {
@@ -263,21 +271,29 @@ public class RentPaymentService {
             }
         }
 
+        List<RentDtos.CoveredPeriod> covered = (tenant != null)
+                ? leaseService.coveredPeriodsForTenant(tenant.getId())
+                : List.of();
+        Integer prepaidMonths = leaseOpt.map(l -> l.getPrepaidMonths()).orElse(tenant != null ? 0 : null);
+        Boolean depositReceived = leaseOpt.map(l -> l.isSecurityDepositReceived()).orElse(tenant != null ? false : null);
+
         return new RentDtos.TenantPayContext(
                 "unit",
                 prop.getId(), prop.getName(), prop.getOwnerName(), prop.getOwnerMomo(), prop.getCurrency(),
                 unit.getId(), unit.getUnitNumber(),
                 tenant != null ? tenant.getId() : null,
                 firstName,
-                totalRent, paid, balance,
+                totalRent, paid, balance, pending,
                 period, periodStart, due,
                 tenant != null
                         ? computeDaysRemaining(due, prop.getTimezone(), unit.getGracePeriodDays())
                         : null,
                 status,
                 tenancyStart, leaseEndDate, leaseTermMonths, monthNumber, leaseDaysRemaining,
+                prepaidMonths, depositReceived, unit.getDepositAmount(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
                 recent,
+                covered,
                 List.of());
     }
 
@@ -297,11 +313,12 @@ public class RentPaymentService {
                 "property",
                 prop.getId(), prop.getName(), prop.getOwnerName(), prop.getOwnerMomo(), prop.getCurrency(),
                 null, null, null, null,
-                null, null, null,
+                null, null, null, null,
                 currentPeriod(), null, null, null,
                 null, null, null, null, null, null,
+                null, null, null,
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
-                List.of(), options);
+                List.of(), List.of(), options);
     }
 
     // ── Initiate payment ──────────────────────────────────────────────────────
@@ -338,26 +355,39 @@ public class RentPaymentService {
         // 2. Resolve or auto-create the charge — verify it belongs to this unit.
         //    When payAhead=true the tenant is paying for the NEXT period.
         boolean payAhead = Boolean.TRUE.equals(req.payAhead());
-        RentCharge charge = payAhead
+        RentCharge unlocked = payAhead
                 ? resolveOrCreateNextPeriodCharge(unit)
                 : resolveOrCreateCharge(unit, chargeId);
 
+        // Lock the charge so concurrent initiates cannot each reserve the full balance.
+        RentCharge charge = chargeRepository.findByIdForUpdate(unlocked.getId())
+                .orElseThrow(() -> new ApiException(404, "Charge not found"));
+
         long outstanding = charge.getOutstandingAmount();
+        long available = charge.getAvailableToPay(); // outstanding − pending
         if (outstanding <= 0) {
             throw new ApiException(400, payAhead
                     ? "Next period is already fully paid"
                     : "This charge is already fully paid");
         }
+        if (available <= 0) {
+            throw new ApiException(400,
+                    "A payment for this period is already in progress. "
+                    + "Wait for it to finish or fail before starting another.");
+        }
 
         // 3. Determine and validate the requested amount (server-side — never trust client)
-        long requestedAmount = (req.amount() != null) ? req.amount() : outstanding;
+        long requestedAmount = (req.amount() != null) ? req.amount() : available;
 
         if (requestedAmount <= 0) {
             throw new ApiException(400, "Payment amount must be greater than zero");
         }
-        if (requestedAmount > outstanding) {
+        if (requestedAmount > available) {
             throw new ApiException(400,
-                    "Payment amount " + requestedAmount + " exceeds outstanding balance " + outstanding);
+                    "Payment amount " + requestedAmount
+                    + " exceeds available balance " + available
+                    + " (outstanding " + outstanding
+                    + ", pending " + charge.getPendingAmount() + ")");
         }
         if (!property.isPartialPaymentAllowed() && requestedAmount < outstanding) {
             throw new ApiException(400,
@@ -365,7 +395,7 @@ public class RentPaymentService {
                     + "Please pay the full balance of " + outstanding + " " + property.getCurrency());
         }
         long minAmount = property.getMinPaymentAmount();
-        if (minAmount > 0 && requestedAmount < minAmount) {
+        if (minAmount > 0 && requestedAmount < minAmount && requestedAmount < available) {
             throw new ApiException(400,
                     "Minimum payment is " + minAmount + " " + property.getCurrency());
         }
@@ -710,14 +740,24 @@ public class RentPaymentService {
     }
 
     /**
-     * Returns the most recent completed payments for a charge, capped at 5.
-     * Returns an empty list when the charge is null or has no completed payments.
+     * Returns payments toward this charge (Completed + Pending), newest first.
+     * Pending rows are included so the pay page can show in-flight amounts
+     * that already reserve part of the month's rent.
      */
     private List<RentDtos.PaymentSummary> recentPayments(RentCharge charge) {
         if (charge == null || charge.getPayments() == null) return List.of();
         return charge.getPayments().stream()
-                .filter(p -> p.getStatus() == RentPaymentStatus.Completed)
-                .limit(5)
+                .filter(p -> p.getStatus() == RentPaymentStatus.Completed
+                        || p.getStatus() == RentPaymentStatus.Pending)
+                .sorted((a, b) -> {
+                    Instant at = a.getPaidAt() != null ? a.getPaidAt() : a.getCreatedAt();
+                    Instant bt = b.getPaidAt() != null ? b.getPaidAt() : b.getCreatedAt();
+                    if (at == null && bt == null) return 0;
+                    if (at == null) return 1;
+                    if (bt == null) return -1;
+                    return bt.compareTo(at);
+                })
+                .limit(20)
                 .map(RentDtos.PaymentSummary::from)
                 .toList();
     }

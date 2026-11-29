@@ -153,8 +153,28 @@ public class RentCharge {
                 .sum();
     }
 
-    /** Remaining balance after completed payments. */
+    /**
+     * Sum of in-flight (Pending) payments toward this charge.
+     * These reserve balance so a tenant cannot start a second full payment
+     * for the same month while the first MoMo prompt is still open.
+     */
+    public long getPendingAmount() {
+        return payments.stream()
+                .filter(p -> p.getStatus() == com.scanny.model.enums.RentPaymentStatus.Pending)
+                .mapToLong(RentPayment::getAmount)
+                .sum();
+    }
+
+    /** Remaining balance after completed payments (true amount still owed). */
     public long getOutstandingAmount() {
         return Math.max(0, amount - getPaidAmount());
+    }
+
+    /**
+     * Amount still allowed for a new payment initiate —
+     * outstanding minus pending reservations.
+     */
+    public long getAvailableToPay() {
+        return Math.max(0, getOutstandingAmount() - getPendingAmount());
     }
 }

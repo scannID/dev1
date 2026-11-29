@@ -28,8 +28,8 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
       setLoading(true)
       setError(null)
       try {
-        const list = await tenantBroadcastApi.listBroadcasts(token) as TenantBroadcastMessage[]
-        setBroadcasts(list)
+        const data = await tenantBroadcastApi.listBroadcasts(token)
+        setBroadcasts((data.broadcasts ?? []) as TenantBroadcastMessage[])
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load messages')
       } finally {

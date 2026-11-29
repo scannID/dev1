@@ -1,8 +1,6 @@
-import { useMemo, useState, useEffect, type ReactNode } from 'react'
-import { CreditCard, ChevronLeft, ChevronRight, Megaphone } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { CreditCard, ChevronLeft, ChevronRight, Check } from 'lucide-react'
 import type { TenantPayContext } from './types'
-import { TenantBroadcastSheet } from './TenantBroadcastSheet'
-import { tenantBroadcastApi } from './api'
 import './TenantHome.css'
 
 // Optional fields: if your backend sends them, they are used automatically.
@@ -33,25 +31,6 @@ export default function TenantHome({
 }) {
   const ctx = rawCtx as Ctx
   const today = startOfDay(new Date())
-
-  // Broadcast sheet state
-  const [showBroadcasts, setShowBroadcasts] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
-
-  // Load unread count - only if we have a tenantId
-  useEffect(() => {
-    if (!ctx.tenantId) return
-    
-    async function loadUnreadCount() {
-      try {
-        const list = await tenantBroadcastApi.listBroadcasts(ctx.tenantId!) as Array<{ readAt: string | null }>
-        setUnreadCount(list.filter(b => !b.readAt).length)
-      } catch {
-        // Silent fail
-      }
-    }
-    void loadUnreadCount()
-  }, [ctx.tenantId])
 
   // ── Cycle dates ──────────────────────────────────────────────────────────
   const { start, end } = useMemo(() => {
@@ -110,8 +89,20 @@ export default function TenantHome({
   const tone = isPaid ? 'ok' : (effectiveRemaining == null ? 'calm' : overdue ? 'bad' : effectiveRemaining <= 3 ? 'warn' : 'calm')
 
   // ── Calendar ─────────────────────────────────────────────────────────────
+  // Never navigate to months before move-in / tenancy start.
+  const moveIn = ctx.tenancyStart ? startOfDay(new Date(ctx.tenancyStart)) : null
+  const minOffset = moveIn
+    ? (moveIn.getFullYear() - today.getFullYear()) * 12 + (moveIn.getMonth() - today.getMonth())
+    : -120
+  const maxOffset = ctx.leaseEnd
+    ? (() => {
+        const end = startOfDay(new Date(ctx.leaseEnd))
+        return (end.getFullYear() - today.getFullYear()) * 12 + (end.getMonth() - today.getMonth())
+      })()
+    : 24
   const [offset, setOffset] = useState(0)
-  const view = new Date(today.getFullYear(), today.getMonth() + offset, 1)
+  const clampedOffset = Math.min(maxOffset, Math.max(minOffset, offset))
+  const view = new Date(today.getFullYear(), today.getMonth() + clampedOffset, 1)
   const lead = (view.getDay() + 6) % 7 // Monday-first
   const daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate()
   const cells: (Date | null)[] = [
@@ -119,58 +110,24 @@ export default function TenantHome({
     ...Array.from({ length: daysInMonth }, (_, i) => new Date(view.getFullYear(), view.getMonth(), i + 1)),
   ]
 
+  function isLivedDay(d: Date) {
+    if (moveIn && diffDays(d, moveIn) > 0) return false // before move-in
+    return diffDays(d, today) >= 0 // today or earlier
+  }
+
+  function isPaidWindow(d: Date) {
+    const inPaidPeriod = (ctx.coveredPeriods ?? []).some((p) => {
+      const ps = startOfDay(new Date(p.start))
+      const pe = startOfDay(new Date(p.end))
+      return diffDays(ps, d) >= 0 && diffDays(d, pe) >= 0
+    })
+    if (inPaidPeriod) return true
+    const inCycle = diffDays(start, d) >= 0 && diffDays(d, end) >= 0
+    return inCycle && isPaid
+  }
+
   return (
     <div className="th">
-
-      {/* Broadcast button - floating top right - only show if tenant has an ID */}
-      {ctx.tenantId && (
-        <button
-          type="button"
-          onClick={() => setShowBroadcasts(true)}
-          style={{
-            position: 'fixed',
-            top: 16,
-            right: 16,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: 48,
-            height: 48,
-            borderRadius: 24,
-            background: 'var(--primary)',
-            color: 'var(--primary-foreground)',
-            border: 'none',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-            cursor: 'pointer',
-            zIndex: 50,
-          }}
-        >
-          <Megaphone size={20} />
-          {unreadCount > 0 && (
-            <span
-              style={{
-                position: 'absolute',
-                top: -4,
-                right: -4,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minWidth: 20,
-                height: 20,
-                padding: '0 6px',
-                borderRadius: 10,
-                background: '#dc2626',
-                color: '#fff',
-                fontSize: 11,
-                fontWeight: 700,
-                border: '2px solid var(--background)',
-              }}
-            >
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
-        </button>
-      )}
 
       {/* ── Hero ── */}
       <section className={`th-hero th-${tone}`}>
@@ -264,14 +221,44 @@ export default function TenantHome({
         )}
       </section>
 
+      {/* ── Assignment coverage summary ── */}
+      {((ctx.prepaidMonths ?? 0) > 0 || ctx.securityDepositReceived || (ctx.coveredPeriods?.length ?? 0) > 0) && (
+        <section className="th-coverage">
+          {(ctx.prepaidMonths ?? 0) > 0 && (
+            <p className="th-coverage-line">
+              <Check size={14} strokeWidth={3} />
+              {ctx.prepaidMonths} month{ctx.prepaidMonths === 1 ? '' : 's'} paid at move-in
+            </p>
+          )}
+          {ctx.securityDepositReceived && (
+            <p className="th-coverage-line">
+              <Check size={14} strokeWidth={3} />
+              Security deposit received
+              {ctx.depositAmount != null && ctx.depositAmount > 0 ? ` · ${money(ctx.depositAmount, ctx.currency)}` : ''}
+            </p>
+          )}
+          <p className="th-coverage-hint">Green ticks = days already lived in the house.</p>
+        </section>
+      )}
+
       {/* ── Calendar ── */}
       <section className="th-cal">
         <div className="th-cal-head">
-          <button type="button" aria-label="Previous month" onClick={() => setOffset((o) => o - 1)}>
+          <button
+            type="button"
+            aria-label="Previous month"
+            disabled={clampedOffset <= minOffset}
+            onClick={() => setOffset((o) => Math.max(minOffset, o - 1))}
+          >
             <ChevronLeft size={18} />
           </button>
           <h3>{fmt(view, { month: 'long', year: 'numeric' })}</h3>
-          <button type="button" aria-label="Next month" onClick={() => setOffset((o) => o + 1)}>
+          <button
+            type="button"
+            aria-label="Next month"
+            disabled={clampedOffset >= maxOffset}
+            onClick={() => setOffset((o) => Math.min(maxOffset, o + 1))}
+          >
             <ChevronRight size={18} />
           </button>
         </div>
@@ -283,19 +270,28 @@ export default function TenantHome({
         <div className="th-cal-grid">
           {cells.map((d, i) => {
             if (!d) return <span key={i} />
-            const inCycle = diffDays(start, d) >= 0 && diffDays(d, end) >= 0
-            // For paid tenants every day in the cycle is "covered"; for others
-            // only elapsed days (up to today) are "past" (shaded as covered).
-            const past = inCycle && (isPaid ? true : diffDays(d, today) > 0)
+            const beforeMoveIn = moveIn ? diffDays(d, moveIn) > 0 : false
+            const inCycle = !beforeMoveIn && diffDays(start, d) >= 0 && diffDays(d, end) >= 0
+            // Green tick only for days the tenant has already lived (move-in → today),
+            // inside a paid window — never future prepaid days.
+            const livedTick = !beforeMoveIn && isLivedDay(d) && isPaidWindow(d)
+            const past = inCycle && !livedTick && diffDays(d, today) > 0
             const cls = [
               'th-day',
+              beforeMoveIn && 'muted',
               inCycle && 'in',
               past && 'past',
+              livedTick && 'covered',
               sameDay(d, today) && 'today',
-              sameDay(d, start) && 'start',
-              sameDay(d, end) && 'due',
+              !beforeMoveIn && sameDay(d, start) && 'start',
+              !beforeMoveIn && sameDay(d, end) && 'due',
             ].filter(Boolean).join(' ')
-            return <span key={i} className={cls}>{d.getDate()}</span>
+            return (
+              <span key={i} className={cls}>
+                {d.getDate()}
+                {livedTick && <Check className="th-day-check" size={10} strokeWidth={3} aria-hidden />}
+              </span>
+            )
           })}
         </div>
 
@@ -303,6 +299,7 @@ export default function TenantHome({
           <span><i className="lg start" />Cycle starts</span>
           <span><i className="lg today" />Today</span>
           <span><i className="lg due" />Rent due</span>
+          <span><i className="lg covered" />Days lived</span>
         </div>
       </section>
 
@@ -314,22 +311,31 @@ export default function TenantHome({
             <span>→</span>
             <span>{fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
           </div>
-          {ctx.leaseDaysRemaining !== null && ctx.leaseDaysRemaining > 0 && (
+          {ctx.leaseDaysRemaining != null && ctx.leaseDaysRemaining > 0 && (
             <>
               <div className="th-lease-bar">
                 <div
                   className="th-lease-fill"
-                  style={{ width: `${Math.min(100, 100 - (ctx.leaseDaysRemaining / (ctx.leaseTermMonths ?? 12) / 30) * 100)}%` }}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        100 - (ctx.leaseDaysRemaining / Math.max(1, (ctx.leaseTermMonths ?? 1) * 30)) * 100,
+                      ),
+                    )}%`,
+                  }}
                 />
               </div>
               <p className="th-lease-days">
-                {Math.round(ctx.leaseDaysRemaining)} days left on lease
+                {Math.round(ctx.leaseDaysRemaining)} day{Math.round(ctx.leaseDaysRemaining) === 1 ? '' : 's'} left
+                {ctx.leaseTermMonths ? ` · ${ctx.leaseTermMonths}-month term` : ''}
               </p>
             </>
           )}
-          {ctx.leaseDaysRemaining !== null && ctx.leaseDaysRemaining <= 60 && ctx.leaseDaysRemaining > 0 && (
+          {ctx.leaseDaysRemaining != null && ctx.leaseDaysRemaining <= 60 && ctx.leaseDaysRemaining > 0 && (
             <p className="th-lease-notice">
-              Lease ends on {fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })}, contact your property manager about renewal.
+              Ends {fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })} — talk to your manager about renewal.
             </p>
           )}
         </section>
@@ -345,8 +351,26 @@ export default function TenantHome({
         )}
         {ctx.tenancyStart && (
           <div className="th-info-row">
-            <span className="th-info-label">Move-in date</span>
+            <span className="th-info-label">Start date</span>
             <span className="th-info-val">{fmt(new Date(ctx.tenancyStart), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+          </div>
+        )}
+        {(ctx.prepaidMonths ?? 0) > 0 && (
+          <div className="th-info-row">
+            <span className="th-info-label">Months paid</span>
+            <span className="th-info-val th-info-val--strong">{ctx.prepaidMonths}</span>
+          </div>
+        )}
+        {ctx.securityDepositReceived != null && (
+          <div className="th-info-row">
+            <span className="th-info-label">Security deposit</span>
+            <span className="th-info-val">
+              {ctx.securityDepositReceived
+                ? (ctx.depositAmount != null && ctx.depositAmount > 0
+                    ? `Received · ${money(ctx.depositAmount, ctx.currency)}`
+                    : 'Received')
+                : 'Not recorded'}
+            </span>
           </div>
         )}
         {ctx.totalRent != null && ctx.totalRent > 0 && (
@@ -387,15 +411,6 @@ export default function TenantHome({
       </section>
 
       {receiptsSlot}
-
-      {/* Broadcast sheet - only show if tenant has an ID */}
-      {ctx.tenantId && (
-        <TenantBroadcastSheet 
-          token={ctx.tenantId} 
-          isOpen={showBroadcasts} 
-          onClose={() => setShowBroadcasts(false)} 
-        />
-      )}
     </div>
   )
 }

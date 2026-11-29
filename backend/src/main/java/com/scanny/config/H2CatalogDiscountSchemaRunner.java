@@ -64,6 +64,10 @@ public class H2CatalogDiscountSchemaRunner implements ApplicationRunner {
         ensureColumn("rent_properties", "late_fee_amount",        "BIGINT NOT NULL DEFAULT 0");
         ensureColumn("rent_properties", "platform_fee_override",  "BIGINT NOT NULL DEFAULT 0");
 
+        // ── Lease prepaid / deposit (V71) ─────────────────────────────────────
+        ensureColumn("rent_leases", "security_deposit_received", "BOOLEAN NOT NULL DEFAULT FALSE");
+        ensureColumn("rent_leases", "prepaid_months", "SMALLINT NOT NULL DEFAULT 0");
+
         // ── Fix BusinessType enum casing ──────────────────────────────────────
         // Old H2 data has PascalCase values (e.g. 'Hotel', 'Restaurant').
         // The enum now uses UPPER_CASE. Normalise once so findAll() doesn't crash.

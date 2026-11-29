@@ -71,7 +71,7 @@ function ReceiptDetail({
   canReorder,
   onBack,
   onReorder,
-  onSettle,
+  onSettle: _onSettle,
 }: {
   receipt: CustomerReceipt
   canReorder: boolean

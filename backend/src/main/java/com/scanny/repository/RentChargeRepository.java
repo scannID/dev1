@@ -2,10 +2,12 @@ package com.scanny.repository;
 
 import com.scanny.entity.RentCharge;
 import com.scanny.model.enums.RentChargeStatus;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -148,4 +150,9 @@ public interface RentChargeRepository extends JpaRepository<RentCharge, Long> {
 
     /** Charge for a specific lease cycle (by period label). */
     Optional<RentCharge> findByLease_IdAndPeriodLabel(String leaseId, String periodLabel);
+
+    /** Lock charge row so concurrent initiates cannot over-reserve the balance. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM RentCharge c WHERE c.id = :id")
+    Optional<RentCharge> findByIdForUpdate(@Param("id") Long id);
 }

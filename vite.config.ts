@@ -50,12 +50,19 @@ export default defineConfig({
       output: {
         // Manual chunking keeps the critical path small and large infrequent libs
         // in separate chunks that are only downloaded when that route is used.
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-keycloak': ['keycloak-js'],
-          'vendor-ui': ['lucide-react', '@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu', '@radix-ui/react-select', '@radix-ui/react-tabs'],
-          'vendor-canvas': ['konva', 'react-konva'],
-          'vendor-qr': ['qrcode', 'jsqr', 'jsbarcode'],
+        // Function form required by Vite/Rolldown (object form throws TypeError).
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (/[\\/]keycloak-js[\\/]/.test(id)) return 'vendor-keycloak'
+          if (/[\\/](konva|react-konva)[\\/]/.test(id)) return 'vendor-canvas'
+          if (
+            /[\\/]lucide-react[\\/]/.test(id) ||
+            /[\\/]@radix-ui[\\/]react-(dialog|dropdown-menu|select|tabs)[\\/]/.test(id)
+          ) {
+            return 'vendor-ui'
+          }
+          if (/[\\/](qrcode|jsqr|jsbarcode)[\\/]/.test(id)) return 'vendor-qr'
+          if (/[\\/](react|react-dom)[\\/]/.test(id)) return 'vendor-react'
         },
       },
     },

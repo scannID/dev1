@@ -1870,7 +1870,6 @@ type KodteLandingTicketProps = {
 export default function KodteLandingTicket({
   onGetStarted,
   onOpenRestaurantPortal,
-  onCreateEventTicket,
   onOpenRentManager,
 }: KodteLandingTicketProps = {}) {
   const [showNavbarChoiceHint, setShowNavbarChoiceHint] = useState(false)

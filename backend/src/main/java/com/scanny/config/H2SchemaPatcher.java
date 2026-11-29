@@ -11,20 +11,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Seeds accounting reference data for H2 file-based database.
+ * Seeds accounting reference data for H2 and test profiles.
  *
- * H2 runs with flyway.enabled=false and ddl-auto=update.
- * Flyway migrations never run on H2, so this component seeds the
+ * H2/test run with flyway.enabled=false and Hibernate DDL.
+ * Flyway migrations never run there, so this component seeds the
  * chart of accounts, posting rules, and initial period.
  *
- * Relies on Hibernate to create tables via ddl-auto=update.
+ * Relies on Hibernate to create tables via ddl-auto.
  * @DependsOn ensures EntityManagerFactory (and thus Hibernate DDL) completes first.
  *
  * Every operation is idempotent — safe to run on every startup.
  * Runs as ApplicationRunner with Order(-100) to execute before other data seeders.
  */
 @Component
-@Profile("h2")
+@Profile({"h2", "test"})
 @Order(-100)
 @DependsOn("entityManagerFactory")
 public class H2SchemaPatcher implements ApplicationRunner {
@@ -248,13 +248,15 @@ public class H2SchemaPatcher implements ApplicationRunner {
 
         log.info("[H2SchemaPatcher] Seeding posting rules (16 unique rules)...");
         Object[][] rules = {
-            // RESTAURANTS (3 rules)
-            {"RESTAURANTS","ORDER_PAID","Order paid (MoMo)",
-             "[{\"account_code\":\"1300\",\"side\":\"DEBIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Commission receivable\"},{\"account_code\":\"3000\",\"side\":\"CREDIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Platform commission earned\"}]"},
-            {"RESTAURANTS","ORDER_PAID_CASH","Order paid (Cash)",
-             "[{\"account_code\":\"1300\",\"side\":\"DEBIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Commission receivable\"},{\"account_code\":\"3000\",\"side\":\"CREDIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Platform commission earned\"}]"},
+            // RESTAURANTS — IFRS 15 principal treatment (matches V68)
+            {"RESTAURANTS","ORDER_PAID","Customer pays for restaurant order via MoMo (IFRS 15 principal)",
+             "[{\"account_code\":\"1000\",\"side\":\"DEBIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"MoMo payment received\"},{\"account_code\":\"3000\",\"side\":\"CREDIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"Restaurant sales revenue (gross)\"},{\"account_code\":\"4000\",\"side\":\"DEBIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Cost of sale - merchant portion\"},{\"account_code\":\"2400\",\"side\":\"CREDIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Merchant payable liability\"}]"},
+            {"RESTAURANTS","ORDER_PAID_CASH","Cash order paid (IFRS 15 principal)",
+             "[{\"account_code\":\"1300\",\"side\":\"DEBIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"Commission receivable from merchant\"},{\"account_code\":\"3000\",\"side\":\"CREDIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"Restaurant sales revenue (gross)\"},{\"account_code\":\"4000\",\"side\":\"DEBIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Cost of sale - merchant portion\"},{\"account_code\":\"2400\",\"side\":\"CREDIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Merchant payable liability\"}]"},
             {"RESTAURANTS","ORDER_REFUNDED","Order refunded",
              "[{\"account_code\":\"4100\",\"side\":\"DEBIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Commission refund\"},{\"account_code\":\"1300\",\"side\":\"CREDIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Reduce commission receivable\"}]"},
+            {"RESTAURANTS","MERCHANT_PAYOUT","Koddly pays merchant their accumulated balance",
+             "[{\"account_code\":\"2400\",\"side\":\"DEBIT\",\"amount_field\":\"payout_amount_ugx\",\"memo\":\"Clear merchant payable\"},{\"account_code\":\"1000\",\"side\":\"CREDIT\",\"amount_field\":\"payout_amount_ugx\",\"memo\":\"MoMo payout to merchant\"}]"},
             
             // RENT (6 rules)
             {"RENT","RENT_INVOICE_ISSUED","Rent invoice issued",
