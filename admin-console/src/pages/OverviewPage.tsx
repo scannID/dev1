@@ -367,7 +367,7 @@ export default function OverviewPage() {
               <h3>User Roles</h3>
               <p>Breakdown by role</p>
             </div>
-            <span style={{ fontSize: 11, color: '#000', fontWeight: 500 }}>
+            <span style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 500 }}>
               {usersLoading ? '…' : `${usersSummary?.total ?? 0} total`}
             </span>
           </div>
@@ -389,14 +389,14 @@ export default function OverviewPage() {
                   border: '1px solid var(--border)'
                 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 400, color: '#000', letterSpacing: '0.03em', marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted-foreground)', letterSpacing: '0.03em', marginBottom: 2 }}>
                       Customers
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 500, color: '#000', lineHeight: 1 }}>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: 'var(--foreground)', lineHeight: 1 }}>
                       {usersSummary.customers.toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#000', fontWeight: 400 }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 }}>
                     {usersSummary.total > 0 ? `${Math.round((usersSummary.customers / usersSummary.total) * 100)}%` : '0%'}
                   </div>
                 </div>
@@ -412,14 +412,14 @@ export default function OverviewPage() {
                   border: '1px solid var(--border)'
                 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 400, color: '#000', letterSpacing: '0.03em', marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted-foreground)', letterSpacing: '0.03em', marginBottom: 2 }}>
                       Merchants
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 500, color: '#000', lineHeight: 1 }}>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: 'var(--foreground)', lineHeight: 1 }}>
                       {usersSummary.merchants.toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#000', fontWeight: 400 }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 }}>
                     {usersSummary.total > 0 ? `${Math.round((usersSummary.merchants / usersSummary.total) * 100)}%` : '0%'}
                   </div>
                 </div>
@@ -435,14 +435,14 @@ export default function OverviewPage() {
                   border: '1px solid var(--border)'
                 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 400, color: '#000', letterSpacing: '0.03em', marginBottom: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted-foreground)', letterSpacing: '0.03em', marginBottom: 2 }}>
                       Admins
                     </div>
-                    <div style={{ fontSize: 20, fontWeight: 500, color: '#000', lineHeight: 1 }}>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: 'var(--foreground)', lineHeight: 1 }}>
                       {usersSummary.admins.toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#000', fontWeight: 400 }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 }}>
                     {usersSummary.total > 0 ? `${Math.round((usersSummary.admins / usersSummary.total) * 100)}%` : '0%'}
                   </div>
                 </div>
@@ -451,9 +451,9 @@ export default function OverviewPage() {
                 <div style={{ 
                   marginTop: 4,
                   padding: '12px 14px', 
-                  background: '#ecfdf5', 
+                  background: 'color-mix(in oklch, var(--chart-2) 14%, var(--card))', 
                   borderRadius: 10, 
-                  border: '1px solid #a7f3d0'
+                  border: '1px solid color-mix(in oklch, var(--chart-2) 28%, var(--border))'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -461,19 +461,19 @@ export default function OverviewPage() {
                         width: 32, 
                         height: 32, 
                         borderRadius: 8, 
-                        background: '#d1fae5', 
+                        background: 'color-mix(in oklch, var(--chart-2) 22%, var(--card))', 
                         display: 'flex', 
                         alignItems: 'center', 
                         justifyContent: 'center',
-                        border: '1px solid #a7f3d0'
+                        border: '1px solid color-mix(in oklch, var(--chart-2) 28%, var(--border))'
                       }}>
-                        <UserPlus size={16} style={{ color: '#10b981' }} />
+                        <UserPlus size={16} style={{ color: 'var(--chart-2)' }} />
                       </div>
-                      <span style={{ fontSize: 11, fontWeight: 400, color: '#10b981', letterSpacing: '0.03em' }}>
+                      <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--chart-2)', letterSpacing: '0.03em' }}>
                         New this week
                       </span>
                     </div>
-                    <strong style={{ fontSize: 18, fontWeight: 500, color: '#10b981' }}>
+                    <strong style={{ fontSize: 18, fontWeight: 500, color: 'var(--chart-2)' }}>
                       +{usersSummary.newThisWeek.toLocaleString()}
                     </strong>
                   </div>

@@ -68,25 +68,19 @@ export default function PropertiesFinancialPage() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 24 }}>
-        <div className="admin-metric-card" style={{ borderTop: '3px solid oklch(0.6 0.18 145)' }}>
+        <div className="admin-metric-card" style={{ borderTop: '3px solid var(--chart-1)' }}>
           <span className="metric-label">Total Rent Collected</span>
-          <span className="metric-value" style={{ color: 'oklch(0.6 0.18 145)' }}>
-            {ugx(summary.totalCollectedAllTime)}
-          </span>
+          <span className="metric-value">{ugx(summary.totalCollectedAllTime)}</span>
           <span className="metric-sub">All time</span>
         </div>
-        <div className="admin-metric-card" style={{ borderTop: '3px solid oklch(0.65 0.15 30)' }}>
+        <div className="admin-metric-card" style={{ borderTop: '3px solid var(--chart-2)' }}>
           <span className="metric-label">This Month</span>
-          <span className="metric-value" style={{ color: 'oklch(0.65 0.15 30)' }}>
-            {ugx(summary.collectedThisMonth)}
-          </span>
+          <span className="metric-value">{ugx(summary.collectedThisMonth)}</span>
           <span className="metric-sub">{summary.currentPeriod}</span>
         </div>
-        <div className="admin-metric-card" style={{ borderTop: '3px solid oklch(0.5 0.12 200)' }}>
+        <div className="admin-metric-card" style={{ borderTop: '3px solid var(--chart-3)' }}>
           <span className="metric-label">Properties</span>
-          <span className="metric-value" style={{ color: 'oklch(0.5 0.12 200)' }}>
-            {summary.totalProperties}
-          </span>
+          <span className="metric-value">{summary.totalProperties}</span>
           <span className="metric-sub">{summary.activeTenants} active tenants</span>
         </div>
       </div>

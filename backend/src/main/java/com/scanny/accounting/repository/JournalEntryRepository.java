@@ -27,11 +27,11 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
             String periodLabel, Pageable pageable);
 
     /** All entries in a date range. */
-    Page<JournalEntry> findByEntryDateBetweenOrderByEntryDateAscIdAsc(
+    Page<JournalEntry> findByEntryDateBetweenOrderByEntryDateDescIdDesc(
             LocalDate from, LocalDate to, Pageable pageable);
 
     /** Module-scoped entries. */
-    Page<JournalEntry> findBySourceModuleAndEntryDateBetweenOrderByEntryDateAscIdAsc(
+    Page<JournalEntry> findBySourceModuleAndEntryDateBetweenOrderByEntryDateDescIdDesc(
             String sourceModule, LocalDate from, LocalDate to, Pageable pageable);
 
     /** Trial balance: net balance per account across all posted entries. */

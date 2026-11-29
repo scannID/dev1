@@ -227,16 +227,16 @@ function QRCodePanel({
           errorCorrectionLevel: 'M',
         },
         dotsOptions: {
-          type: 'rounded', // Instagram-style rounded dots
-          color: '#ea580c', // Orange color (Koddly brand)
+          type: 'rounded',
+          color: '#18211f', // Match restaurant QR dark ink
         },
         cornersSquareOptions: {
-          type: 'extra-rounded', // Rounded corner squares
-          color: '#ea580c',
+          type: 'extra-rounded',
+          color: '#18211f',
         },
         cornersDotOptions: {
-          type: 'dot', // Rounded corner dots
-          color: '#ea580c',
+          type: 'dot',
+          color: '#18211f',
         },
         backgroundOptions: {
           color: '#ffffff',
@@ -246,7 +246,7 @@ function QRCodePanel({
           margin: 10,
           imageSize: 0.3,
         },
-        image: '/koddlylogo3.png', // Koddly logo in center
+        image: '/koddlylogo3.png',
       })
       
       qrCodeRef.current = qrCode
@@ -1929,20 +1929,6 @@ function UnitSheet({
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
-  async function markPaid() {
-    if (!currentCharge) return
-    setBusy(true)
-    setErr(null)
-    try {
-      await rentDashboardApi.updateChargeStatus(propertyId, currentCharge.id, 'PAID')
-      onChanged()
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not mark paid')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function removeTenant() {
     if (!tenant) return
     if (!window.confirm('Deactivate this tenant?')) return
@@ -2060,10 +2046,10 @@ function UnitSheet({
               <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
                 Due {currentCharge.dueDate.slice(0, 10)} · {periodDisplay(currentCharge.periodLabel)}
               </p>
-              {currentCharge.status !== 'PAID' && (
-                <button type="button" disabled={busy} onClick={markPaid} style={{ ...btnPrimaryStyle, marginTop: 10, padding: '7px 14px' }}>
-                  {busy ? '…' : 'Mark paid'}
-                </button>
+              {currentCharge.status !== 'PAID' && currentCharge.outstandingAmount > 0 && (
+                <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
+                  Status updates automatically when payment clears.
+                </p>
               )}
             </div>
           ) : (
@@ -2291,8 +2277,63 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [notifyingUnitId, setNotifyingUnitId] = useState<string | null>(null)
+  const [notifyFlash, setNotifyFlash] = useState<string | null>(null)
 
   const isMobile = useIsMobile()
+
+  const notifyTenant = useCallback(async (row: {
+    propId: string
+    propName: string
+    propCur: string
+    unit: RentUnit
+    currentCharge: RentCharge | null
+  }) => {
+    const tenant = row.unit.activeTenant
+    const charge = row.currentCharge
+    if (!tenant || !charge) return
+
+    const overdueDays = charge.dueDate ? daysUntil(charge.dueDate) : null
+    const overdueLabel =
+      overdueDays != null && overdueDays < 0
+        ? `${Math.abs(overdueDays)} day${Math.abs(overdueDays) === 1 ? '' : 's'} overdue`
+        : 'overdue'
+
+    const message = [
+      `Hi ${tenant.name},`,
+      '',
+      `This is a reminder that rent for Unit ${row.unit.unitNumber} at ${row.propName} is ${overdueLabel}.`,
+      '',
+      `Outstanding: ${money(charge.outstandingAmount, row.propCur)}`,
+      `Due date: ${charge.dueDate.slice(0, 10)}`,
+      '',
+      'Please pay as soon as possible using your unit QR code or payment link.',
+      '',
+      `— ${row.propName}`,
+    ].join('\n')
+
+    setNotifyingUnitId(row.unit.id)
+    setError(null)
+    setNotifyFlash(null)
+    try {
+      await rentDashboardApi.createBroadcast(row.propId, {
+        title: `Rent reminder · Unit ${row.unit.unitNumber}`,
+        message,
+        targetAudience: 'UNIT_IDS',
+        targetUnitIds: [row.unit.id],
+        channels: ['IN_APP', 'WHATSAPP'],
+        priority: 'URGENT',
+      })
+      setNotifyFlash(row.unit.id)
+      window.setTimeout(() => {
+        setNotifyFlash((prev) => (prev === row.unit.id ? null : prev))
+      }, 2500)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not notify tenant')
+    } finally {
+      setNotifyingUnitId(null)
+    }
+  }, [])
 
   // Load account + portfolio on mount
   useEffect(() => {
@@ -2735,13 +2776,24 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                   <div style={{ display: 'flex', gap: 10, paddingLeft: 20 }}>
                     <button
                       type="button"
-                      onClick={async () => { await markRowPaid(row.propId, row.currentCharge!.id); await loadAllDashboards(); await loadDashboard() }}
-                      style={{ ...btnPrimaryStyle, fontSize: 13, padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 6 }}
+                      disabled={notifyingUnitId === row.unit.id}
+                      onClick={() => void notifyTenant(row)}
+                      style={{
+                        ...btnPrimaryStyle,
+                        fontSize: 13,
+                        padding: '8px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        opacity: notifyingUnitId === row.unit.id ? 0.7 : 1,
+                      }}
                     >
-                      <CheckCircle2 size={15} /> Mark paid
-                    </button>
-                    <button type="button" style={{ ...btnSecondaryStyle, fontSize: 13, padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Users size={15} /> Call Tenant
+                      <Megaphone size={15} />
+                      {notifyingUnitId === row.unit.id
+                        ? 'Sending…'
+                        : notifyFlash === row.unit.id
+                          ? 'Notified'
+                          : 'Notify Tenant'}
                     </button>
                   </div>
                 </div>
@@ -2868,13 +2920,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     const dashboardsToSearch = allDashboards.length > 0 ? allDashboards : [d]
     const selectedDash = dashboardsToSearch.find((pd) => pd.units.some((r) => r.unit.id === selectedUnitId)) ?? null
     const selectedRow = selectedDash?.units.find((r) => r.unit.id === selectedUnitId) ?? null
-
-    async function markRowPaid(propId: string, chargeId: number) {
-      try {
-        await rentDashboardApi.updateChargeStatus(propId, chargeId, 'PAID')
-        await loadAllDashboards(); await loadDashboard()
-      } catch (e) { setError(e instanceof Error ? e.message : 'Could not mark paid') }
-    }
 
     function tileStatus(row: import('./types').UnitDashboardRow): 'paid' | 'late' | 'vacant' | 'ok' {
       if (!row.unit.activeTenant) return 'vacant'
@@ -3718,13 +3763,24 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                       <div style={{ display: 'flex', gap: 8, paddingLeft: 16 }}>
                         <button
                           type="button"
-                          onClick={() => void markRowPaid(row.propId, row.currentCharge!.id)}
-                          style={{ ...btnPrimaryStyle, fontSize: 12, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 6 }}
+                          disabled={notifyingUnitId === row.unit.id}
+                          onClick={() => void notifyTenant(row)}
+                          style={{
+                            ...btnPrimaryStyle,
+                            fontSize: 12,
+                            padding: '6px 14px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            opacity: notifyingUnitId === row.unit.id ? 0.7 : 1,
+                          }}
                         >
-                          <CheckCircle2 size={13} /> Mark paid
-                        </button>
-                        <button type="button" style={{ ...btnSecondaryStyle, fontSize: 12, padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Users size={13} /> Call Tenant
+                          <Megaphone size={13} />
+                          {notifyingUnitId === row.unit.id
+                            ? 'Sending…'
+                            : notifyFlash === row.unit.id
+                              ? 'Notified'
+                              : 'Notify Tenant'}
                         </button>
                       </div>
                     </div>
@@ -4677,7 +4733,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           </div>
         )}
         <div style={{ padding: '20px 24px 60px', flex: 1 }}>
-          {error && sidebarTab !== 'overview' && <p className="scanny-error" style={{ marginBottom: 16 }}>{error}</p>}
+          {error && <p className="scanny-error" style={{ marginBottom: 16 }}>{error}</p>}
           {sidebarTab === 'units' && (selectedProperty ? (
             <PropertyView 
               propertyId={selectedProperty.id} 

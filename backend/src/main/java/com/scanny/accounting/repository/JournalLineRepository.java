@@ -13,6 +13,14 @@ public interface JournalLineRepository extends JpaRepository<JournalLine, Long> 
 
     List<JournalLine> findByEntryIdOrderById(Long entryId);
 
+    @Query("""
+        SELECT l FROM JournalLine l
+        JOIN FETCH l.account
+        WHERE l.entryId = :entryId
+        ORDER BY l.id
+        """)
+    List<JournalLine> findByEntryIdWithAccountOrderById(@Param("entryId") Long entryId);
+
     /** Balance check — used by PostingService to verify before commit. */
     @Query("""
         SELECT COALESCE(SUM(CASE WHEN l.side = 'DEBIT' THEN l.amount ELSE -l.amount END), 0)

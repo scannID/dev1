@@ -235,14 +235,21 @@ public class RentChargeService {
             throw new ApiException(400, "Invalid status: " + req.status());
         }
 
+        // PAID is payment-driven only — never a manual dashboard override.
+        if (newStatus == RentChargeStatus.PAID) {
+            throw new ApiException(400,
+                    "Charges become PAID automatically when payment is confirmed. "
+                            + "Record a payment or wait for the gateway callback.");
+        }
+
         RentChargeStatus current = charge.getStatus();
         if (current != null && !current.canTransitionTo(newStatus)) {
             throw new ApiException(409,
                     "Cannot change charge status from " + current + " to " + newStatus);
         }
 
-        // Require a note for manual overrides (WAIVE or mark-as-PAID)
-        if ((newStatus == RentChargeStatus.WAIVED || newStatus == RentChargeStatus.PAID)
+        // Require a note for manual waive overrides
+        if (newStatus == RentChargeStatus.WAIVED
                 && (req.notes() == null || req.notes().isBlank())) {
             throw new ApiException(400,
                     "A note is required when overriding status to " + newStatus);

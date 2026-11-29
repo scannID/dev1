@@ -495,11 +495,12 @@ export const rentDashboardApi = {
       channels: ('IN_APP' | 'WHATSAPP' | 'EMAIL')[]
       priority: 'INFO' | 'IMPORTANT' | 'URGENT'
       scheduledFor?: string
+      title?: string
     },
   ): Promise<unknown> => {
     // Transform frontend format to backend format
     const backendReq = {
-      title: `Broadcast - ${new Date().toLocaleDateString()}`,  // Auto-generate title
+      title: req.title?.trim() || `Broadcast - ${new Date().toLocaleDateString()}`,
       body: req.message,
       priority: req.priority,
       sendWhatsApp: req.channels.includes('WHATSAPP'),

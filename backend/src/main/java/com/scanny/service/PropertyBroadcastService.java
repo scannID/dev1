@@ -385,10 +385,8 @@ public class PropertyBroadcastService {
                 tenant.getUnit().getUnitNumber()
         );
 
-        // Delegate to WhatsAppNotificationService
-        // Note: You'll need to extend WhatsAppNotificationService to support broadcasts
         log.info("Sending WhatsApp broadcast to {}: {}", tenant.getPhone(), broadcast.getTitle());
-        // whatsAppService.sendBroadcast(tenant.getPhone(), message);
+        whatsAppService.sendText(tenant.getPhone(), message);
     }
 
     private void sendEmailBroadcast(PropertyBroadcast broadcast, RentTenant tenant) {

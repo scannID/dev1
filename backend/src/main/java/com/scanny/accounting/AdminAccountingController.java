@@ -18,6 +18,7 @@ import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -55,18 +56,27 @@ public class AdminAccountingController {
     private final JournalLineRepository      lineRepo;
     private final PostingFailureRepository   failureRepo;
     private final PostingService             postingService;
+    private final StubAccountingPaymentsService stubPayments;
+    private final ObjectMapper               objectMapper;
+    private final boolean allowStubPayments;
 
     public AdminAccountingController(
             AccountingPeriodRepository periodRepo,
             JournalEntryRepository entryRepo,
             JournalLineRepository lineRepo,
             PostingFailureRepository failureRepo,
-            PostingService postingService) {
-        this.periodRepo      = periodRepo;
-        this.entryRepo       = entryRepo;
-        this.lineRepo        = lineRepo;
-        this.failureRepo     = failureRepo;
-        this.postingService  = postingService;
+            PostingService postingService,
+            StubAccountingPaymentsService stubPayments,
+            ObjectMapper objectMapper,
+            @Value("${scanny.accounting.allow-stub-payments:false}") boolean allowStubPayments) {
+        this.periodRepo         = periodRepo;
+        this.entryRepo          = entryRepo;
+        this.lineRepo           = lineRepo;
+        this.failureRepo        = failureRepo;
+        this.postingService     = postingService;
+        this.stubPayments       = stubPayments;
+        this.objectMapper       = objectMapper;
+        this.allowStubPayments  = allowStubPayments;
     }
 
     // ── Periods ───────────────────────────────────────────────────────────────
@@ -147,6 +157,7 @@ public class AdminAccountingController {
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(required = false)    String module,
+            @RequestParam(required = false)    String period,
             @RequestParam(required = false)    String from,
             @RequestParam(required = false)    String to) {
 
@@ -155,12 +166,20 @@ public class AdminAccountingController {
         PageRequest pr = PageRequest.of(safePage, safeSize,
                 Sort.by(Sort.Direction.DESC, "entryDate", "id"));
 
-        LocalDate fromDate = from != null ? LocalDate.parse(from) : LocalDate.now().withDayOfMonth(1);
-        LocalDate toDate   = to   != null ? LocalDate.parse(to)   : LocalDate.now();
+        LocalDate fromDate;
+        LocalDate toDate;
+        if (period != null && !period.isBlank()) {
+            YearMonth ym = YearMonth.parse(period, DateTimeFormatter.ofPattern("yyyy-MM"));
+            fromDate = ym.atDay(1);
+            toDate = ym.atEndOfMonth();
+        } else {
+            fromDate = from != null ? LocalDate.parse(from) : LocalDate.now().withDayOfMonth(1);
+            toDate   = to   != null ? LocalDate.parse(to)   : LocalDate.now();
+        }
 
-        Page<JournalEntry> result = module != null
-                ? entryRepo.findBySourceModuleAndEntryDateBetweenOrderByEntryDateAscIdAsc(module, fromDate, toDate, pr)
-                : entryRepo.findByEntryDateBetweenOrderByEntryDateAscIdAsc(fromDate, toDate, pr);
+        Page<JournalEntry> result = module != null && !module.isBlank()
+                ? entryRepo.findBySourceModuleAndEntryDateBetweenOrderByEntryDateDescIdDesc(module, fromDate, toDate, pr)
+                : entryRepo.findByEntryDateBetweenOrderByEntryDateDescIdDesc(fromDate, toDate, pr);
 
         List<EntryDto> dtos = result.getContent().stream().map(e -> new EntryDto(
                 e.getId(), e.getEntryDate().toString(), e.getPeriodLabel(),
@@ -175,9 +194,10 @@ public class AdminAccountingController {
     }
 
     @GetMapping("/entries/{id}/lines")
+    @Transactional
     @PreAuthorize("hasAnyAuthority('ACCOUNTING_VIEWER', 'ACCOUNTING_ACCOUNTANT', 'ACCOUNTING_ADMIN', 'SUPER_ADMIN')")
     public List<LineDto> getLines(@PathVariable Long id) {
-        return lineRepo.findByEntryIdOrderById(id).stream().map(l -> new LineDto(
+        return lineRepo.findByEntryIdWithAccountOrderById(id).stream().map(l -> new LineDto(
                 l.getId(), l.getAccount().getCode(), l.getAccount().getName(),
                 l.getSide(), l.getAmount(), l.getMemo())).toList();
     }
@@ -203,6 +223,42 @@ public class AdminAccountingController {
         String periodStatus = openPeriods.isEmpty() ? "NO_OPEN_PERIOD" : "OPEN";
 
         return new DashboardDto(currentPeriod, periodStatus, pendingFailures, revenueByModule);
+    }
+
+    // ── Stub payments (local learning) ────────────────────────────────────────
+
+    @GetMapping("/stub-payments/status")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTING_VIEWER', 'ACCOUNTING_ACCOUNTANT', 'ACCOUNTING_ADMIN', 'SUPER_ADMIN')")
+    public Map<String, Object> stubPaymentsStatus() {
+        return Map.of("enabled", allowStubPayments);
+    }
+
+    /**
+     * Posts demo stub payment events through the real {@link PostingService}.
+     * Local/h2 only — disabled unless {@code scanny.accounting.allow-stub-payments=true}.
+     *
+     * <p>{@code scenario} values: {@code pack} (default), {@code restaurant-momo},
+     * {@code restaurant-cash}, {@code rent}. Ticketing stubs are chilled with the module.
+     */
+    @PostMapping("/stub-payments")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTING_ADMIN', 'SUPER_ADMIN')")
+    public StubPaymentsResponse postStubPayments(
+            @RequestParam(defaultValue = "pack") String scenario) {
+        if (!allowStubPayments) {
+            throw new com.scanny.exception.ApiException(403,
+                    "Stub accounting payments are disabled. Set scanny.accounting.allow-stub-payments=true");
+        }
+        List<StubAccountingPaymentsService.StubResult> results = switch (scenario) {
+            case "restaurant-momo" -> List.of(stubPayments.postRestaurantMomo());
+            case "restaurant-cash" -> List.of(stubPayments.postRestaurantCash());
+            case "rent" -> stubPayments.postRentCycle();
+            case "ticket" -> throw new com.scanny.exception.ApiException(503,
+                    "Ticketing stubs are paused while the ticketing module is chilled.");
+            default -> stubPayments.postDemoPack();
+        };
+        long posted = results.stream().filter(r -> "POSTED".equals(r.status())).count();
+        long failed = results.size() - posted;
+        return new StubPaymentsResponse(scenario, results.size(), posted, failed, results);
     }
 
     // ── Dead-letter queue ─────────────────────────────────────────────────────
@@ -245,79 +301,135 @@ public class AdminAccountingController {
     public FailureDto retryFailure(@PathVariable Long id) {
         PostingFailure f = failureRepo.findById(id)
                 .orElseThrow(() -> new com.scanny.exception.ApiException(404, "Failure not found: " + id));
-        
+
         if ("RESOLVED".equals(f.getStatus())) {
             throw new com.scanny.exception.ApiException(409, "Failure already resolved: " + id);
         }
 
         org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AdminAccountingController.class);
-        log.info("[Accounting] Retrying failure id={} module={} event={}", 
-                 id, f.getSourceModule(), f.getSourceEventType());
+        log.info("[Accounting] Retrying failure id={} module={} event={}",
+                id, f.getSourceModule(), f.getSourceEventType());
 
         try {
-            // Parse payload and reconstruct AccountingEvent
-            ObjectMapper mapper = new ObjectMapper();
-            @SuppressWarnings("unchecked")
-            Map<String, Object> payload = mapper.readValue(f.getPayloadJson(), Map.class);
-            
-            // Extract amounts (handle both Integer and Long from JSON)
-            long grossAmount = toLong(payload.get("gross_amount_ugx"));
-            long commission = toLong(payload.get("platform_commission_ugx"));
-            long payeeAmount = toLong(payload.get("payee_amount_ugx"));
-            long pspFee = toLong(payload.get("psp_fee_ugx"));
-            long lateFee = toLong(payload.get("late_fee_ugx"));
-            long deposit = toLong(payload.get("deposit_amount_ugx"));
-            
-            // Extract extras map for any additional fields
-            @SuppressWarnings("unchecked")
-            Map<String, Object> extrasRaw = (Map<String, Object>) payload.getOrDefault("extras", Map.of());
-            Map<String, Long> extras = new java.util.HashMap<>();
-            try {
-                extrasRaw.forEach((k, v) -> extras.put(k, toLong(v)));
-            } catch (Exception e) {
-                throw new com.scanny.exception.ApiException(400, 
-                        "Invalid extras in payload: " + e.getMessage());
-            }
-            
-            AccountingEvent event = new AccountingEvent(
-                    f.getSourceEventId(),                           // eventId
-                    f.getSourceEventType(),                         // eventType
-                    f.getSourceModule(),                            // sourceModule
-                    (String) payload.get("sourceRecordId"),         // sourceRecordId
-                    grossAmount, commission, payeeAmount,           // money
-                    pspFee, lateFee, deposit,                       // more money
-                    (String) payload.get("merchantId"),             // dimensions
-                    (String) payload.get("propertyId"),
-                    (String) payload.get("tenantId"),
-                    (String) payload.get("eventEntityId"),
-                    (String) payload.get("paymentMethod"),
-                    (String) payload.get("description"),            // description
-                    extras                                          // extras
-            );
-
-            // Retry posting via PostingService
+            AccountingEvent event = parseFailurePayload(f);
             postingService.post(event);
-            
-            // If successful, mark as resolved
+
             f.setStatus("RESOLVED");
             f.setRetryCount(f.getRetryCount() + 1);
+            f.setLastError(null);
             f.setUpdatedAt(Instant.now());
             failureRepo.save(f);
-            
+
             log.info("[Accounting] Retry successful for failure id={}", id);
             return new FailureDto(f.getId(), f.getSourceModule(), f.getSourceEventType(),
-                    f.getSourceEventId(), "Retry successful", f.getRetryCount(),
+                    f.getSourceEventId(), null, f.getRetryCount(),
                     f.getStatus(), f.getCreatedAt());
+        } catch (com.scanny.exception.ApiException e) {
+            throw e;
         } catch (Exception e) {
-            // Update error message but keep PENDING
             log.warn("[Accounting] Retry failed for failure id={}: {}", id, e.getMessage());
-            f.setLastError("Retry failed: " + e.getMessage());
+            f.setLastError(e.getMessage());
             f.setRetryCount(f.getRetryCount() + 1);
             f.setUpdatedAt(Instant.now());
             failureRepo.save(f);
-            throw new com.scanny.exception.ApiException(500, 
+            throw new com.scanny.exception.ApiException(500,
                     "Retry failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Rebuilds an {@link AccountingEvent} from a DLQ payload.
+     * Handles camelCase record JSON, snake_case maps, and H2 double-encoded strings.
+     */
+    private AccountingEvent parseFailurePayload(PostingFailure f) throws Exception {
+        String raw = f.getPayloadJson();
+        if (raw == null || raw.isBlank() || "{}".equals(raw.trim())) {
+            throw new com.scanny.exception.ApiException(400,
+                    "This failure has no saved payment payload to retry.");
+        }
+
+        String json = unwrapJsonString(raw);
+
+        try {
+            AccountingEvent event = objectMapper.readValue(json, AccountingEvent.class);
+            if (event.eventId() != null && event.eventType() != null) {
+                return event;
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = objectMapper.readValue(json, Map.class);
+
+        Object nested = payload.get("payload");
+        if (nested instanceof String s && s.trim().startsWith("{")) {
+            return objectMapper.readValue(unwrapJsonString(s), AccountingEvent.class);
+        }
+
+        long gross = firstLong(payload, "grossAmountUgx", "gross_amount_ugx", "order_total_ugx");
+        long commission = firstLong(payload, "platformCommissionUgx", "platform_commission_ugx", "platform_fee_ugx");
+        long payee = firstLong(payload, "payeeAmountUgx", "payee_amount_ugx", "merchant_net_ugx");
+        long pspFee = firstLong(payload, "pspFeeUgx", "psp_fee_ugx");
+        long lateFee = firstLong(payload, "lateFeeUgx", "late_fee_ugx");
+        long deposit = firstLong(payload, "depositAmountUgx", "deposit_amount_ugx");
+
+        Map<String, Long> extras = new java.util.HashMap<>();
+        Object extrasRaw = payload.get("extras");
+        if (extrasRaw instanceof Map<?, ?> map) {
+            map.forEach((k, v) -> {
+                if (k != null) extras.put(k.toString(), toLong(v));
+            });
+        }
+
+        String eventId = firstString(payload, "eventId", "event_id");
+        if (eventId == null || eventId.isBlank()) eventId = f.getSourceEventId();
+        String eventType = firstString(payload, "eventType", "event_type");
+        if (eventType == null || eventType.isBlank()) eventType = f.getSourceEventType();
+        String sourceModule = firstString(payload, "sourceModule", "source_module");
+        if (sourceModule == null || sourceModule.isBlank()) sourceModule = f.getSourceModule();
+
+        return new AccountingEvent(
+                eventId,
+                eventType,
+                sourceModule,
+                firstString(payload, "sourceRecordId", "source_record_id"),
+                gross, commission, payee,
+                pspFee, lateFee, deposit,
+                firstString(payload, "merchantId", "merchant_id"),
+                firstString(payload, "propertyId", "property_id"),
+                firstString(payload, "tenantId", "tenant_id"),
+                firstString(payload, "eventEntityId", "event_entity_id"),
+                firstString(payload, "paymentMethod", "payment_method"),
+                firstString(payload, "description"),
+                extras.isEmpty() ? null : extras
+        );
+    }
+
+    private String unwrapJsonString(String raw) throws Exception {
+        String s = raw.trim();
+        while (s.startsWith("\"") && s.endsWith("\"")) {
+            s = objectMapper.readValue(s, String.class).trim();
+        }
+        return s;
+    }
+
+    private static long firstLong(Map<String, Object> map, String... keys) {
+        for (String k : keys) {
+            if (map.containsKey(k) && map.get(k) != null) return toLong(map.get(k));
+        }
+        return 0L;
+    }
+
+    private static String firstString(Map<String, Object> map, String... keys) {
+        for (String k : keys) {
+            Object v = map.get(k);
+            if (v != null) {
+                String s = v.toString();
+                if (!s.isBlank() && !"null".equalsIgnoreCase(s)) return s;
+            }
+        }
+        return null;
     }
 
     // ── DTOs ─────────────────────────────────────────────────────────────────
@@ -354,6 +466,13 @@ public class AdminAccountingController {
                       String status, Instant createdAt) {}
 
     record FailurePageResponse(List<FailureDto> failures, long total, long pendingCount) {}
+
+    record StubPaymentsResponse(
+            String scenario,
+            long total,
+            long posted,
+            long failed,
+            List<StubAccountingPaymentsService.StubResult> results) {}
 
     // ── Util ──────────────────────────────────────────────────────────────────
 

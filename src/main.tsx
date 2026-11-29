@@ -154,12 +154,64 @@ const customerRoute = resolveCustomerRoute()
 const kitchenBusinessId = resolveKitchenRoute()
 const payToken = resolvePayRoute()
 const trackNumber = resolveTrackRoute()
+// Ticketing module chilled — discovery / create / purchase / gate are paused.
+// Existing ticket view + transfer stay available for already-issued tickets.
+const TICKETING_UI_ENABLED = false
+
 const ticketViewToken = resolveTicketViewRoute()
 const ticketTransferToken = resolveTicketTransferRoute()
-const ticketMasterToken = resolveTicketPurchaseRoute()
-const eventsRoute = resolveEventsRoute()
-const createEventRoute = resolveCreateEventRoute()
-const gateScanRoute = resolveGateScanRoute()
+const ticketMasterTokenRaw = resolveTicketPurchaseRoute()
+const eventsRouteRaw = resolveEventsRoute()
+const createEventRouteRaw = resolveCreateEventRoute()
+const gateScanRouteRaw = resolveGateScanRoute()
+
+const ticketMasterToken = TICKETING_UI_ENABLED ? ticketMasterTokenRaw : null
+const eventsRoute = TICKETING_UI_ENABLED ? eventsRouteRaw : false
+const createEventRoute = TICKETING_UI_ENABLED ? createEventRouteRaw : false
+const gateScanRoute = TICKETING_UI_ENABLED ? gateScanRouteRaw : false
+const ticketingPausedRoute =
+  !TICKETING_UI_ENABLED &&
+  !!(eventsRouteRaw || createEventRouteRaw || gateScanRouteRaw || ticketMasterTokenRaw)
+
+function TicketingPausedPage({ title }: { title: string }) {
+  return (
+    <div
+      style={{
+        minHeight: '100svh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+        fontFamily: 'system-ui, sans-serif',
+        background: '#f7f7f5',
+        color: '#1a1a1a',
+      }}
+    >
+      <div style={{ maxWidth: 420, textAlign: 'center' }}>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 650 }}>{title}</h1>
+        <p style={{ margin: '12px 0 0', fontSize: 15, lineHeight: 1.5, color: '#5c5c5c' }}>
+          Event ticketing is paused for now. Restaurant and rent features are still available.
+        </p>
+        <button
+          type="button"
+          onClick={goToLanding}
+          style={{
+            marginTop: 20,
+            padding: '10px 18px',
+            borderRadius: 10,
+            border: '1px solid #d4d4d0',
+            background: '#fff',
+            cursor: 'pointer',
+            fontSize: 14,
+            fontWeight: 560,
+          }}
+        >
+          Back to home
+        </button>
+      </div>
+    </div>
+  )
+}
 const receiptOrderId = resolveReceiptRoute()
 const rentPayToken = resolveRentPayRoute()
 const rentMaintenanceToken = resolveRentMaintenanceRoute()
@@ -334,6 +386,12 @@ if (kitchenBusinessId) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <CustomerMenu businessId={customerRoute.businessId} qrToken={customerRoute.qrToken} />
+    </StrictMode>
+  )
+} else if (ticketingPausedRoute) {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <TicketingPausedPage title="Ticketing is paused" />
     </StrictMode>
   )
 } else if (eventsRoute) {

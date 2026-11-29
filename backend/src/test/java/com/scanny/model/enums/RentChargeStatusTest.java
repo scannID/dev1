@@ -9,7 +9,7 @@ class RentChargeStatusTest {
     @Test
     void unpaidCanMoveForward() {
         assertThat(RentChargeStatus.UNPAID.canTransitionTo(RentChargeStatus.PARTIAL)).isTrue();
-        assertThat(RentChargeStatus.UNPAID.canTransitionTo(RentChargeStatus.PAID)).isTrue();
+        assertThat(RentChargeStatus.UNPAID.canTransitionTo(RentChargeStatus.PAID)).isFalse();
         assertThat(RentChargeStatus.UNPAID.canTransitionTo(RentChargeStatus.WAIVED)).isTrue();
         assertThat(RentChargeStatus.UNPAID.canTransitionTo(RentChargeStatus.OVERDUE)).isTrue();
     }

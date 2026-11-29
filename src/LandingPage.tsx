@@ -1421,7 +1421,7 @@ const topFeatures = [
   {
     Icon: CreditCard,
     title: 'Payment tracking',
-    body: 'Mark paid, unpaid, or refunded. Revenue at a glance.',
+    body: 'Payments clear automatically. Revenue at a glance.',
     photo: '/features/payments.jpg',
     objectPosition: 'center 40%',
   },

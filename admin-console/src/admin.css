@@ -357,10 +357,10 @@ form :where(input, select, textarea)[aria-invalid="true"] {
 
 .admin-page {
   flex: 1;
-  padding: 20px 24px 32px;
+  padding: 28px 32px 40px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
 }
 
 /* ── Metric cards ────────────────────────── */
@@ -381,8 +381,8 @@ form :where(input, select, textarea)[aria-invalid="true"] {
 .admin-metric-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 16px;
+  gap: 8px;
+  padding: 18px 20px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -569,7 +569,7 @@ form :where(input, select, textarea)[aria-invalid="true"] {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px;
+  padding: 18px 22px;
   border-bottom: 1px solid var(--border);
 }
 

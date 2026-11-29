@@ -19,6 +19,8 @@ spring:
 
 scanny:
   scan-base-url: ${SCAN_BASE_URL:http://localhost:5173}
+  accounting:
+    allow-stub-payments: true
   payments:
     fallback-to-stub: true
     stub:

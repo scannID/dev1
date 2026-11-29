@@ -4,8 +4,8 @@ package com.scanny.model.enums;
  * Lifecycle of a rent charge for a billing period.
  *
  * <p>Manual overrides (manager dashboard) must follow {@link #canTransitionTo(RentChargeStatus)}.
- * Payment confirmation still uses {@code RentChargeService.recomputeStatus} which only moves
- * toward {@code PARTIAL}/{@code PAID} based on completed payments.
+ * {@code PAID}/{@code PARTIAL} from payments are set by {@code RentChargeService.recomputeStatus}
+ * after a completed payment — never via manual mark-paid.
  */
 public enum RentChargeStatus {
     UNPAID,
@@ -17,7 +17,8 @@ public enum RentChargeStatus {
     /**
      * Whether a manager may manually move this charge to {@code next}.
      * Same-status is always allowed (idempotent no-op).
-     * {@code PAID} and {@code WAIVED} are terminal for manual overrides.
+     * {@code PAID} is never a manual target — payment confirmation sets it.
+     * {@code WAIVED} is terminal for manual overrides.
      */
     public boolean canTransitionTo(RentChargeStatus next) {
         if (next == null) {
@@ -27,9 +28,9 @@ public enum RentChargeStatus {
             return true;
         }
         return switch (this) {
-            case UNPAID -> next == PARTIAL || next == PAID || next == WAIVED || next == OVERDUE;
-            case PARTIAL -> next == PAID || next == WAIVED || next == OVERDUE;
-            case OVERDUE -> next == PARTIAL || next == PAID || next == WAIVED;
+            case UNPAID -> next == PARTIAL || next == WAIVED || next == OVERDUE;
+            case PARTIAL -> next == WAIVED || next == OVERDUE;
+            case OVERDUE -> next == PARTIAL || next == WAIVED;
             case PAID, WAIVED -> false;
         };
     }

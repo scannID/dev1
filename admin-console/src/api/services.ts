@@ -453,6 +453,7 @@ export const accountingApi = {
     page?: number
     size?: number
     module?: string
+    period?: string
     from?: string
     to?: string
   }): Promise<EntryPageResponse> {
@@ -460,6 +461,7 @@ export const accountingApi = {
     if (params.page != null) query.set('page', String(params.page))
     if (params.size != null) query.set('size', String(params.size))
     if (params.module) query.set('module', params.module)
+    if (params.period) query.set('period', params.period)
     if (params.from) query.set('from', params.from)
     if (params.to) query.set('to', params.to)
     return api.get(`/admin/accounting/entries?${query}`)
@@ -489,5 +491,23 @@ export const accountingApi = {
 
   async resolveFailure(id: number): Promise<PostingFailure> {
     return api.post(`/admin/accounting/failures/${id}/resolve`)
+  },
+
+  async retryFailure(id: number): Promise<PostingFailure> {
+    return api.post(`/admin/accounting/failures/${id}/retry`)
+  },
+
+  async stubPaymentsStatus(): Promise<{ enabled: boolean }> {
+    return api.get('/admin/accounting/stub-payments/status')
+  },
+
+  async postStubPayments(scenario: 'pack' | 'restaurant-momo' | 'restaurant-cash' | 'rent' = 'pack'): Promise<{
+    scenario: string
+    total: number
+    posted: number
+    failed: number
+    results: Array<{ scenario: string; eventId: string; eventType: string; status: string; detail: string }>
+  }> {
+    return api.post(`/admin/accounting/stub-payments?scenario=${encodeURIComponent(scenario)}`)
   },
 }

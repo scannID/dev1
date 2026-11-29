@@ -316,21 +316,21 @@ class RentChargeServiceTest {
 
         assertThatThrownBy(() -> chargeService.updateStatus(account, "RP-TEST-01", 1L, req))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Cannot change charge status from WAIVED to PAID");
+                .hasMessageContaining("become PAID automatically");
     }
 
     @Test
-    void updateStatus_allowsOverdueToPaidWithNote() {
+    void updateStatus_rejectsManualPaid() {
         RentCharge charge = makeCharge(500_000L, 0);
         charge.setStatus(RentChargeStatus.OVERDUE);
         when(propertyService.requireProperty("RP-TEST-01")).thenReturn(property);
         when(chargeRepository.findById(1L)).thenReturn(Optional.of(charge));
-        when(chargeRepository.save(any(RentCharge.class))).thenAnswer(inv -> inv.getArgument(0));
 
         var req = new RentDtos.UpdateChargeStatusRequest("PAID", "Cash collected at office");
-        var result = chargeService.updateStatus(account, "RP-TEST-01", 1L, req);
 
-        assertThat(result.status()).isEqualTo("PAID");
+        assertThatThrownBy(() -> chargeService.updateStatus(account, "RP-TEST-01", 1L, req))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("become PAID automatically");
     }
 
     @Test

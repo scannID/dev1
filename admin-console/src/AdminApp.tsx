@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
-  BarChart3,
   Banknote,
   Bell,
   BookOpen,
@@ -20,8 +19,6 @@ import {
   ShieldCheck,
   ShoppingCart,
   Sun,
-  Ticket,
-  TrendingDown,
   Users,
   UserCog,
 } from 'lucide-react'
@@ -65,7 +62,8 @@ import RestaurantsFinancialPage from './pages/RestaurantsFinancialPage'
 // import TicketingFinancialPage from './pages/TicketingFinancialPage'
 import PropertiesFinancialPage from './pages/PropertiesFinancialPage'
 import AdminsPage from './pages/AdminsPage'
-import FunnelDropsPage from './pages/FunnelDropsPage'
+// Ticketing module chilled
+// import FunnelDropsPage from './pages/FunnelDropsPage'
 import RentPropertiesPage from './pages/RentPropertiesPage'
 import { InlineSpinner } from './components/LoadingSpinner'
 import { PaginationBar } from './components/PaginationBar'
@@ -267,7 +265,8 @@ export default function AdminApp({
         label: 'Analytics',
         items: [
           canSee('VIEW_COOKIE_CONSENT') && { id: 'cookie-consent' as const, label: 'Cookie Consent', icon: Cookie },
-          canSee('VIEW_FUNNEL_DROPS') && { id: 'funnel-drops' as const,  label: 'Funnel Drop-offs', icon: TrendingDown },
+          // Ticketing module chilled — funnel drops are ticket-purchase analytics
+          // canSee('VIEW_FUNNEL_DROPS') && { id: 'funnel-drops' as const,  label: 'Funnel Drop-offs', icon: TrendingDown },
         ].filter(Boolean) as NavItem[],
       },
       {
@@ -487,7 +486,8 @@ export default function AdminApp({
           {view === 'qr-activity' && <QRActivityPage />}
           {view === 'cookie-consent' && <CookieConsentPage />}
           {/* {view === 'reports' && <ReportsPage />} */}
-          {view === 'funnel-drops' && <FunnelDropsPage />}
+          {/* Ticketing module chilled */}
+          {/* {view === 'funnel-drops' && <FunnelDropsPage />} */}
           {view === 'system' && <SystemHealthPage />}
           {view === 'audit' && <AuditLogPage />}
           {view === 'configs' && <ConfigsPage />}

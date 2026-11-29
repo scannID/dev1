@@ -175,12 +175,12 @@ public final class RentDtos {
             String dueDate   // ISO date string, nullable — defaults to 5th of period month
     ) {}
 
-    /** Manually update a charge's status (e.g. waive it). */
+    /** Manually update a charge's status (e.g. waive it). PAID is payment-driven only. */
     public record UpdateChargeStatusRequest(
-            @NotBlank String status,  // UNPAID | PAID | PARTIAL | WAIVED | OVERDUE
+            @NotBlank String status,  // UNPAID | PARTIAL | WAIVED | OVERDUE (not PAID)
             /**
              * Required note explaining the override. Must be non-blank when the
-             * status is WAIVED or PAID (manual override). May be empty otherwise.
+             * status is WAIVED. May be empty otherwise.
              */
             @Size(max = 2000) String notes
     ) {}

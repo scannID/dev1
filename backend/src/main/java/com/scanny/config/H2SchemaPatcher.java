@@ -56,6 +56,7 @@ public class H2SchemaPatcher implements ApplicationRunner {
         if (tableExists("accounting", "posting_rules")) {
             log.info("[H2SchemaPatcher] Table accounting.posting_rules exists");
             seedPostingRules();
+            ensureLearningPostingRules();
         } else {
             log.error("[H2SchemaPatcher] CRITICAL: Table accounting.posting_rules not found!");
         }
@@ -273,8 +274,9 @@ public class H2SchemaPatcher implements ApplicationRunner {
              "[{\"account_code\":\"1100\",\"side\":\"DEBIT\",\"amount_field\":\"gross_amount_ugx\",\"memo\":\"Re-open receivable\"},{\"account_code\":\"9000\",\"side\":\"CREDIT\",\"amount_field\":\"gross_amount_ugx\",\"memo\":\"Reinstate suspense\"},{\"account_code\":\"3010\",\"side\":\"DEBIT\",\"amount_field\":\"platform_fee_ugx\",\"memo\":\"Reverse commission\"},{\"account_code\":\"1300\",\"side\":\"CREDIT\",\"amount_field\":\"platform_fee_ugx\",\"memo\":\"Reduce receivable\"}]"},
             
             // TICKETING (4 rules)
+            // Balanced: Dr MoMo gross / Cr deferred organiser + Cr commission revenue
             {"TICKETING","TICKET_SOLD","Ticket sold — deferred until event",
-             "[{\"account_code\":\"1000\",\"side\":\"DEBIT\",\"amount_field\":\"gross_amount_ugx\",\"memo\":\"MoMo payment\"},{\"account_code\":\"2100\",\"side\":\"CREDIT\",\"amount_field\":\"payee_amount_ugx\",\"memo\":\"Deferred organiser amount\"},{\"account_code\":\"1300\",\"side\":\"DEBIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Commission receivable\"},{\"account_code\":\"3020\",\"side\":\"CREDIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Ticketing commission earned\"}]"},
+             "[{\"account_code\":\"1000\",\"side\":\"DEBIT\",\"amount_field\":\"gross_amount_ugx\",\"memo\":\"MoMo payment\"},{\"account_code\":\"2100\",\"side\":\"CREDIT\",\"amount_field\":\"payee_amount_ugx\",\"memo\":\"Deferred organiser amount\"},{\"account_code\":\"3020\",\"side\":\"CREDIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Ticketing commission earned\"}]"},
             {"TICKETING","EVENT_COMPLETED","Event completed — recognize deferred revenue",
              "[{\"account_code\":\"2100\",\"side\":\"DEBIT\",\"amount_field\":\"payee_amount_ugx\",\"memo\":\"Recognise deferred revenue\"},{\"account_code\":\"2500\",\"side\":\"CREDIT\",\"amount_field\":\"payee_amount_ugx\",\"memo\":\"Organiser payout payable\"}]"},
             {"TICKETING","ORGANISER_PAYOUT_ISSUED","Organiser payout issued",
@@ -301,6 +303,42 @@ public class H2SchemaPatcher implements ApplicationRunner {
                 """, r[0], r[1], r[2], r[3]);
         }
         log.info("[H2SchemaPatcher] Successfully seeded {} posting rules", rules.length);
+    }
+
+    /**
+     * Force-correct key learning rules on every H2 boot. Older DBs may still
+     * have agent-style ORDER_PAID or unbalanced TICKET_SOLD templates because
+     * {@link #seedPostingRules()} no-ops when any rules already exist.
+     */
+    private void ensureLearningPostingRules() {
+        Object[][] fixes = {
+            {"RESTAURANTS", "ORDER_PAID",
+             "Customer pays for restaurant order via MoMo (IFRS 15 principal)",
+             "[{\"account_code\":\"1000\",\"side\":\"DEBIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"MoMo payment received\"},{\"account_code\":\"3000\",\"side\":\"CREDIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"Restaurant sales revenue (gross)\"},{\"account_code\":\"4000\",\"side\":\"DEBIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Cost of sale - merchant portion\"},{\"account_code\":\"2400\",\"side\":\"CREDIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Merchant payable liability\"}]"},
+            {"RESTAURANTS", "ORDER_PAID_CASH",
+             "Cash order paid (IFRS 15 principal)",
+             "[{\"account_code\":\"1300\",\"side\":\"DEBIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"Commission receivable from merchant\"},{\"account_code\":\"3000\",\"side\":\"CREDIT\",\"amount_field\":\"order_total_ugx\",\"memo\":\"Restaurant sales revenue (gross)\"},{\"account_code\":\"4000\",\"side\":\"DEBIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Cost of sale - merchant portion\"},{\"account_code\":\"2400\",\"side\":\"CREDIT\",\"amount_field\":\"merchant_net_ugx\",\"memo\":\"Merchant payable liability\"}]"},
+            {"TICKETING", "TICKET_SOLD",
+             "Ticket sold — deferred until event",
+             "[{\"account_code\":\"1000\",\"side\":\"DEBIT\",\"amount_field\":\"gross_amount_ugx\",\"memo\":\"MoMo payment\"},{\"account_code\":\"2100\",\"side\":\"CREDIT\",\"amount_field\":\"payee_amount_ugx\",\"memo\":\"Deferred organiser amount\"},{\"account_code\":\"3020\",\"side\":\"CREDIT\",\"amount_field\":\"platform_commission_ugx\",\"memo\":\"Ticketing commission earned\"}]"},
+        };
+        for (Object[] f : fixes) {
+            int updated = jdbc.update("""
+                UPDATE accounting.posting_rules
+                SET description = ?, rule_json = ?, is_active = TRUE
+                WHERE source_module = ? AND event_type = ?
+                """, f[2], f[3], f[0], f[1]);
+            if (updated == 0) {
+                jdbc.update("""
+                    INSERT INTO accounting.posting_rules
+                        (source_module, event_type, description, rule_json, is_active, created_at)
+                    VALUES (?,?,?,?,TRUE,CURRENT_TIMESTAMP)
+                    """, f[0], f[1], f[2], f[3]);
+                log.info("[H2SchemaPatcher] Inserted learning rule {}/{}", f[0], f[1]);
+            } else {
+                log.info("[H2SchemaPatcher] Ensured learning rule {}/{} ({} row(s))", f[0], f[1], updated);
+            }
+        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

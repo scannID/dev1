@@ -7,6 +7,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** Dead-letter queue row for accounting events that failed to post. */
 @Entity
@@ -20,6 +22,7 @@ public class PostingFailure {
     @Column(name = "source_module",      nullable = false, length = 16)  private String sourceModule;
     @Column(name = "source_event_type",  nullable = false, length = 80)  private String sourceEventType;
     @Column(name = "source_event_id",    nullable = false, length = 120) private String sourceEventId;
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload_json",       nullable = false, columnDefinition = "jsonb") private String payloadJson;
     @Column(name = "last_error",         columnDefinition = "TEXT")      private String lastError;
     @Column(name = "retry_count",        nullable = false)               private int retryCount = 0;
