@@ -291,6 +291,74 @@ class RentChargeServiceTest {
         assertThat(result.notes()).isEqualTo("Tenant vacated, balance waived");
     }
 
+    @Test
+    void updateStatus_rejectsPaidToUnpaid() {
+        RentCharge charge = makeCharge(500_000L, 500_000L);
+        charge.setStatus(RentChargeStatus.PAID);
+        when(propertyService.requireProperty("RP-TEST-01")).thenReturn(property);
+        when(chargeRepository.findById(1L)).thenReturn(Optional.of(charge));
+
+        var req = new RentDtos.UpdateChargeStatusRequest("UNPAID", "undo");
+
+        assertThatThrownBy(() -> chargeService.updateStatus(account, "RP-TEST-01", 1L, req))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Cannot change charge status from PAID to UNPAID");
+    }
+
+    @Test
+    void updateStatus_rejectsWaivedToPaid() {
+        RentCharge charge = makeCharge(500_000L, 0);
+        charge.setStatus(RentChargeStatus.WAIVED);
+        when(propertyService.requireProperty("RP-TEST-01")).thenReturn(property);
+        when(chargeRepository.findById(1L)).thenReturn(Optional.of(charge));
+
+        var req = new RentDtos.UpdateChargeStatusRequest("PAID", "reopen as paid");
+
+        assertThatThrownBy(() -> chargeService.updateStatus(account, "RP-TEST-01", 1L, req))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Cannot change charge status from WAIVED to PAID");
+    }
+
+    @Test
+    void updateStatus_allowsOverdueToPaidWithNote() {
+        RentCharge charge = makeCharge(500_000L, 0);
+        charge.setStatus(RentChargeStatus.OVERDUE);
+        when(propertyService.requireProperty("RP-TEST-01")).thenReturn(property);
+        when(chargeRepository.findById(1L)).thenReturn(Optional.of(charge));
+        when(chargeRepository.save(any(RentCharge.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var req = new RentDtos.UpdateChargeStatusRequest("PAID", "Cash collected at office");
+        var result = chargeService.updateStatus(account, "RP-TEST-01", 1L, req);
+
+        assertThat(result.status()).isEqualTo("PAID");
+    }
+
+    @Test
+    void recordManualPayment_rejectsWaivedCharge() {
+        RentCharge charge = makeCharge(500_000L, 0);
+        charge.setStatus(RentChargeStatus.WAIVED);
+        when(propertyService.requireProperty("RP-TEST-01")).thenReturn(property);
+        when(chargeRepository.findById(1L)).thenReturn(Optional.of(charge));
+
+        var req = new RentDtos.RecordManualPaymentRequest(500_000L, "CASH", "REF-W", false);
+
+        assertThatThrownBy(() -> chargeService.recordManualPayment(account, "RP-TEST-01", 1L, req))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("waived charge");
+    }
+
+    @Test
+    void recomputeStatus_doesNotOverrideWaived() {
+        RentCharge charge = new RentCharge();
+        charge.setAmount(500_000L);
+        charge.setStatus(RentChargeStatus.WAIVED);
+        charge.setPayments(List.of(makePayment(500_000L, RentPaymentStatus.Completed)));
+
+        chargeService.recomputeStatus(charge);
+
+        assertThat(charge.getStatus()).isEqualTo(RentChargeStatus.WAIVED);
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     private RentPayment makePayment(long amount, RentPaymentStatus status) {

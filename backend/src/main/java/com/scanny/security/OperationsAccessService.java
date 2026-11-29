@@ -72,6 +72,16 @@ public class OperationsAccessService {
         return new StaffRole[]{StaffRole.WAITER, StaffRole.CASHIER, StaffRole.MANAGER};
     }
 
+    /** Hotel room ops — matches {@code HotelOpsService} access. */
+    public static StaffRole[] hotelRoles() {
+        return new StaffRole[]{StaffRole.MANAGER, StaffRole.CASHIER};
+    }
+
+    /** Low-stock inventory glance — matches {@code OperationsService.lowStockItems}. */
+    public static StaffRole[] stockRoles() {
+        return new StaffRole[]{StaffRole.MANAGER, StaffRole.KITCHEN, StaffRole.CASHIER};
+    }
+
     public static StaffRole[] managerRoles() {
         return new StaffRole[]{StaffRole.MANAGER};
     }

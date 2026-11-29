@@ -445,8 +445,11 @@ public class AdminAnalyticsService {
     }
 
     /**
-     * Gate / vacant-unit interest: view attempts + completed viewing-fee payments.
-     * Falls back to PROPERTY_VIEW audit rows when payment rows are sparse.
+     * Gate / vacant-unit interest: QR access attempts + completed viewing-fee payments.
+     *
+     * <p>Scans come from QR audit logs (PROPERTY_GATE current token type, plus
+     * PROPERTY_VIEW legacy token type). We only fall back to payment-init timestamps
+     * if no scan audit rows are available in the selected window.
      */
     @Transactional(readOnly = true)
     public AdminAnalyticsDtos.ScansOrdersSeries getPropertyGateScans(String range) {
@@ -454,9 +457,12 @@ public class AdminAnalyticsService {
         Instant now = Instant.now();
         Instant lookback = lookbackFor(normalized, now);
 
-        List<Instant> scanAts = new ArrayList<>(propertyViewPaymentRepository.findCreatedAtsAfter(lookback));
+        List<Instant> scanAts = new ArrayList<>(qrScanAuditRepository.findScannedAtsByTokenTypesAfter(
+                List.of("PROPERTY_GATE", "PROPERTY_VIEW"),
+                lookback
+        ));
         if (scanAts.isEmpty()) {
-            scanAts.addAll(qrScanAuditRepository.findScannedAtsByTokenTypeAfter("PROPERTY_VIEW", lookback));
+            scanAts.addAll(propertyViewPaymentRepository.findCreatedAtsAfter(lookback));
         }
         List<Instant> conversionAts = propertyViewPaymentRepository.findCompletedPaidAtsAfter(lookback);
 

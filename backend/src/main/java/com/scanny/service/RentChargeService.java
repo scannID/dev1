@@ -235,6 +235,12 @@ public class RentChargeService {
             throw new ApiException(400, "Invalid status: " + req.status());
         }
 
+        RentChargeStatus current = charge.getStatus();
+        if (current != null && !current.canTransitionTo(newStatus)) {
+            throw new ApiException(409,
+                    "Cannot change charge status from " + current + " to " + newStatus);
+        }
+
         // Require a note for manual overrides (WAIVE or mark-as-PAID)
         if ((newStatus == RentChargeStatus.WAIVED || newStatus == RentChargeStatus.PAID)
                 && (req.notes() == null || req.notes().isBlank())) {
@@ -261,6 +267,10 @@ public class RentChargeService {
      */
     @Transactional
     public void recomputeStatus(RentCharge charge) {
+        // Waived charges stay waived until a manager explicitly reopens them (not via payment).
+        if (charge.getStatus() == RentChargeStatus.WAIVED) {
+            return;
+        }
         long paid = charge.getPaidAmount();
         if (paid <= 0) {
             // no change if no completed payment yet
@@ -303,6 +313,9 @@ public class RentChargeService {
         RentCharge charge = requireCharge(chargeId);
         if (!charge.getUnit().getProperty().getId().equals(propertyId)) {
             throw new ApiException(403, "Charge does not belong to this property");
+        }
+        if (charge.getStatus() == RentChargeStatus.WAIVED) {
+            throw new ApiException(409, "Cannot record payment against a waived charge");
         }
 
         // Parse payment method

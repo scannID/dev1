@@ -7,9 +7,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -38,6 +40,70 @@ class SecurityMatrixTest {
     @Test
     void ticketListRequiresAuth() throws Exception {
         mockMvc.perform(get("/api/tickets")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void operationsKitchenRequiresAuth() throws Exception {
+        mockMvc.perform(get("/api/businesses/demo/operations/kitchen/orders"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void operationsTablesRequireAuth() throws Exception {
+        mockMvc.perform(get("/api/businesses/demo/operations/tables"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void operationsReservationsRequireAuth() throws Exception {
+        mockMvc.perform(get("/api/businesses/demo/operations/reservations"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void operationsEndpointRejectsWrongRole() throws Exception {
+        mockMvc.perform(get("/api/businesses/demo/operations/kitchen/orders")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void operationsEndpointAllowsMerchantRole() throws Exception {
+        mockMvc.perform(get("/api/businesses/demo/operations/kitchen/orders")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MERCHANT"))))
+                .andExpect(result -> {
+                    int s = result.getResponse().getStatus();
+                    if (s == 401 || s == 403) {
+                        throw new AssertionError("Merchant role should pass security layer, got " + s);
+                    }
+                });
+    }
+
+    @Test
+    void operationsEndpointAllowsStaffRoleAtSecurityLayer() throws Exception {
+        // Spring Security must admit ROLE_STAFF (not 403). A later 401 from
+        // OperationsAccessService is expected when no BusinessStaff row is linked.
+        mockMvc.perform(get("/api/businesses/demo/operations/kitchen/orders")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_STAFF"))))
+                .andExpect(result -> {
+                    int s = result.getResponse().getStatus();
+                    if (s == 403) {
+                        throw new AssertionError("Staff role should not be forbidden by security layer");
+                    }
+                });
+    }
+
+    @Test
+    void operationsBranchesRejectStaffRole() throws Exception {
+        mockMvc.perform(get("/api/businesses/demo/operations/branches")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_STAFF"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rentDashboardRequiresAuthOrLegacyKey() throws Exception {
+        mockMvc.perform(get("/api/public/rent/dashboard/me"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

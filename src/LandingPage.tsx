@@ -13,6 +13,8 @@ import {
   FileText,
   UtensilsCrossed,
   Ticket,
+  Hand,
+  ArrowRight,
 } from 'lucide-react'
 import { usePageMeta } from './hooks/usePageMeta'
 
@@ -1860,15 +1862,28 @@ function GetStartedButton({ onClick }: { onClick?: () => void }) {
 
 type KodteLandingTicketProps = {
   onGetStarted?: () => void
+  onOpenRestaurantPortal?: () => void
   onCreateEventTicket?: () => void
   onOpenRentManager?: () => void
 }
 
 export default function KodteLandingTicket({
   onGetStarted,
+  onOpenRestaurantPortal,
   onCreateEventTicket,
   onOpenRentManager,
 }: KodteLandingTicketProps = {}) {
+  const [showNavbarChoiceHint, setShowNavbarChoiceHint] = useState(false)
+
+  useEffect(() => {
+    function handleChooseWorkspaceHint() {
+      setShowNavbarChoiceHint(true)
+      window.setTimeout(() => setShowNavbarChoiceHint(false), 4500)
+    }
+    window.addEventListener('koddly:choose-workspace', handleChooseWorkspaceHint)
+    return () => window.removeEventListener('koddly:choose-workspace', handleChooseWorkspaceHint)
+  }, [])
+
   usePageMeta({
     title: 'Koddly — QR ordering, tickets & rent',
     description:
@@ -1879,6 +1894,7 @@ export default function KodteLandingTicket({
 
   return (
     <div
+      className={showNavbarChoiceHint ? 'kodte-choose-mode' : undefined}
       style={{
         background: C.paper,
         color: C.ink,
@@ -2052,6 +2068,33 @@ export default function KodteLandingTicket({
           align-items: center;
           gap: 12px;
         }
+        .kodte-choice-hint {
+          display: inline-flex;
+          align-items: center;
+          background: ${C.paperLt};
+          border: 1px dashed ${C.stamp};
+          color: ${C.stamp};
+          border-radius: 8px;
+          padding: 6px 8px;
+          margin-right: 2px;
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          transform: rotate(-2deg);
+          animation: kodteHintBob .9s ease-in-out infinite;
+          white-space: nowrap;
+        }
+        @keyframes kodteHintBob {
+          0%, 100% { transform: rotate(-2deg) translateY(0); }
+          50% { transform: rotate(-2deg) translateY(-2px); }
+        }
+        .kodte-choose-mode .kodte-nav-btn-secondary {
+          display: inline-flex !important;
+        }
+        .kodte-choose-mode .kodte-nav-btn-property,
+        .kodte-choose-mode .kodte-nav-btn-restaurants {
+          box-shadow: 0 0 0 3px rgba(178, 52, 37, 0.18);
+        }
         .kodte-footer-grid {
           display: grid;
           grid-template-columns: 1.3fr 1fr 1fr 1fr;
@@ -2207,6 +2250,17 @@ export default function KodteLandingTicket({
                 flexWrap: 'wrap',
               }}
             >
+              {showNavbarChoiceHint ? (
+                <span
+                  className="kodte-choice-hint"
+                  role="status"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Hand size={13} />
+                  <ArrowRight size={12} />
+                  <span>Choose</span>
+                </span>
+              ) : null}
               {/* TICKETING BUTTON - HIDDEN FOR NOW
               <button
                 onClick={onCreateEventTicket}
@@ -2234,7 +2288,7 @@ export default function KodteLandingTicket({
 
               <button
                 onClick={onOpenRentManager}
-                className="kodte-stamp-btn kodte-nav-btn-secondary"
+                className="kodte-stamp-btn kodte-nav-btn-secondary kodte-nav-btn-property"
                 style={{
                   background: 'transparent',
                   border: `1.5px dashed ${C.ink}66`,
@@ -2256,8 +2310,8 @@ export default function KodteLandingTicket({
               </button>
 
               <button
-                onClick={onGetStarted}
-                className="kodte-stamp-btn"
+                onClick={onOpenRestaurantPortal ?? onGetStarted}
+                className="kodte-stamp-btn kodte-nav-btn-restaurants"
                 style={{
                   background: 'transparent',
                   border: `2.5px solid ${C.stamp}`,

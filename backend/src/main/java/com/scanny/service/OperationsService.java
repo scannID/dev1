@@ -10,7 +10,6 @@ import com.scanny.entity.Order;
 import com.scanny.exception.ApiException;
 import com.scanny.model.enums.BusinessType;
 import com.scanny.model.enums.OrderStatus;
-import com.scanny.model.enums.StaffRole;
 import com.scanny.repository.BusinessRepository;
 import com.scanny.repository.BusinessTableRepository;
 import com.scanny.repository.CatalogItemRepository;
@@ -356,7 +355,7 @@ public class OperationsService {
     @Transactional(readOnly = true)
     public List<LowStockItemResponse> lowStockItems(String businessId, String staffSession) {
         operationsAccessService.requireMerchantOrStaff(
-                businessId, staffSession, StaffRole.MANAGER, StaffRole.KITCHEN, StaffRole.CASHIER);
+                businessId, staffSession, OperationsAccessService.stockRoles());
         return catalogItemRepository.findByBusiness_IdOrderByNameAsc(businessId).stream()
                 .filter(CatalogItem::isLowStock)
                 .map(item -> new LowStockItemResponse(

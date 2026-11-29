@@ -18,7 +18,6 @@ import keycloak, {
   hasPortalSession,
   hasRentManagerSession,
   initKeycloak,
-  loginAsRentManager,
   logoutMerchant,
   waitForKeycloak,
 } from './keycloak'
@@ -250,11 +249,11 @@ if (kitchenBusinessId) {
   const RENT_INTENT_KEY  = 'scanny-rent-login-intent'
 
   function RentDashboardRoot() {
-    type RPhase = 'boot' | 'login' | 'app' | 'redirecting'
+    type RPhase = 'boot' | 'app' | 'redirecting'
     const [phase, setPhase] = useState<RPhase>('boot')
     const RENT_FORCE_LOGIN_KEY = 'scanny-rent-force-login'
 
-    // Always init Keycloak first, then decide whether to redirect or show app
+    // Always init Keycloak first, then either show app or redirect to Keycloak immediately.
     useEffect(() => {
       let cancelled = false
       waitForKeycloak().then((authenticated) => {
@@ -266,38 +265,29 @@ if (kitchenBusinessId) {
           setPhase('app')
         } else {
           sessionStorage.removeItem(RENT_SESSION_KEY)
-          // If Keycloak returned authenticated but with the WRONG role (e.g. merchant
-          // SSO cookie still alive), we must force a fresh credential prompt so the
-          // user isn't silently bounced back with the wrong session in a blink loop.
-          if (authenticated && !hasRentManagerSession()) {
-            sessionStorage.setItem(RENT_FORCE_LOGIN_KEY, '1')
-          }
-          setPhase('login')
+          const promptLogin = forceLogin || (authenticated && !hasRentManagerSession())
+          sessionStorage.setItem(RENT_INTENT_KEY, '1')
+          sessionStorage.removeItem(RENT_FORCE_LOGIN_KEY)
+          void keycloak.login({
+            redirectUri: window.location.origin + '/rent/dashboard',
+            ...(promptLogin ? { prompt: 'login' as const } : {}),
+          }).catch(() => {
+            sessionStorage.removeItem(RENT_INTENT_KEY)
+          })
         }
       }).catch(() => {
         if (cancelled) return
-        sessionStorage.removeItem(RENT_INTENT_KEY)
         sessionStorage.removeItem(RENT_SESSION_KEY)
-        setPhase('login')
+        sessionStorage.setItem(RENT_INTENT_KEY, '1')
+        void keycloak.login({
+          redirectUri: window.location.origin + '/rent/dashboard',
+          prompt: 'login',
+        }).catch(() => {
+          sessionStorage.removeItem(RENT_INTENT_KEY)
+        })
       })
       return () => { cancelled = true }
     }, [])
-
-    // When phase flips to 'login', redirect to Keycloak exactly once.
-    useEffect(() => {
-      if (phase !== 'login') return
-      sessionStorage.setItem(RENT_INTENT_KEY, '1')
-      const forceLogin = sessionStorage.getItem(RENT_FORCE_LOGIN_KEY) === '1'
-      sessionStorage.removeItem(RENT_FORCE_LOGIN_KEY)
-      keycloak
-        .login({
-          redirectUri: window.location.origin + '/rent/dashboard',
-          ...(forceLogin ? { prompt: 'login' as const } : {}),
-        })
-        .catch(() => {
-          sessionStorage.removeItem(RENT_INTENT_KEY)
-        })
-    }, [phase])
 
     function handleLogout() {
       setPhase('redirecting')
@@ -305,20 +295,19 @@ if (kitchenBusinessId) {
       sessionStorage.removeItem(RENT_INTENT_KEY)
       sessionStorage.setItem(RENT_FORCE_LOGIN_KEY, '1')
       window.setTimeout(() => {
-        // Ends the Keycloak SSO session; prompt=login on the next visit
-        // forces credentials even if a cookie briefly remains.
+        // Ends the Keycloak SSO session and returns to the public landing page.
         void keycloak.logout({
-          redirectUri: window.location.origin + '/rent/dashboard',
+          redirectUri: window.location.origin + '/',
         })
       }, 650)
     }
 
-    if (phase === 'boot' || phase === 'login' || phase === 'redirecting') {
+    if (phase === 'boot' || phase === 'redirecting') {
       return (
         <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#fff', fontFamily: 'Outfit, sans-serif' }}>
           {phase === 'redirecting'
             ? <WaveLoader label="Signing you out…" />
-            : <p style={{ color: '#6b7280', fontSize: 14 }}>{phase === 'boot' ? 'Opening Property Management…' : 'Redirecting to sign in…'}</p>
+            : <DanceLoader label="Opening Property Management…" />
           }
         </div>
       )
@@ -523,13 +512,28 @@ if (kitchenBusinessId) {
       applyDarkMode(darkMode)
     }, [darkMode])
 
-    function handleGetStarted() {
+    function startRestaurantLogin() {
       setAuthError(null)
       sessionStorage.setItem(LOGIN_INTENT_KEY, '1')
       keycloak.login({ redirectUri: MERCHANT_REDIRECT_URI, prompt: 'login' }).catch((err) => {
         sessionStorage.removeItem(LOGIN_INTENT_KEY)
         console.error(err)
       })
+    }
+
+    function startPropertyLogin() {
+      sessionStorage.setItem('scanny-rent-login-intent', '1')
+      keycloak.login({
+        redirectUri: window.location.origin + '/rent/dashboard',
+        prompt: 'login',
+      }).catch(() => {
+        sessionStorage.removeItem('scanny-rent-login-intent')
+      })
+    }
+
+    function handleGetStarted() {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.dispatchEvent(new Event('koddly:choose-workspace'))
     }
 
     function handleLogout() {
@@ -599,12 +603,11 @@ if (kitchenBusinessId) {
         ) : null}
         <LandingPage
           onGetStarted={handleGetStarted}
+          onOpenRestaurantPortal={startRestaurantLogin}
           onCreateEventTicket={() => {
             window.location.href = '/events'
           }}
-          onOpenRentManager={() => {
-            window.location.href = '/rent/dashboard'
-          }}
+          onOpenRentManager={startPropertyLogin}
         />
       </>
     )

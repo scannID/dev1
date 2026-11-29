@@ -13,7 +13,6 @@ import com.scanny.repository.CatalogItemRepository;
 import com.scanny.repository.OrderRepository;
 import com.scanny.security.MerchantAccessService;
 import com.scanny.security.OperationsAccessService;
-import com.scanny.model.enums.StaffRole;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -314,7 +313,7 @@ public class HotelOpsService {
 
     private void requireHotelOpsAccess(String businessId, String staffSession) {
         operationsAccessService.requireMerchantOrStaff(
-                businessId, staffSession, StaffRole.MANAGER, StaffRole.CASHIER);
+                businessId, staffSession, OperationsAccessService.hotelRoles());
     }
 
     private CatalogItem requireLodgingItem(String businessId, String itemId) {

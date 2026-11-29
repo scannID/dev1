@@ -103,6 +103,8 @@ public class OperationsController {
             @PathVariable String businessId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.kitchenRoles());
         return Map.of("orders", operationsService.kitchenOrders(businessId, staffSession));
     }
 
@@ -124,6 +126,8 @@ public class OperationsController {
             @PathVariable String businessId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.stockRoles());
         return Map.of("items", operationsService.lowStockItems(businessId, staffSession));
     }
 
@@ -177,6 +181,8 @@ public class OperationsController {
             @PathVariable String businessId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("tables", tableService.listTables(businessId, staffSession));
     }
 
@@ -186,6 +192,8 @@ public class OperationsController {
             @Valid @RequestBody OperationsDtos.CreateTableRequest request,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("table", tableService.createTable(businessId, request, staffSession));
     }
 
@@ -194,6 +202,8 @@ public class OperationsController {
             @PathVariable String businessId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("sessions", tableService.openSessions(businessId, staffSession));
     }
 
@@ -203,6 +213,8 @@ public class OperationsController {
             @PathVariable UUID sessionId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         tableService.closeSession(businessId, sessionId, staffSession);
         return Map.of("status", "closed");
     }
@@ -214,6 +226,8 @@ public class OperationsController {
             @Valid @RequestBody OperationsDtos.CreateSplitPaymentRequest request,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("split", tableService.createSplitPayment(businessId, orderId, request, staffSession));
     }
 
@@ -224,6 +238,8 @@ public class OperationsController {
             @Valid @RequestBody OperationsDtos.CreateEqualSplitsRequest request,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("splits", tableService.createEqualSplits(businessId, orderId, request, staffSession));
     }
 
@@ -233,6 +249,8 @@ public class OperationsController {
             @PathVariable String orderId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         OperationsDtos.SplitBillSummary bill = tableService.getSplitBill(businessId, orderId, staffSession);
         return Map.of("bill", bill, "splits", bill.splits());
     }
@@ -244,6 +262,8 @@ public class OperationsController {
             @PathVariable UUID splitId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("split", tableService.markSplitPaid(businessId, orderId, splitId, staffSession));
     }
 
@@ -254,6 +274,8 @@ public class OperationsController {
             @PathVariable UUID splitId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         tableService.deleteSplit(businessId, orderId, splitId, staffSession);
         return Map.of("status", "deleted");
     }
@@ -264,6 +286,8 @@ public class OperationsController {
             @PathVariable String orderId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("cleared", tableService.clearUnpaidSplits(businessId, orderId, staffSession));
     }
 
@@ -307,8 +331,11 @@ public class OperationsController {
     @PostMapping("/reservations")
     public Map<String, OperationsDtos.ReservationResponse> createReservation(
             @PathVariable String businessId,
-            @Valid @RequestBody OperationsDtos.CreateReservationRequest request
+            @Valid @RequestBody OperationsDtos.CreateReservationRequest request,
+            @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.floorRoles());
         return Map.of("reservation", customerEngagementService.createReservation(businessId, request));
     }
 
@@ -332,6 +359,8 @@ public class OperationsController {
             @PathVariable String businessId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.hotelRoles());
         return Map.of("rooms", hotelOpsService.listBookedRooms(businessId, staffSession));
     }
 
@@ -343,6 +372,8 @@ public class OperationsController {
             @Valid @RequestBody HotelOpsDtos.UpdateRoomStatusRequest request,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.hotelRoles());
         return Map.of("room", hotelOpsService.updateRoomStatus(businessId, itemId, request.status(), staffSession));
     }
 
@@ -353,6 +384,8 @@ public class OperationsController {
             @PathVariable String itemId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.hotelRoles());
         return Map.of("room", hotelOpsService.checkIn(businessId, itemId, staffSession));
     }
 
@@ -363,6 +396,8 @@ public class OperationsController {
             @PathVariable String itemId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.hotelRoles());
         return Map.of("room", hotelOpsService.checkOut(businessId, itemId, staffSession));
     }
 
@@ -373,6 +408,8 @@ public class OperationsController {
             @PathVariable String itemId,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.hotelRoles());
         return Map.of("room", hotelOpsService.toggleMaintenance(businessId, itemId, staffSession));
     }
 
@@ -383,6 +420,8 @@ public class OperationsController {
             @Valid @RequestBody HotelOpsDtos.ExtendStayRequest request,
             @RequestHeader(value = OperationsAccessService.STAFF_SESSION_HEADER, required = false) String staffSession
     ) {
+        operationsAccessService.requireMerchantOrStaff(
+                businessId, staffSession, OperationsAccessService.hotelRoles());
         return Map.of("extension", hotelOpsService.extendStay(businessId, request, staffSession));
     }
 }

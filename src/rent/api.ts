@@ -4,8 +4,8 @@
  * Auth strategy:
  *  - rentPublicApi       — no auth (tenant pay page, account creation)
  *  - rentAuthApi         — Bearer token from Keycloak (registration + /me)
- *  - rentDashboardApi    — X-Rent-Access-Key header (property/unit/tenant management)
- *                          will migrate to Bearer when all clients have Keycloak accounts.
+ *  - rentDashboardApi    — Bearer token first; legacy X-Rent-Access-Key fallback only
+ *                          for backward compatibility.
  */
 
 import keycloak from '../keycloak'
@@ -51,14 +51,17 @@ const BASE = resolveBase()
 
 const ACCESS_KEY_STORAGE = 'scanny-rent-access-key'
 
+/** @deprecated Legacy fallback during migration to full Keycloak Bearer auth. */
 export function getRentAccessKey(): string | null {
   try { return localStorage.getItem(ACCESS_KEY_STORAGE) } catch { return null }
 }
 
+/** @deprecated Legacy fallback during migration to full Keycloak Bearer auth. */
 export function setRentAccessKey(key: string): void {
   try { localStorage.setItem(ACCESS_KEY_STORAGE, key) } catch {}
 }
 
+/** @deprecated Legacy fallback during migration to full Keycloak Bearer auth. */
 export function clearRentAccessKey(): void {
   try { localStorage.removeItem(ACCESS_KEY_STORAGE) } catch {}
 }
@@ -72,6 +75,19 @@ class RentApiError extends Error {
   }
 }
 
+async function resolveAuthHeaders(accessKey?: string | null): Promise<Record<string, string>> {
+  // Preferred path: Keycloak Bearer token for all dashboard/authenticated requests.
+  if (keycloak.authenticated) {
+    await keycloak.updateToken(30).catch(() => {})
+    if (keycloak.token) {
+      return { Authorization: `Bearer ${keycloak.token}` }
+    }
+  }
+  // Legacy fallback path: temporary support for old access-key links.
+  const key = accessKey ?? getRentAccessKey()
+  return key ? { 'X-Rent-Access-Key': key } : {}
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -82,14 +98,7 @@ async function request<T>(
     ...(options.headers as Record<string, string> | undefined),
   }
 
-  // Prefer Keycloak Bearer token; fall back to legacy access key
-  if (keycloak.authenticated && keycloak.token) {
-    await keycloak.updateToken(30).catch(() => {})
-    if (keycloak.token) headers['Authorization'] = `Bearer ${keycloak.token}`
-  } else {
-    const key = accessKey ?? getRentAccessKey()
-    if (key) headers['X-Rent-Access-Key'] = key
-  }
+  Object.assign(headers, await resolveAuthHeaders(accessKey))
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers })
 
@@ -118,13 +127,11 @@ async function authRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  // Ensure token is fresh — same pattern as the merchant API client
-  await keycloak.updateToken(30).catch(() => {})
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   }
-  if (keycloak.token) headers['Authorization'] = `Bearer ${keycloak.token}`
+  Object.assign(headers, await resolveAuthHeaders())
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers })
   if (!res.ok) {
@@ -348,9 +355,7 @@ export const rentDashboardApi = {
     format: 'png' | 'svg' = 'png',
     size = 300,
   ): string => {
-    const key = getRentAccessKey()
-    // We can't add a custom header via <a href>, so we do fetch+blob in the
-    // helper below. This URL is for reference / programmatic use.
+    // We can't add auth headers via <a href>; use downloadUnitQr for authenticated downloads.
     return `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/qr?format=${format}&size=${size}`
   },
 
@@ -364,12 +369,13 @@ export const rentDashboardApi = {
     format: 'png' | 'svg' = 'png',
     size = 300,
   ): void => {
-    const key = getRentAccessKey()
-    if (!key) return
-    void fetch(
-      `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/qr?format=${format}&size=${size}`,
-      { headers: { 'X-Rent-Access-Key': key } },
-    ).then(async (res) => {
+    void (async () => {
+      const authHeaders = await resolveAuthHeaders()
+      if (Object.keys(authHeaders).length === 0) return
+      const res = await fetch(
+        `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/qr?format=${format}&size=${size}`,
+        { headers: authHeaders },
+      )
       if (!res.ok) throw new Error(`QR download failed: ${res.status}`)
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -378,19 +384,20 @@ export const rentDashboardApi = {
       a.download = `unit-${unitNumber}.${format}`
       a.click()
       URL.revokeObjectURL(url)
-    }).catch(() => {})
+    })().catch(() => {})
   },
 
   /**
    * Triggers a browser download of the bulk PDF QR sheet for a property.
    */
   downloadBulkQrPdf: (propertyId: string, propertyName: string): void => {
-    const key = getRentAccessKey()
-    if (!key) return
-    void fetch(
-      `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/qr-bulk`,
-      { headers: { 'X-Rent-Access-Key': key } },
-    ).then(async (res) => {
+    void (async () => {
+      const authHeaders = await resolveAuthHeaders()
+      if (Object.keys(authHeaders).length === 0) return
+      const res = await fetch(
+        `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/qr-bulk`,
+        { headers: authHeaders },
+      )
       if (!res.ok) throw new Error(`Bulk QR PDF failed: ${res.status}`)
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -399,7 +406,7 @@ export const rentDashboardApi = {
       a.download = `${propertyName.replace(/[^a-zA-Z0-9_-]/g, '_')}_QR_codes.pdf`
       a.click()
       URL.revokeObjectURL(url)
-    }).catch(() => {})
+    })().catch(() => {})
   },
 
   /**
@@ -408,17 +415,13 @@ export const rentDashboardApi = {
    * browser's download manager — same pattern as accounting CSV export.
    */
   triggerCsvExport: (propertyId: string, period?: string): void => {
-    const key = getRentAccessKey()
-    if (!key) return
-    const qs = new URLSearchParams({ 'X-Rent-Access-Key': key })
-    if (period) qs.set('period', period)
-    // We can't send a custom header via window.location, so append the key
-    // as a query param and handle it server-side, OR open via fetch + blob.
-    // Using fetch + blob to keep the key in the header (more secure).
-    void fetch(
-      `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/export${period ? `?period=${encodeURIComponent(period)}` : ''}`,
-      { headers: { 'X-Rent-Access-Key': key } },
-    ).then(async (res) => {
+    void (async () => {
+      const authHeaders = await resolveAuthHeaders()
+      if (Object.keys(authHeaders).length === 0) return
+      const res = await fetch(
+        `${BASE}/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/export${period ? `?period=${encodeURIComponent(period)}` : ''}`,
+        { headers: authHeaders },
+      )
       if (!res.ok) throw new Error(`Export failed: ${res.status}`)
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -429,7 +432,7 @@ export const rentDashboardApi = {
       a.download = match?.[1] ?? `rent-export-${period ?? 'current'}.csv`
       a.click()
       URL.revokeObjectURL(url)
-    }).catch(() => {})
+    })().catch(() => {})
   },
 
   /** List all maintenance requests for a property (landlord dashboard). */

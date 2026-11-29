@@ -2555,8 +2555,8 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     if (onLogout) {
       onLogout()
     } else {
-      // Fallback: end SSO session and force credential prompt on next visit
-      void logoutRentManager(window.location.origin + '/rent/dashboard')
+      // Fallback: end SSO session and return to public landing.
+      void logoutRentManager(window.location.origin + '/')
     }
   }
 
