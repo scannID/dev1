@@ -45,12 +45,16 @@ public interface QrScanAuditRepository extends JpaRepository<QrScanAudit, Long> 
            "WHERE q.tokenHash = :tokenHash AND q.scannedAt >= :since")
     long countDistinctIpsByTokenHashSince(@Param("tokenHash") String tokenHash, @Param("since") Instant since);
 
-    /** Timestamps for property/rent QR analytics series. */
+    /**
+     * Timestamps for property/rent QR analytics series.
+     * Only ACCESS/SCAN-style actions count as a scan — PAYMENT / BIND initiations must not.
+     */
     @Query("""
         SELECT q.scannedAt FROM QrScanAudit q
         WHERE q.tokenType = :tokenType
           AND q.scannedAt >= :cutoff
           AND q.outcome = 'SUCCESS'
+          AND q.action IN ('ACCESS', 'SCAN', 'FIRST_SCAN')
         """)
     List<Instant> findScannedAtsByTokenTypeAfter(
             @Param("tokenType") String tokenType,
@@ -62,10 +66,54 @@ public interface QrScanAuditRepository extends JpaRepository<QrScanAudit, Long> 
         WHERE q.tokenType IN :tokenTypes
           AND q.scannedAt >= :cutoff
           AND q.outcome = 'SUCCESS'
+          AND q.action IN ('ACCESS', 'SCAN', 'FIRST_SCAN')
         """)
     List<Instant> findScannedAtsByTokenTypesAfter(
             @Param("tokenTypes") Collection<String> tokenTypes,
             @Param("cutoff") Instant cutoff
+    );
+
+    /** tokenHash, ip, scannedAt — for collapsing near-duplicate physical scans. */
+    @Query("""
+        SELECT q.tokenHash, q.ipAddress, q.scannedAt FROM QrScanAudit q
+        WHERE q.tokenType IN :tokenTypes
+          AND q.scannedAt >= :cutoff
+          AND q.outcome = 'SUCCESS'
+          AND q.action IN ('ACCESS', 'SCAN', 'FIRST_SCAN')
+        ORDER BY q.scannedAt ASC
+        """)
+    List<Object[]> findScanFingerprintsByTokenTypesAfter(
+            @Param("tokenTypes") Collection<String> tokenTypes,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Query("""
+        SELECT q.tokenHash, q.ipAddress, q.scannedAt FROM QrScanAudit q
+        WHERE q.tokenType = :tokenType
+          AND q.scannedAt >= :cutoff
+          AND q.outcome = 'SUCCESS'
+          AND q.action IN ('ACCESS', 'SCAN', 'FIRST_SCAN')
+        ORDER BY q.scannedAt ASC
+        """)
+    List<Object[]> findScanFingerprintsByTokenTypeAfter(
+            @Param("tokenType") String tokenType,
+            @Param("cutoff") Instant cutoff
+    );
+
+    /** Recent identical success rows — used to collapse double-fetches (e.g. React StrictMode). */
+    @Query("""
+        SELECT COUNT(q) FROM QrScanAudit q
+        WHERE q.tokenHash = :tokenHash
+          AND q.ipAddress = :ip
+          AND q.action = :action
+          AND q.outcome = 'SUCCESS'
+          AND q.scannedAt >= :since
+        """)
+    long countRecentSuccess(
+            @Param("tokenHash") String tokenHash,
+            @Param("ip") String ipAddress,
+            @Param("action") String action,
+            @Param("since") Instant since
     );
 
     /** Historical gate scans that were logged as RENT_PAY before PROPERTY_GATE existed. */

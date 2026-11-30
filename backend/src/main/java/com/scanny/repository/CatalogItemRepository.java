@@ -22,6 +22,10 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItem, String
                 OR (:lodging = FALSE AND (c.itemKind IS NULL OR c.itemKind = com.scanny.model.enums.ItemKind.FOOD))
               )
               AND (
+                :vacantOnly IS NULL OR :vacantOnly = FALSE
+                OR c.roomStatus = com.scanny.model.enums.RoomStatus.VACANT
+              )
+              AND (
                 :search IS NULL OR :search = ''
                 OR LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%'))
                 OR LOWER(c.category) LIKE LOWER(CONCAT('%', :search, '%'))
@@ -34,6 +38,7 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItem, String
             @Param("category") String category,
             @Param("available") Boolean available,
             @Param("lodging") Boolean lodging,
+            @Param("vacantOnly") Boolean vacantOnly,
             Pageable pageable
     );
 
@@ -63,4 +68,30 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItem, String
             ORDER BY c.name ASC
             """)
     List<CatalogItem> findNonVacantLodgingByBusinessId(@Param("businessId") String businessId);
+
+    /**
+     * Lodging items that still have an active or upcoming stay booking
+     * (covers multi-unit rooms that stay VACANT while some units are booked).
+     */
+    @Query("""
+            SELECT c FROM CatalogItem c
+            WHERE c.business.id = :businessId
+              AND c.itemKind IN (com.scanny.model.enums.ItemKind.ROOM, com.scanny.model.enums.ItemKind.SUITE)
+              AND EXISTS (
+                SELECT 1 FROM com.scanny.entity.OrderLineItem li
+                WHERE li.itemId = c.id
+                  AND li.checkInDate IS NOT NULL
+                  AND li.checkOutDate IS NOT NULL
+                  AND li.checkOutDate > :today
+                  AND li.order.status <> :cancelled
+                  AND li.order.paymentStatus <> :refunded
+              )
+            ORDER BY c.name ASC
+            """)
+    List<CatalogItem> findLodgingWithOpenBookings(
+            @Param("businessId") String businessId,
+            @Param("today") java.time.LocalDate today,
+            @Param("cancelled") com.scanny.model.enums.OrderStatus cancelled,
+            @Param("refunded") com.scanny.model.enums.PaymentStatus refunded
+    );
 }

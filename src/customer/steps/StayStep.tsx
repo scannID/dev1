@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Bath, BedDouble, Users } from 'lucide-react'
+import { ArrowLeft, Bath, BedDouble, Minus, Plus, Users } from 'lucide-react'
 import type { CatalogItem } from '../../api/types'
 import { isLodgingItem, nightsBetween } from '../../lib/catalogCart'
 import { discountPercentOf, effectivePrice } from '../../lib/catalogPricing'
 import { getCategoryImage } from '../../lib/categoryImages'
 import { currency, usdEquiv } from '../utils'
 import { DatePicker } from '../../components/ui/date-picker'
+
+const MAX_NIGHTS = 60
 
 function todayIso() {
   const d = new Date()
@@ -42,9 +44,8 @@ export function StayStep({
         (item) =>
           item.available &&
           isLodgingItem(item) &&
-          // Only show rooms available for booking — non-VACANT rooms are hidden by the backend
-          // but this guard ensures the customer UI stays correct even on a stale cache.
-          (item.roomStatus === undefined || item.roomStatus === null || item.roomStatus === 'VACANT'),
+          // Occupied / booked / maintenance stay hidden until the room is vacated.
+          item.roomStatus === 'VACANT',
       ),
     [items],
   )
@@ -166,7 +167,6 @@ export function StayStep({
         {selected.details ? <p className="cm-stay-details">{selected.details}</p> : null}
 
         <div className="cm-stay-dates">
-          {/* Check-in — calendar picker */}
           <label>
             Check-in
             <DatePicker
@@ -177,8 +177,8 @@ export function StayStep({
               onChange={(next) => {
                 if (!next) return
                 setCheckIn(next)
-                const currentNights = datesValid ? nights : 1
-                const newOut = addDaysIso(next, currentNights)
+                const keepNights = Math.max(1, datesValid ? nights : 1)
+                const newOut = addDaysIso(next, keepNights)
                 setCheckOut(newOut)
                 validateDates(next, newOut)
               }}
@@ -187,19 +187,61 @@ export function StayStep({
             {checkInError ? <span className="cm-field-error">{checkInError}</span> : null}
           </label>
 
-          {/* Check-out — calendar picker, nights count auto-calculates */}
           <label>
-            Check-out
+            Nights
+            <div className="cm-stay-night-row" role="group" aria-label="Number of nights">
+              <button
+                type="button"
+                className="cm-stay-night-btn"
+                aria-label="Fewer nights"
+                disabled={!checkIn || nights <= 1}
+                onClick={() => {
+                  if (!checkIn || nights <= 1) return
+                  const nextNights = nights - 1
+                  const newOut = addDaysIso(checkIn, nextNights)
+                  setCheckOut(newOut)
+                  validateDates(checkIn, newOut)
+                }}
+              >
+                <Minus size={16} />
+              </button>
+              <div className="cm-stay-night-display">
+                <span className="cm-stay-night-count">{Math.max(nights, 1)}</span>
+                <span className="cm-stay-night-label">
+                  night{Math.max(nights, 1) === 1 ? '' : 's'}
+                </span>
+                {datesValid ? (
+                  <span className="cm-stay-night-date">out {checkOut}</span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="cm-stay-night-btn"
+                aria-label="More nights"
+                disabled={!checkIn || nights >= MAX_NIGHTS}
+                onClick={() => {
+                  if (!checkIn || nights >= MAX_NIGHTS) return
+                  const nextNights = Math.max(1, nights) + 1
+                  const newOut = addDaysIso(checkIn, nextNights)
+                  setCheckOut(newOut)
+                  validateDates(checkIn, newOut)
+                }}
+              >
+                <Plus size={16} />
+              </button>
+            </div>
             <DatePicker
+              triggerClassName="cm-stay-checkout-picker"
               value={checkOut}
               min={checkIn ? addDaysIso(checkIn, 1) : addDaysIso(minCheckIn, 1)}
               aria-required={true}
               aria-invalid={Boolean(checkOutError)}
+              aria-label="Check-out date"
               onChange={(next) => {
                 setCheckOut(next)
                 validateDates(checkIn, next)
               }}
-              placeholder="Check-out date"
+              placeholder="Or pick check-out date"
             />
             {checkOutError ? <span className="cm-field-error">{checkOutError}</span> : null}
           </label>
@@ -207,7 +249,7 @@ export function StayStep({
         <p className="cm-muted">
           {datesValid
             ? <>{nights} night{nights === 1 ? '' : 's'} · <span className="cm-stay-amount">{currency(stayTotal)}<UsdHint amount={stayTotal} /></span></>
-            : 'Choose valid check-in and check-out dates'}
+            : 'Choose check-in and nights'}
         </p>
         <button type="button" className="cm-primary cm-full" onClick={book} disabled={!datesValid}>
           Add stay to cart
@@ -219,30 +261,36 @@ export function StayStep({
   return (
     <div className="cm-step cm-step-enter cm-panel">
       <h2>Stay with us</h2>
-      <p className="cm-muted">Pick a room or suite, then choose your dates.</p>
       {lodging.length === 0 ? (
-        <p className="cm-muted">No rooms listed yet. Browse food from the menu tab.</p>
-      ) : (
-        <div className="cm-stay-grid">
-          {lodging.map((item) => {
-            const thumb = item.imageUrl || item.imageUrls?.[0] || getCategoryImage(item.category)
-            const nightly = effectivePrice(item)
-            return (
-              <button key={item.id} type="button" className="cm-stay-card" onClick={() => openItem(item)}>
-                <div className="cm-stay-card-media">
-                  {thumb ? <img src={thumb} alt="" /> : <span>No photo</span>}
-                </div>
-                <div className="cm-stay-card-body">
-                  <strong>{item.name}</strong>
-                  <span className="cm-muted">
-                    {item.itemKind === 'SUITE' ? 'Suite' : 'Room'} · {item.capacity ?? 1} guests
-                  </span>
-                  <span className="cm-stay-amount">{currency(nightly)}<UsdHint amount={nightly} /> / night</span>
-                </div>
-              </button>
-            )
-          })}
+        <div className="cm-empty cm-stay-empty" role="status">
+          <BedDouble className="cm-stay-empty-icon" aria-hidden />
+          <p className="cm-stay-empty-title">No rooms available right now</p>
+          <p className="cm-muted">All rooms are currently occupied or reserved. Check back later, or browse food from the Food tab.</p>
         </div>
+      ) : (
+        <>
+          <p className="cm-muted">Pick a room or suite, then choose your dates.</p>
+          <div className="cm-stay-grid">
+            {lodging.map((item) => {
+              const thumb = item.imageUrl || item.imageUrls?.[0] || getCategoryImage(item.category)
+              const nightly = effectivePrice(item)
+              return (
+                <button key={item.id} type="button" className="cm-stay-card" onClick={() => openItem(item)}>
+                  <div className="cm-stay-card-media">
+                    {thumb ? <img src={thumb} alt="" /> : <span>No photo</span>}
+                  </div>
+                  <div className="cm-stay-card-body">
+                    <strong>{item.name}</strong>
+                    <span className="cm-muted">
+                      {item.itemKind === 'SUITE' ? 'Suite' : 'Room'} · {item.capacity ?? 1} guests
+                    </span>
+                    <span className="cm-stay-amount">{currency(nightly)}<UsdHint amount={nightly} /> / night</span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </>
       )}
     </div>
   )

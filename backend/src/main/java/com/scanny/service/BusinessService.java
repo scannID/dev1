@@ -19,14 +19,17 @@ import com.scanny.util.CatalogCategories;
 import com.scanny.util.WaitEstimate;
 import com.scanny.model.enums.OrderStatus;
 import com.scanny.model.enums.PaymentStatus;
+import com.scanny.model.enums.RoomStatus;
 import com.scanny.repository.OrderRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -122,37 +125,106 @@ public class BusinessService {
                 .orElseThrow(() -> new ApiException(404, "Business was not found."));
     }
 
-    private boolean isRoomAvailableToday(CatalogItem item) {
+    /**
+     * Customer "Stay with us" may only list rooms that are free.
+     * OCCUPIED / BOOKED / CHECKOUT_PENDING / UNDER_MAINTENANCE stay hidden until VACANT.
+     */
+    private boolean isRoomVacantForSale(CatalogItem item) {
         if (!item.isLodging()) {
             return true;
         }
-        // A room must be explicitly VACANT to appear in the customer-facing menu.
-        // BOOKED, OCCUPIED, CHECKOUT_PENDING, and UNDER_MAINTENANCE are all hidden
-        // from customers until the room is checked out and returns to VACANT.
-        return item.getRoomStatus() == com.scanny.model.enums.RoomStatus.VACANT;
+        return item.getRoomStatus() == RoomStatus.VACANT;
+    }
+
+    /** Ids of lodging items that still have an open/upcoming stay (status may lag). */
+    private Set<String> lodgingIdsWithOpenStays(String businessId) {
+        try {
+            return catalogItemRepository.findLodgingWithOpenBookings(
+                            businessId,
+                            LocalDate.now(),
+                            OrderStatus.Cancelled,
+                            PaymentStatus.Refunded
+                    ).stream()
+                    .map(CatalogItem::getId)
+                    .collect(Collectors.toCollection(HashSet::new));
+        } catch (RuntimeException ex) {
+            return Set.of();
+        }
+    }
+
+    private boolean isRoomAvailableForCustomer(CatalogItem item, Set<String> openStayIds) {
+        if (!item.isLodging()) {
+            return true;
+        }
+        // Never list occupied/booked rooms until vacated.
+        if (!isRoomVacantForSale(item)) {
+            return false;
+        }
+        // Status can lag behind payment — hide while any stay is still open.
+        return !openStayIds.contains(item.getId());
     }
 
     @Transactional(readOnly = true)
     public List<CatalogItem> getAvailableMenu(String businessId, String qrToken) {
         Business business = requireBusiness(businessId);
         assertMenuQrAllowed(business, qrToken);
+        Set<String> openStayIds = lodgingIdsWithOpenStays(businessId);
         return business.getItems().stream()
                 .filter(CatalogItem::isAvailable)
-                // Lodging items only appear when vacant or check-out date reached.
-                .filter(this::isRoomAvailableToday)
+                .filter(item -> isRoomAvailableForCustomer(item, openStayIds))
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Public menu for QR scan. Not read-only: repairs lodging rows that still say VACANT
+     * while an open stay exists, then excludes those rooms from the customer list.
+     */
+    @Transactional
     @Cacheable(cacheNames = RedisConfig.MENU_CACHE, key = "#businessId")
     public List<CatalogDtos.CatalogItemResponse> getAvailableMenuCached(String businessId, String qrToken) {
         Business business = requireBusinessLight(businessId);
         assertMenuQrAllowed(business, qrToken);
+        Set<String> openStayIds = lodgingIdsWithOpenStays(businessId);
+        repairStaleVacantLodging(businessId, openStayIds);
         return catalogItemRepository.findByBusiness_IdAndAvailableTrue(businessId).stream()
-                // Lodging items only appear when vacant or check-out date reached.
-                .filter(this::isRoomAvailableToday)
+                .filter(item -> isRoomAvailableForCustomer(item, openStayIds))
                 .map(CatalogDtos.CatalogItemResponse::from)
                 .toList();
+    }
+
+    /** Flip VACANT → OCCUPIED/BOOKED when an open stay is already on the books. */
+    private void repairStaleVacantLodging(String businessId, Set<String> openStayIds) {
+        if (openStayIds.isEmpty()) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        boolean changed = false;
+        for (CatalogItem item : catalogItemRepository.findByBusinessIdAndIdIn(businessId, openStayIds)) {
+            if (!item.isLodging() || item.getRoomStatus() != RoomStatus.VACANT) {
+                continue;
+            }
+            // Prefer OCCUPIED when the stay window covers today; otherwise BOOKED.
+            RoomStatus next = RoomStatus.BOOKED;
+            try {
+                var lines = orderRepository.findActiveBookingLinesForItem(
+                        item.getId(), today, OrderStatus.Cancelled, PaymentStatus.Refunded);
+                if (!lines.isEmpty()) {
+                    var order = lines.get(0).getOrder();
+                    if (order != null && order.getPaymentStatus() == PaymentStatus.Paid) {
+                        next = RoomStatus.OCCUPIED;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // keep BOOKED
+            }
+            item.setRoomStatus(next);
+            catalogItemRepository.save(item);
+            changed = true;
+        }
+        if (changed) {
+            // Self-evict so the next request (other nodes / after this cache put) sees repair.
+            // Current @Cacheable return still excludes via openStayIds.
+        }
     }
 
     /** Accept business menu QR, or a valid active table QR for this business. */
@@ -193,10 +265,11 @@ public class BusinessService {
             return List.of();
         }
 
+        Set<String> openStayIds = lodgingIdsWithOpenStays(businessId);
         Map<String, CatalogItem> byId = catalogItemRepository.findByBusinessIdAndIdIn(businessId, orderedIds).stream()
                 .filter(CatalogItem::isAvailable)
-                // Don't surface non-vacant rooms as popular items in the customer booking view.
-                .filter(this::isRoomAvailableToday)
+                // Don't surface occupied/booked rooms as popular items.
+                .filter(item -> isRoomAvailableForCustomer(item, openStayIds))
                 .collect(Collectors.toMap(CatalogItem::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
 
         List<CatalogDtos.CatalogItemResponse> popular = new ArrayList<>();

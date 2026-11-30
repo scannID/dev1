@@ -239,8 +239,9 @@ public final class OperationsDtos {
                     order.getTotal(),
                     order.getCreatedAt(),
                     order.getItems().stream()
-                            // Never show room/suite booking lines on the kitchen display.
-                            .filter(item -> !item.isLodging())
+                            // Never show room/suite booking lines on the kitchen display
+                            // (itemKind lodging OR a stay check-in date on legacy rows).
+                            .filter(item -> !item.isLodging() && item.getCheckInDate() == null)
                             .map(item -> new KitchenLineItem(item.getName(), item.getQuantity(), ""))
                             .toList(),
                     tableLabel

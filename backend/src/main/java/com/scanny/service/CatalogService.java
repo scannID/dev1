@@ -74,12 +74,16 @@ public class CatalogService {
         String normalizedCategory = blankToNull(category);
 
         Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.ASC, "name"));
+        // Merchant "Rooms" catalog is sellable inventory only — booked/occupied rooms
+        // live under Orders → Booked rooms, not in the Rooms list.
+        Boolean vacantOnly = Boolean.TRUE.equals(lodging) ? Boolean.TRUE : null;
         Page<CatalogItem> result = catalogItemRepository.searchByBusiness(
                 businessId,
                 normalizedSearch,
                 normalizedCategory,
                 available,
                 lodging,
+                vacantOnly,
                 pageable
         );
 

@@ -15,6 +15,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Service for auditing QR code scans and detecting suspicious activity.
@@ -24,8 +25,11 @@ import java.util.HexFormat;
 public class QrAuditService {
 
     private static final Logger log = LoggerFactory.getLogger(QrAuditService.class);
-    
+    private static final long SCAN_DEDUPE_WINDOW_MS = 45_000L;
+
     private final QrScanAuditRepository auditRepository;
+    /** In-memory dedupe for parallel double-fetches that race the DB insert. */
+    private final ConcurrentHashMap<String, Long> recentScanKeys = new ConcurrentHashMap<>();
 
     public QrAuditService(QrScanAuditRepository auditRepository) {
         this.auditRepository = auditRepository;
@@ -52,6 +56,20 @@ public class QrAuditService {
             String ipAddress = extractIpAddress(request);
             String userAgent = extractUserAgent(request);
             String deviceId = request.getHeader("X-Device-ID");
+
+            // One physical QR open often hits the API twice (React StrictMode remount /
+            // HMR). Collapse near-duplicate SUCCESS access logs so Platform Activity
+            // does not count a single scan as two.
+            if ("SUCCESS".equals(outcome) && isScanLikeAction(action)) {
+                String dedupeKey = tokenHash + '|' + ipAddress + '|' + action + '|' + tokenType;
+                if (isDuplicateScan(dedupeKey)) {
+                    return;
+                }
+                Instant since = Instant.now().minus(45, ChronoUnit.SECONDS);
+                if (auditRepository.countRecentSuccess(tokenHash, ipAddress, action, since) > 0) {
+                    return;
+                }
+            }
 
             QrScanAudit audit = new QrScanAudit(
                 tokenHash, tokenType, action,
@@ -166,6 +184,19 @@ public class QrAuditService {
         }
         // Truncate to 512 chars to fit database column
         return ua.length() > 512 ? ua.substring(0, 512) : ua;
+    }
+
+    private static boolean isScanLikeAction(String action) {
+        return "ACCESS".equals(action) || "SCAN".equals(action) || "FIRST_SCAN".equals(action);
+    }
+
+    private boolean isDuplicateScan(String key) {
+        long now = System.currentTimeMillis();
+        Long prev = recentScanKeys.put(key, now);
+        if (recentScanKeys.size() > 2_000) {
+            recentScanKeys.entrySet().removeIf(e -> now - e.getValue() > SCAN_DEDUPE_WINDOW_MS * 2);
+        }
+        return prev != null && (now - prev) < SCAN_DEDUPE_WINDOW_MS;
     }
 
     /**

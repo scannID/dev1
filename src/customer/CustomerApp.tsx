@@ -43,6 +43,7 @@ import {
   parseCartLineKey,
 } from '../lib/catalogCart'
 import { effectivePrice } from '../lib/catalogPricing'
+import { isHotelBusiness, normalizeBusinessType } from '../lib/businessType'
 import {
   buildReceipt,
   deleteReceipt,
@@ -245,7 +246,7 @@ export default function CustomerApp({
     if (cartItems.length > 0) {
       return cartItems.every((item) => isLodgingItem(item)) ? 'stay' : 'food'
     }
-    if (business?.type === 'Hotel' && browseMode === 'stay') return 'stay'
+    if (isHotelBusiness(business?.type) && browseMode === 'stay') return 'stay'
     return 'food'
   }, [cartItems, business?.type, browseMode])
 
@@ -466,16 +467,21 @@ export default function CustomerApp({
         if (cancelled) return
         setItems(menu.items ?? [])
         setPopularItems(menu.popular ?? [])
-        if (menu.business.type === 'Hotel') {
+        const normalizedBusiness = {
+          ...menu.business,
+          type: normalizeBusinessType(menu.business.type),
+          items: menu.business.items ?? [],
+        }
+        if (isHotelBusiness(normalizedBusiness.type)) {
           setBrowseMode('stay')
         }
-        setBusiness(menu.business)
+        setBusiness(normalizedBusiness)
         applyOperationalStatus({
-          acceptingOrders: menu.business.acceptingOrders,
-          busyMode: menu.business.busyMode,
-          busyEtaMinutes: menu.business.busyEtaMinutes,
-          pauseMessage: menu.business.pauseMessage,
-        }, menu.business)
+          acceptingOrders: normalizedBusiness.acceptingOrders,
+          busyMode: normalizedBusiness.busyMode,
+          busyEtaMinutes: normalizedBusiness.busyEtaMinutes,
+          pauseMessage: normalizedBusiness.pauseMessage,
+        }, normalizedBusiness)
       } catch (err) {
         if (cancelled) return
         setError(err instanceof Error ? err.message : 'Failed to load menu')
@@ -1529,7 +1535,7 @@ export default function CustomerApp({
 
       {error && step !== 'waiting' ? <div className="cm-error">{error}</div> : null}
 
-      {step === 'menu' && business?.type === 'Hotel' ? (
+      {step === 'menu' && isHotelBusiness(business?.type) ? (
         <div className="cm-browse-tabs" role="tablist" aria-label="Browse">
           <button
             type="button"
@@ -1552,11 +1558,11 @@ export default function CustomerApp({
         </div>
       ) : null}
 
-      {step === 'menu' && business?.type === 'Hotel' && browseMode === 'stay' ? (
+      {step === 'menu' && isHotelBusiness(business?.type) && browseMode === 'stay' ? (
         <StayStep items={items} onAddStay={addStayToCart} />
       ) : null}
 
-      {step === 'menu' && (business?.type !== 'Hotel' || browseMode === 'food') && (
+      {step === 'menu' && (!isHotelBusiness(business?.type) || browseMode === 'food') && (
         <MenuStep
           items={items.filter((item) => !isLodgingItem(item))}
           popularItems={popularItems.filter((item) => !isLodgingItem(item))}

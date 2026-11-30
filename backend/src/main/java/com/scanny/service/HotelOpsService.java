@@ -14,6 +14,7 @@ import com.scanny.repository.OrderRepository;
 import com.scanny.security.MerchantAccessService;
 import com.scanny.security.OperationsAccessService;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,24 +62,72 @@ public class HotelOpsService {
      * CHECKOUT_PENDING, or UNDER_MAINTENANCE, together with the active guest booking.
      * For BOOKED rooms with a future check-in, the upcoming booking line is shown.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<HotelOpsDtos.BookedRoomResponse> listBookedRooms(String businessId, String staffSession) {
         requireHotelOpsAccess(businessId, staffSession);
 
         LocalDate today = LocalDate.now();
-        List<CatalogItem> nonVacant = catalogItemRepository.findNonVacantLodgingByBusinessId(businessId);
+        Map<String, CatalogItem> byId = new LinkedHashMap<>();
+        for (CatalogItem item : catalogItemRepository.findNonVacantLodgingByBusinessId(businessId)) {
+            byId.put(item.getId(), item);
+        }
+        try {
+            // Multi-unit room types can stay VACANT while some units are booked — still list them.
+            for (CatalogItem item : catalogItemRepository.findLodgingWithOpenBookings(
+                    businessId, today, OrderStatus.Cancelled, PaymentStatus.Refunded)) {
+                byId.putIfAbsent(item.getId(), item);
+            }
+        } catch (RuntimeException ex) {
+            logger.warn("findLodgingWithOpenBookings failed for {}: {}", businessId, ex.getMessage());
+        }
 
-        return nonVacant.stream()
+        return byId.values().stream()
                 .map(item -> {
-                    // Try today's active line first; fall back to the next upcoming booking
-                    // so BOOKED rooms with a future check-in still show their reservation.
-                    OrderLineItem activeLine = findActiveLine(item.getId(), today);
-                    if (activeLine == null && item.getRoomStatus() == com.scanny.model.enums.RoomStatus.BOOKED) {
-                        activeLine = findLatestFutureLine(item.getId());
+                    OrderLineItem activeLine = null;
+                    try {
+                        // Try today's active line first; fall back to the next upcoming booking
+                        // so BOOKED rooms with a future check-in still show their reservation.
+                        activeLine = findActiveLine(item.getId(), today);
+                        if (activeLine == null) {
+                            activeLine = findLatestFutureLine(item.getId());
+                        }
+                    } catch (RuntimeException ex) {
+                        logger.warn("Failed resolving booking line for room {}: {}", item.getId(), ex.getMessage());
+                    }
+                    // Repair stale VACANT, or promote BOOKED → OCCUPIED once the paid stay window starts.
+                    // Never downgrade a manual OCCUPIED (e.g. early check-in) back to BOOKED here.
+                    if (activeLine != null) {
+                        RoomStatus desired = desiredStatusForBooking(activeLine, today);
+                        RoomStatus current = item.getRoomStatus();
+                        if (current == RoomStatus.VACANT
+                                || (current == RoomStatus.BOOKED && desired == RoomStatus.OCCUPIED)) {
+                            item.setRoomStatus(desired);
+                            catalogItemRepository.save(item);
+                            businessService.evictMenuCache(businessId);
+                        }
                     }
                     return HotelOpsDtos.BookedRoomResponse.from(item, activeLine);
                 })
+                .filter(room -> room.roomStatus() != RoomStatus.VACANT || room.currentBooking() != null)
                 .toList();
+    }
+
+    /**
+     * Paid stay whose dates cover today → OCCUPIED; otherwise BOOKED (hold / future paid stay).
+     */
+    private static RoomStatus desiredStatusForBooking(OrderLineItem line, LocalDate today) {
+        boolean paid = line.getOrder() != null
+                && line.getOrder().getPaymentStatus() == PaymentStatus.Paid;
+        LocalDate checkIn = line.getCheckInDate();
+        LocalDate checkOut = line.getCheckOutDate();
+        if (paid
+                && checkIn != null
+                && checkOut != null
+                && !checkIn.isAfter(today)
+                && checkOut.isAfter(today)) {
+            return RoomStatus.OCCUPIED;
+        }
+        return RoomStatus.BOOKED;
     }
 
     // ── Room Status Transitions ───────────────────────────────────────────────
@@ -119,23 +168,29 @@ public class HotelOpsService {
         requireHotelOpsAccess(businessId, staffSession);
         CatalogItem item = requireLodgingItem(businessId, itemId);
 
-        if (item.getRoomStatus() != RoomStatus.BOOKED) {
+        LocalDate today = LocalDate.now();
+        OrderLineItem activeLine = findActiveLine(itemId, today);
+        if (activeLine == null) {
+            activeLine = findLatestFutureLine(itemId);
+        }
+        RoomStatus current = item.getRoomStatus();
+        boolean canCheckIn = current == RoomStatus.BOOKED
+                || (current == RoomStatus.VACANT && activeLine != null);
+        if (!canCheckIn) {
             throw new ApiException(409,
-                    "Room can only be checked in when status is BOOKED (current: " + item.getRoomStatus() + ").");
+                    "Room can only be checked in when status is BOOKED (current: " + current + ").");
         }
 
         item.setRoomStatus(RoomStatus.OCCUPIED);
         catalogItemRepository.save(item);
         businessService.evictMenuCache(businessId);
 
-        LocalDate today = LocalDate.now();
-        OrderLineItem activeLine = findActiveLine(itemId, today);
         return HotelOpsDtos.BookedRoomResponse.from(item, activeLine);
     }
 
     /**
-     * Mark a room as VACANT (guest has checked out).
-     * Transition: OCCUPIED | CHECKOUT_PENDING | BOOKED → VACANT.
+     * End the current stay. Room returns to VACANT only when no other open bookings remain;
+     * otherwise it stays BOOKED for the next guest.
      */
     @Transactional
     public HotelOpsDtos.BookedRoomResponse checkOut(String businessId, String itemId, String staffSession) {
@@ -145,9 +200,39 @@ public class HotelOpsService {
         RoomStatus current = item.getRoomStatus();
         if (current != RoomStatus.OCCUPIED
                 && current != RoomStatus.CHECKOUT_PENDING
-                && current != RoomStatus.BOOKED) {
+                && current != RoomStatus.BOOKED
+                && current != RoomStatus.VACANT) {
             throw new ApiException(409,
                     "Room cannot be checked out from status " + current + ".");
+        }
+
+        LocalDate today = LocalDate.now();
+        OrderLineItem line = findActiveLine(itemId, today);
+        if (line == null) {
+            line = findLatestFutureLine(itemId);
+        }
+        if (line != null && line.getCheckOutDate() != null && line.getCheckOutDate().isAfter(today)) {
+            // End the stay as of today (or check-in if the guest never arrived yet).
+            LocalDate checkIn = line.getCheckInDate();
+            LocalDate end = (checkIn != null && checkIn.isAfter(today)) ? checkIn : today;
+            line.setCheckOutDate(end);
+            if (checkIn != null) {
+                int nights = (int) java.time.temporal.ChronoUnit.DAYS.between(checkIn, end);
+                line.setNights(Math.max(nights, 0));
+            }
+        }
+
+        OrderLineItem remaining = findActiveLine(itemId, today);
+        if (remaining == null) {
+            remaining = findLatestFutureLine(itemId);
+        }
+        if (remaining != null) {
+            RoomStatus next = desiredStatusForBooking(remaining, today);
+            item.setRoomStatus(next);
+            catalogItemRepository.save(item);
+            businessService.evictMenuCache(businessId);
+            logger.info("Room {} in business {} checked out → {} (another stay remains)", itemId, businessId, next);
+            return HotelOpsDtos.BookedRoomResponse.from(item, remaining);
         }
 
         item.setRoomStatus(RoomStatus.VACANT);

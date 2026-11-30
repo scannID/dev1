@@ -17,6 +17,7 @@ import type {
   OnboardingStatusResponse,
   Order,
 } from '../api/types'
+import { normalizeBusinessType } from '../lib/businessType'
 
 const SELECTED_BRANCH_KEY = 'scanny-selected-business-id'
 
@@ -25,7 +26,11 @@ function storageKeyForMerchant(merchantId: string) {
 }
 
 function normalizeBusiness(business: Business): Business {
-  return { ...business, items: business.items ?? [] }
+  return {
+    ...business,
+    type: normalizeBusinessType(business.type),
+    items: business.items ?? [],
+  }
 }
 
 export function useBusinessData() {

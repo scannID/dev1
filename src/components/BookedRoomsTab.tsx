@@ -26,17 +26,37 @@ const STATUS_META: Record<
   UNDER_MAINTENANCE: { label: 'Maintenance',    className: 'bg-muted text-muted-foreground' },
 }
 
+/** Paid stay covering today → Occupied; otherwise prefer Booked over stale Vacant. */
+function effectiveStatus(room: BookedRoom): RoomStatus {
+  const booking = room.currentBooking
+  if (booking) {
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const checkIn = new Date(booking.checkIn)
+    const checkOut = new Date(booking.checkOut)
+    checkIn.setHours(0, 0, 0, 0)
+    checkOut.setHours(0, 0, 0, 0)
+    if (checkIn <= today && today < checkOut) {
+      return room.roomStatus === 'CHECKOUT_PENDING' ? 'CHECKOUT_PENDING' : 'OCCUPIED'
+    }
+    if (room.roomStatus === 'VACANT' || !room.roomStatus) {
+      return 'BOOKED'
+    }
+  }
+  return room.roomStatus
+}
+
 function RoomStatusBadge({ status }: { status: RoomStatus }) {
   const meta = STATUS_META[status] ?? STATUS_META.VACANT
   return (
-    <Badge variant="secondary" className={meta.className}>
+    <Badge variant="secondary" className={`text-[10px] px-1.5 py-0 h-5 ${meta.className}`}>
       {meta.label}
     </Badge>
   )
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
 function currency(amount: number) {
@@ -146,9 +166,13 @@ export function BookedRoomsTab({ businessId }: { businessId: string }) {
     setActionLoading(room.itemId + ':checkout')
     try {
       const updated = await operationsApi.roomCheckOut(businessId, room.itemId)
-      // Checked-out rooms are VACANT — remove from this view
-      setRooms((prev) => prev.filter((r) => r.itemId !== updated.itemId))
-      toast.success(`${room.name} — checked out, now vacant`)
+      if (updated.roomStatus === 'VACANT' && !updated.currentBooking) {
+        setRooms((prev) => prev.filter((r) => r.itemId !== updated.itemId))
+        toast.success(`${room.name} — checked out, now vacant`)
+      } else {
+        setRooms((prev) => prev.map((r) => r.itemId === updated.itemId ? updated : r))
+        toast.success(`${room.name} — checked out`)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to check out')
     } finally {
@@ -190,7 +214,7 @@ export function BookedRoomsTab({ businessId }: { businessId: string }) {
 
   if (loading) {
     return (
-      <div className="py-16 text-center text-sm text-muted-foreground">
+      <div className="py-10 text-center text-sm text-muted-foreground">
         Loading booked rooms…
       </div>
     )
@@ -198,8 +222,8 @@ export function BookedRoomsTab({ businessId }: { businessId: string }) {
 
   if (rooms.length === 0) {
     return (
-      <div className="py-16 text-center space-y-2">
-        <BedDouble className="mx-auto size-10 text-muted-foreground/40" />
+      <div className="py-10 text-center space-y-1.5">
+        <BedDouble className="mx-auto size-7 text-muted-foreground/40" />
         <p className="text-sm text-muted-foreground">No rooms are currently booked or occupied.</p>
         <p className="text-xs text-muted-foreground">Rooms will appear here once a booking is placed.</p>
       </div>
@@ -208,108 +232,116 @@ export function BookedRoomsTab({ businessId }: { businessId: string }) {
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Booked rooms</h2>
+          <p className="text-[11px] text-muted-foreground">
+            Check in, extend, check out, or flag maintenance.
+          </p>
+        </div>
+        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void load()}>
+          Refresh
+        </Button>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {rooms.map((room) => {
           const booking = room.currentBooking
+          const status = effectiveStatus(room)
           const busyCheckIn   = actionLoading === room.itemId + ':checkin'
           const busyCheckOut  = actionLoading === room.itemId + ':checkout'
           const busyMaint     = actionLoading === room.itemId + ':maintenance'
+          const canCheckIn = status === 'BOOKED'
+          const canOperateStay = status === 'OCCUPIED' || status === 'CHECKOUT_PENDING' || status === 'BOOKED'
+          const showMaintenance = status === 'UNDER_MAINTENANCE' || (status === 'VACANT' && !booking)
 
           return (
             <article
               key={room.itemId}
-              className="rounded-xl border border-border bg-card overflow-hidden flex flex-col"
+              className="rounded-lg border border-border bg-card px-3 py-2.5 flex flex-col gap-2"
             >
-              {/* Header */}
-              <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3 border-b border-border">
+              <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-foreground truncate">{room.name}</h3>
-                  <p className="text-xs text-muted-foreground">{room.category}</p>
+                  <h3 className="text-xs font-semibold text-foreground truncate">{room.name}</h3>
+                  <p className="text-[10px] text-muted-foreground truncate">{room.category}</p>
                 </div>
-                <RoomStatusBadge status={room.roomStatus} />
+                <RoomStatusBadge status={status} />
               </div>
 
-              {/* Booking info */}
-              <div className="flex-1 px-4 py-3 space-y-2">
-                {booking ? (
-                  <>
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="font-medium text-foreground">{booking.guestName}</span>
-                      {booking.guestPhone ? (
-                        <span className="text-xs text-muted-foreground">{booking.guestPhone}</span>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <CalendarCheck className="size-3.5 shrink-0" />
-                      <span>{formatDate(booking.checkIn)}</span>
-                      <ArrowRight className="size-3" />
-                      <span>{formatDate(booking.checkOut)}</span>
-                      <span className="ml-1 font-medium text-foreground">
-                        {booking.nights} night{booking.nights === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground font-mono">
-                      {booking.orderId} · {currency(booking.lineTotal)}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-muted-foreground italic">No active booking record found.</p>
-                )}
-              </div>
+              {booking ? (
+                <div className="space-y-0.5">
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span className="text-xs font-medium text-foreground truncate">{booking.guestName}</span>
+                    {booking.guestPhone ? (
+                      <span className="text-[10px] text-muted-foreground shrink-0">{booking.guestPhone}</span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                    <CalendarCheck className="size-3 shrink-0" />
+                    <span>{formatDate(booking.checkIn)}</span>
+                    <ArrowRight className="size-2.5" />
+                    <span>{formatDate(booking.checkOut)}</span>
+                    <span className="ml-0.5 font-medium text-foreground">
+                      · {booking.nights}n
+                    </span>
+                    <span className="ml-auto font-mono">{currency(booking.lineTotal)}</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[10px] text-muted-foreground italic">No active booking.</p>
+              )}
 
-              {/* Actions */}
-              <div className="flex flex-wrap gap-2 px-4 pb-4">
-                {room.roomStatus === 'BOOKED' ? (
+              <div className="flex flex-wrap gap-1">
+                {canCheckIn ? (
                   <Button
                     size="sm"
                     variant="default"
-                    className="h-7 text-xs gap-1"
+                    className="h-6 px-2 text-[10px] gap-0.5"
                     disabled={busyCheckIn}
                     onClick={() => void handleCheckIn(room)}
                   >
-                    <LogIn className="size-3.5" />
-                    {busyCheckIn ? 'Checking in…' : 'Check in'}
+                    <LogIn className="size-3" />
+                    {busyCheckIn ? '…' : 'Check in'}
                   </Button>
                 ) : null}
 
-                {(room.roomStatus === 'OCCUPIED' || room.roomStatus === 'CHECKOUT_PENDING' || room.roomStatus === 'BOOKED') ? (
+                {canOperateStay ? (
                   <>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 text-xs gap-1"
+                      className="h-6 px-2 text-[10px] gap-0.5"
                       disabled={busyCheckOut}
                       onClick={() => void handleCheckOut(room)}
                     >
-                      <LogOut className="size-3.5" />
-                      {busyCheckOut ? 'Checking out…' : 'Check out'}
+                      <LogOut className="size-3" />
+                      {busyCheckOut ? '…' : 'Check out'}
                     </Button>
                     {booking ? (
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 text-xs gap-1"
+                        className="h-6 px-2 text-[10px] gap-0.5"
                         onClick={() => setExtendRoom(room)}
                       >
-                        <ArrowRight className="size-3.5" />
-                        Extend stay
+                        <ArrowRight className="size-3" />
+                        Extend
                       </Button>
                     ) : null}
                   </>
                 ) : null}
 
-                {room.roomStatus !== 'BOOKED' && room.roomStatus !== 'OCCUPIED' ? (
+                {showMaintenance ? (
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-7 text-xs gap-1 text-muted-foreground"
+                    className="h-6 px-2 text-[10px] gap-0.5 text-muted-foreground"
                     disabled={busyMaint}
                     onClick={() => void handleMaintenance(room)}
                   >
-                    <Wrench className="size-3.5" />
-                    {room.roomStatus === 'UNDER_MAINTENANCE'
-                      ? (busyMaint ? 'Clearing…' : 'Mark vacant')
-                      : (busyMaint ? 'Flagging…' : 'Maintenance')}
+                    <Wrench className="size-3" />
+                    {status === 'UNDER_MAINTENANCE'
+                      ? (busyMaint ? '…' : 'Mark vacant')
+                      : (busyMaint ? '…' : 'Maintenance')}
                   </Button>
                 ) : null}
               </div>

@@ -445,11 +445,12 @@ public class AdminAnalyticsService {
     }
 
     /**
-     * Gate / vacant-unit interest: QR access attempts + completed viewing-fee payments.
+     * Gate / vacant-unit interest: QR access attempts vs completed viewing-fee payments.
      *
-     * <p>Scans come from QR audit logs (PROPERTY_GATE current token type, plus
-     * PROPERTY_VIEW legacy token type). We only fall back to payment-init timestamps
-     * if no scan audit rows are available in the selected window.
+     * <p>Scans come from QR audit ACCESS/SCAN rows (PROPERTY_GATE, plus legacy
+     * PROPERTY_VIEW access). PAYMENT audit rows are intentionally excluded — starting
+     * a viewing fee must not inflate the scan line. We only fall back to payment-init
+     * timestamps if no scan audit rows are available in the selected window.
      */
     @Transactional(readOnly = true)
     public AdminAnalyticsDtos.ScansOrdersSeries getPropertyGateScans(String range) {
@@ -457,10 +458,12 @@ public class AdminAnalyticsService {
         Instant now = Instant.now();
         Instant lookback = lookbackFor(normalized, now);
 
-        List<Instant> scanAts = new ArrayList<>(qrScanAuditRepository.findScannedAtsByTokenTypesAfter(
-                List.of("PROPERTY_GATE", "PROPERTY_VIEW"),
-                lookback
-        ));
+        List<Instant> scanAts = dedupeScanFingerprints(
+                qrScanAuditRepository.findScanFingerprintsByTokenTypesAfter(
+                        List.of("PROPERTY_GATE", "PROPERTY_VIEW"),
+                        lookback
+                )
+        );
         if (scanAts.isEmpty()) {
             scanAts.addAll(propertyViewPaymentRepository.findCreatedAtsAfter(lookback));
         }
@@ -478,10 +481,37 @@ public class AdminAnalyticsService {
         Instant now = Instant.now();
         Instant lookback = lookbackFor(normalized, now);
 
-        List<Instant> scanAts = qrScanAuditRepository.findScannedAtsByTokenTypeAfter("RENT_PAY", lookback);
+        List<Instant> scanAts = dedupeScanFingerprints(
+                qrScanAuditRepository.findScanFingerprintsByTokenTypeAfter("RENT_PAY", lookback)
+        );
         List<Instant> paymentAts = rentPaymentRepository.findCompletedPaidAtsAfter(lookback);
 
         return buildScansOrdersSeries(normalized, scanAts, paymentAts, now);
+    }
+
+    /**
+     * Collapse audit rows from the same token+IP within 45s into one physical scan
+     * (covers React StrictMode double-mounts and other accidental double fetches).
+     */
+    static List<Instant> dedupeScanFingerprints(List<Object[]> rows) {
+        if (rows == null || rows.isEmpty()) return new ArrayList<>();
+        Map<String, Instant> lastKept = new HashMap<>();
+        List<Instant> out = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            if (row == null || row.length < 3) continue;
+            String tokenHash = row[0] != null ? row[0].toString() : "";
+            String ip = row[1] != null ? row[1].toString() : "";
+            Instant at = (Instant) row[2];
+            if (at == null) continue;
+            String key = tokenHash + '|' + ip;
+            Instant prev = lastKept.get(key);
+            if (prev != null && ChronoUnit.SECONDS.between(prev, at) < 45) {
+                continue;
+            }
+            lastKept.put(key, at);
+            out.add(at);
+        }
+        return out;
     }
 
     private static String normalizeScansRange(String range) {

@@ -1,12 +1,14 @@
 package com.scanny.config;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -73,6 +75,10 @@ public class RedisConfig {
     @Bean
     @ConditionalOnMissingBean(CacheManager.class)
     public CacheManager localCacheManager() {
-        return new ConcurrentMapCacheManager(MENU_CACHE, BUSINESS_QR_CACHE);
+        // Short TTL so booked/occupied rooms cannot linger on the scan menu after a status change
+        // when Redis is disabled (ConcurrentMapCacheManager never expires entries).
+        CaffeineCacheManager manager = new CaffeineCacheManager(MENU_CACHE, BUSINESS_QR_CACHE);
+        manager.setCaffeine(Caffeine.newBuilder().expireAfterWrite(15, TimeUnit.SECONDS).maximumSize(500));
+        return manager;
     }
 }

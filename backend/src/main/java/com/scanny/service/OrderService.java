@@ -35,7 +35,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -355,18 +357,7 @@ public class OrderService {
 
         Order saved = orderRepository.save(order);
         decrementStock(itemsById, lines);
-        boolean hasLodging = markLodgingRoomsBooked(lines, itemsById);
-        if (hasLodging) {
-            // Evict AFTER the transaction commits so the re-populated cache
-            // sees the committed room_status = BOOKED, not the stale VACANT value.
-            final String bId = businessId;
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    businessService.evictMenuCache(bId);
-                }
-            });
-        }
+        boolean hasLodging = syncLodgingRoomStatus(lines, itemsById, false);
         if (saved.getTableSessionId() != null) {
             tableService.linkOrderToSession(saved.getTableSessionId(), saved.getId());
         }
@@ -376,6 +367,10 @@ public class OrderService {
         if ("CASH".equals(saved.getPaymentMethod())) {
             saved.setPaymentStatus(PaymentStatus.Paid);
             saved = orderRepository.save(saved);
+            // Paid stay → OCCUPIED for the paid check-in…check-out window.
+            if (hasLodging) {
+                syncLodgingRoomStatus(lines, itemsById, true);
+            }
             inventoryService.consumeForPaidOrder(saved);
             outboxService.enqueueReceipt(saved.getId());
             // Freeze ledger row for the cash payment
@@ -393,6 +388,17 @@ public class OrderService {
                         business.getName() + ": payment received (cash) for order " + saved.getId() + "."
                 );
             }
+        }
+
+        if (hasLodging) {
+            // Evict AFTER commit so the menu cache sees the final room_status.
+            final String bId = businessId;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    businessService.evictMenuCache(bId);
+                }
+            });
         }
 
         OrderResponse response = OrderResponse.from(saved);
@@ -568,6 +574,24 @@ public class OrderService {
             inventoryService.consumeForPaidOrder(savedOrder);
             tableService.markAllSplitsPaidForOrder(savedOrder.getId());
             outboxService.enqueueReceipt(savedOrder.getId());
+            // Paid lodging → OCCUPIED for the paid stay window (check-in…check-out).
+            Map<String, CatalogItem> lodgingItems = new HashMap<>();
+            for (OrderLineItem line : savedOrder.getItems()) {
+                if (!line.isLodging()) {
+                    continue;
+                }
+                catalogItemRepository.findById(line.getItemId()).ifPresent(item -> lodgingItems.put(item.getId(), item));
+            }
+            if (!lodgingItems.isEmpty()) {
+                syncLodgingRoomStatus(savedOrder.getItems(), lodgingItems, true);
+                final String bId = savedOrder.getBusiness().getId();
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        businessService.evictMenuCache(bId);
+                    }
+                });
+            }
             if (savedOrder.getBusiness().isWhatsappNotificationsEnabled()
                     && savedOrder.getCustomerPhone() != null
                     && !savedOrder.getCustomerPhone().isBlank()) {
@@ -822,17 +846,18 @@ public class OrderService {
     }
 
     /**
-     * After a booking order is saved, mark every booked lodging item as BOOKED
-     * so it disappears from the customer availability list.
-     *
-     * Always marks BOOKED — availability was already enforced by
-     * sumOverlappingLodgingUnits before the order was saved.
+     * Sync lodging room status for a booking.
+     * Unpaid hold → BOOKED (hidden from Stay with us).
+     * Paid + today inside [checkIn, checkOut) → OCCUPIED for the paid stay window.
+     * Paid + check-in still in the future → BOOKED until the stay starts.
      */
-    private boolean markLodgingRoomsBooked(
+    private boolean syncLodgingRoomStatus(
             List<OrderLineItem> lines,
-            Map<String, CatalogItem> itemsById
+            Map<String, CatalogItem> itemsById,
+            boolean paid
     ) {
-        boolean anyBooked = false;
+        LocalDate today = LocalDate.now();
+        boolean any = false;
         for (OrderLineItem line : lines) {
             if (!line.isLodging()) {
                 continue;
@@ -841,28 +866,20 @@ public class OrderService {
             if (item == null) {
                 continue;
             }
-            // Always mark BOOKED — sumOverlappingLodgingUnits already gated the
-            // booking. For multi-unit rooms, if a unit was just taken we still want
-            // the status to reflect BOOKED so the merchant sees it in Booked Rooms.
-            // The room returns to VACANT only when all bookings are checked out.
-            int units = Math.max(item.getUnitsAvailable(), 1);
-            long occupiedAfter = orderRepository.sumOverlappingLodgingUnits(
-                    item.getId(),
-                    line.getCheckInDate(),
-                    line.getCheckOutDate(),
-                    OrderStatus.Cancelled,
-                    PaymentStatus.Refunded
-            );
-            if (units == 1 || occupiedAfter >= units) {
-                item.setRoomStatus(RoomStatus.BOOKED);
-                catalogItemRepository.save(item);
-                anyBooked = true;
-            } else {
-                // Still slots left in a multi-unit room type — don't hide from menu,
-                // but the booking is recorded so the next buyer sees reduced availability.
-                anyBooked = true;
+            RoomStatus next = RoomStatus.BOOKED;
+            LocalDate checkIn = line.getCheckInDate();
+            LocalDate checkOut = line.getCheckOutDate();
+            if (paid
+                    && checkIn != null
+                    && checkOut != null
+                    && !checkIn.isAfter(today)
+                    && checkOut.isAfter(today)) {
+                next = RoomStatus.OCCUPIED;
             }
+            item.setRoomStatus(next);
+            catalogItemRepository.save(item);
+            any = true;
         }
-        return anyBooked;
+        return any;
     }
 }

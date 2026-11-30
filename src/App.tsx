@@ -94,9 +94,11 @@ import { hasPermission, type PermissionId } from './operations/roleCatalog'
 import type { StaffRole } from './api/operations'
 import { resizeImageFile } from './lib/resizeImage'
 import { buildReportData, dailySeries } from './lib/orderAnalytics'
+import { isHotelBusiness } from './lib/businessType'
 import { applyDarkMode, persistDarkMode, readDarkMode } from './lib/theme'
 import { AnnouncementsPanel } from './components/AnnouncementsPanel'
 import { BookedRoomsTab } from './components/BookedRoomsTab'
+import { KitchenDisplayPage } from './kitchen/KitchenDisplayPage'
 import './App.css'
 
 // Sparkline component with soft area fill and smooth curves
@@ -864,7 +866,7 @@ function App({
             { id: 'account', label: 'Overview', icon: Home, merchantOnly: true },
             { id: 'catalog', label: 'Catalog', icon: Package, perm: 'catalog:read' as PermissionId,
               // Hotel merchants get Food + Rooms sub-items; Booked rooms lives under Orders
-              children: business.type === 'Hotel' ? [
+              children: isHotelBusiness(business.type) ? [
                 { id: 'catalog-food', label: 'Food', icon: UtensilsCrossed },
                 { id: 'catalog-rooms', label: 'Rooms', icon: BedDouble },
               ] : undefined,
@@ -892,7 +894,7 @@ function App({
               children: [
                 { id: 'dashboard', label: 'All orders', icon: ShoppingCart, perm: 'orders:read' as PermissionId },
                 { id: 'kitchen', label: 'Kitchen', icon: UtensilsCrossed, count: kitchenCount, perm: 'kitchen:view' as PermissionId },
-                ...(business.type === 'Hotel'
+                ...(isHotelBusiness(business.type)
                   ? [{ id: 'catalog-booked', label: 'Booked rooms', icon: CalendarCheck, perm: 'catalog:read' as PermissionId }]
                   : []),
               ],
@@ -1365,7 +1367,7 @@ function App({
               </div>
             )}
 
-            {(view === 'catalog' || view === 'catalog-food' || view === 'catalog-rooms' || view === 'catalog-booked') && (
+            {(view === 'catalog' || view === 'catalog-food' || view === 'catalog-rooms') && (
               <div className="page-content">
                 <CatalogPage
                   key={view}
@@ -1381,13 +1383,18 @@ function App({
                   }}
                   Sparkline={Sparkline}
                   initialSection={
-                    view === 'catalog-booked' ? 'booked-rooms'
-                    : view === 'catalog-rooms' ? 'lodging'
+                    view === 'catalog-rooms' ? 'lodging'
                     : view === 'catalog-food' ? 'food'
                     : undefined
                   }
-                  hideSectionTabs={view === 'catalog-food' || view === 'catalog-rooms' || view === 'catalog-booked'}
+                  hideSectionTabs={view === 'catalog-food' || view === 'catalog-rooms'}
                 />
+              </div>
+            )}
+
+            {view === 'catalog-booked' && isHotelBusiness(business.type) && (
+              <div className="page-content">
+                <BookedRoomsTab businessId={business.id} />
               </div>
             )}
 
@@ -1471,17 +1478,16 @@ function App({
               </div>
             )}
             {view === 'kitchen' && (
-              <div className="page-content">
-                <div style={{ marginBottom: 12 }}>
+              <div className="page-content kitchen-embed">
+                <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'flex-end' }}>
                   <Button variant="outline" onClick={() => window.open(`/kitchen/${business.id}`, '_blank')}>
                     Open fullscreen kitchen
                   </Button>
                 </div>
-                <iframe
-                  title="Kitchen display"
-                  src={`/kitchen/${business.id}`}
-                  style={{ width: '100%', minHeight: '70vh', border: '1px solid var(--border)', borderRadius: 12 }}
-                />
+                {/* Same KDS component restaurants use — not an iframe, so App.css styles apply. */}
+                <div className="kitchen-embed-board" style={{ border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', minHeight: '70vh' }}>
+                  <KitchenDisplayPage businessId={business.id} />
+                </div>
               </div>
             )}
 
@@ -2071,7 +2077,7 @@ function AddItemForm({
   onAddCategory: (name: string) => Promise<string[] | void>
   onCancel?: () => void
 }) {
-  const isHotel = business.type === 'Hotel'
+  const isHotel = isHotelBusiness(business.type)
   const isEdit = Boolean(initialItem?.id)
   const isLodging = isHotel && (
     section === 'lodging'
@@ -2428,7 +2434,7 @@ function CatalogPage({
   /** When true, hide the Food / Rooms / Booked-rooms toggle buttons (sidebar handles it). */
   hideSectionTabs?: boolean
 }) {
-  const isHotel = business.type === 'Hotel'
+  const isHotel = isHotelBusiness(business.type)
   const [catalogSection, setCatalogSection] = useState<'food' | 'lodging' | 'booked-rooms'>(
     initialSection ?? 'food'
   )
@@ -2512,7 +2518,11 @@ function CatalogPage({
 
   const sectionItems = (business.items ?? []).filter((item) => {
     const lodging = item.itemKind === 'ROOM' || item.itemKind === 'SUITE'
-    return isHotel && catalogSection === 'lodging' ? lodging : !lodging
+    if (isHotel && catalogSection === 'lodging') {
+      // Sellable rooms only — booked/occupied live under Orders → Booked rooms.
+      return lodging && (item.roomStatus == null || item.roomStatus === 'VACANT')
+    }
+    return !lodging
   })
 
   return (
@@ -2672,7 +2682,7 @@ function CatalogPage({
                           )}
                           {lodging ? (
                             <span className="text-xs text-muted-foreground">
-                              {entry.capacity ?? 0} guests · {galleryCount} photo{galleryCount === 1 ? '' : 's'}
+                              {entry.capacity ?? 0} guests · {entry.unitsAvailable ?? 1} unit{(entry.unitsAvailable ?? 1) === 1 ? '' : 's'} · {galleryCount} photo{galleryCount === 1 ? '' : 's'}
                             </span>
                           ) : ingredientCount > 0 ? (
                             <span className="text-xs text-muted-foreground">{ingredientCount} ingredients</span>
@@ -2685,7 +2695,11 @@ function CatalogPage({
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-muted text-muted-foreground'}
                           >
-                            {entry.available ? 'Available' : 'Hidden'}
+                            {lodging
+                              ? (entry.roomStatus && entry.roomStatus !== 'VACANT'
+                                  ? entry.roomStatus.replace(/_/g, ' ')
+                                  : 'Vacant')
+                              : entry.available ? 'Available' : 'Hidden'}
                           </Badge>
                           <Button variant="outline" size="sm" className="h-7 text-xs ml-auto" onClick={() => onEditItem(entry)}>
                             <Pencil className="size-3" />

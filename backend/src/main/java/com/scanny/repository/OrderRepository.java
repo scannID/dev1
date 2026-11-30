@@ -191,15 +191,18 @@ public interface OrderRepository extends JpaRepository<Order, String> {
      * Returns all active (non-cancelled, non-refunded) lodging line items for a given
      * catalog item whose stay window overlaps today, used to surface the current guest
      * on the Booked Rooms tab.
+     *
+     * <p>JOIN FETCH (not {@code @EntityGraph}) — these methods live on {@code OrderRepository}
+     * so EntityGraph paths are resolved against {@link Order}, not {@link OrderLineItem}.
      */
-    @EntityGraph(attributePaths = "order")
     @Query("""
             SELECT li FROM OrderLineItem li
+            JOIN FETCH li.order o
             WHERE li.itemId = :itemId
               AND li.checkInDate IS NOT NULL
               AND li.checkOutDate IS NOT NULL
-              AND li.order.status <> :cancelled
-              AND li.order.paymentStatus <> :refunded
+              AND o.status <> :cancelled
+              AND o.paymentStatus <> :refunded
               AND li.checkInDate <= :today
               AND li.checkOutDate > :today
             ORDER BY li.checkInDate ASC
@@ -216,14 +219,14 @@ public interface OrderRepository extends JpaRepository<Order, String> {
      * is on or before today and the room is not yet freed (OCCUPIED or BOOKED status
      * rooms will be found by the scheduler).
      */
-    @EntityGraph(attributePaths = "order")
     @Query("""
             SELECT li FROM OrderLineItem li
-            WHERE li.order.business.id = :businessId
+            JOIN FETCH li.order o
+            WHERE o.business.id = :businessId
               AND li.checkOutDate IS NOT NULL
               AND li.checkOutDate <= :today
-              AND li.order.status <> :cancelled
-              AND li.order.paymentStatus <> :refunded
+              AND o.status <> :cancelled
+              AND o.paymentStatus <> :refunded
             ORDER BY li.checkOutDate ASC
             """)
     List<com.scanny.entity.OrderLineItem> findOverdueCheckoutLines(
@@ -237,14 +240,14 @@ public interface OrderRepository extends JpaRepository<Order, String> {
      * Finds the nearest upcoming booking line for a room item (checkIn > today).
      * Used for BOOKED rooms where the guest has not yet arrived.
      */
-    @EntityGraph(attributePaths = "order")
     @Query("""
             SELECT li FROM OrderLineItem li
+            JOIN FETCH li.order o
             WHERE li.itemId = :itemId
               AND li.checkInDate IS NOT NULL
               AND li.checkInDate > :today
-              AND li.order.status <> :cancelled
-              AND li.order.paymentStatus <> :refunded
+              AND o.status <> :cancelled
+              AND o.paymentStatus <> :refunded
             ORDER BY li.checkInDate ASC
             """)
     List<com.scanny.entity.OrderLineItem> findUpcomingBookingLinesForItem(

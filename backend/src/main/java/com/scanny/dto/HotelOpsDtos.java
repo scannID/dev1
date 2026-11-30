@@ -37,9 +37,20 @@ public class HotelOpsDtos {
     ) {
         public static ActiveBookingInfo from(OrderLineItem line) {
             var order = line.getOrder();
+            if (order == null) {
+                return new ActiveBookingInfo(
+                    "",
+                    "Guest",
+                    "",
+                    line.getCheckInDate(),
+                    line.getCheckOutDate(),
+                    line.getNights() == null ? 0 : line.getNights(),
+                    line.getLineTotal()
+                );
+            }
             return new ActiveBookingInfo(
                 order.getId(),
-                order.getCustomerName(),
+                order.getCustomerName() == null ? "Guest" : order.getCustomerName(),
                 order.getCustomerPhone() == null ? "" : order.getCustomerPhone(),
                 line.getCheckInDate(),
                 line.getCheckOutDate(),
@@ -63,12 +74,31 @@ public class HotelOpsDtos {
         ActiveBookingInfo currentBooking
     ) {
         public static BookedRoomResponse from(CatalogItem item, OrderLineItem activeLine) {
+            RoomStatus status = item.getRoomStatus();
+            if (activeLine != null && (status == null || status == RoomStatus.VACANT)) {
+                // Infer display status from the paid stay window when catalog status is stale.
+                LocalDate today = LocalDate.now();
+                LocalDate checkIn = activeLine.getCheckInDate();
+                LocalDate checkOut = activeLine.getCheckOutDate();
+                boolean paid = activeLine.getOrder() != null
+                        && activeLine.getOrder().getPaymentStatus()
+                            == com.scanny.model.enums.PaymentStatus.Paid;
+                if (paid
+                        && checkIn != null
+                        && checkOut != null
+                        && !checkIn.isAfter(today)
+                        && checkOut.isAfter(today)) {
+                    status = RoomStatus.OCCUPIED;
+                } else {
+                    status = RoomStatus.BOOKED;
+                }
+            }
             return new BookedRoomResponse(
                 item.getId(),
                 item.getName(),
                 item.getCategory(),
-                item.getRoomStatus(),
-                roomStatusLabel(item.getRoomStatus()),
+                status,
+                roomStatusLabel(status),
                 item.getPrice(),
                 item.getCapacity(),
                 com.scanny.util.JsonLists.readStringList(item.getAmenitiesJson()),

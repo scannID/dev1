@@ -70,8 +70,11 @@ class AdminAnalyticsServiceTest {
     @Test
     void propertyGateScans_usesQrAuditTokenTypesBeforePaymentFallback() {
         Instant now = Instant.now();
-        when(qrScanAuditRepository.findScannedAtsByTokenTypesAfter(any(), any()))
-                .thenReturn(List.of(now.minusSeconds(60), now.minusSeconds(120)));
+        when(qrScanAuditRepository.findScanFingerprintsByTokenTypesAfter(any(), any()))
+                .thenReturn(List.of(
+                        new Object[]{"h1", "1.1.1.1", now.minusSeconds(120)},
+                        new Object[]{"h2", "1.1.1.2", now.minusSeconds(60)}
+                ));
         when(propertyViewPaymentRepository.findCompletedPaidAtsAfter(any()))
                 .thenReturn(List.of(now.minusSeconds(30)));
 
@@ -85,7 +88,7 @@ class AdminAnalyticsServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Collection<String>> tokenTypesCaptor = ArgumentCaptor.forClass(Collection.class);
-        verify(qrScanAuditRepository).findScannedAtsByTokenTypesAfter(tokenTypesCaptor.capture(), any());
+        verify(qrScanAuditRepository).findScanFingerprintsByTokenTypesAfter(tokenTypesCaptor.capture(), any());
         assertThat(tokenTypesCaptor.getValue()).contains("PROPERTY_GATE", "PROPERTY_VIEW");
         verify(propertyViewPaymentRepository, never()).findCreatedAtsAfter(any());
     }
@@ -93,7 +96,7 @@ class AdminAnalyticsServiceTest {
     @Test
     void propertyGateScans_fallsBackToPaymentCreatedAtsWhenNoAuditRows() {
         Instant now = Instant.now();
-        when(qrScanAuditRepository.findScannedAtsByTokenTypesAfter(any(), any()))
+        when(qrScanAuditRepository.findScanFingerprintsByTokenTypesAfter(any(), any()))
                 .thenReturn(List.of());
         when(propertyViewPaymentRepository.findCreatedAtsAfter(any()))
                 .thenReturn(List.of(now.minusSeconds(45)));
@@ -108,5 +111,17 @@ class AdminAnalyticsServiceTest {
         assertThat(totalConversions).isEqualTo(0);
 
         verify(propertyViewPaymentRepository).findCreatedAtsAfter(any());
+    }
+
+    @Test
+    void dedupeScanFingerprints_collapsesSameTokenIpWithin45Seconds() {
+        Instant t0 = Instant.parse("2026-11-30T18:00:00Z");
+        List<Instant> kept = AdminAnalyticsService.dedupeScanFingerprints(List.of(
+                new Object[]{"tok", "10.0.0.1", t0},
+                new Object[]{"tok", "10.0.0.1", t0.plusSeconds(2)},
+                new Object[]{"tok", "10.0.0.1", t0.plusSeconds(50)},
+                new Object[]{"tok", "10.0.0.2", t0.plusSeconds(3)}
+        ));
+        assertThat(kept).containsExactly(t0, t0.plusSeconds(50), t0.plusSeconds(3));
     }
 }

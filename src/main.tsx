@@ -1,8 +1,6 @@
-import { StrictMode, useState, useEffect } from 'react'
+import { StrictMode, useState, useEffect, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App'
-import LandingPage from './LandingPage'
 import MarketingLayout from './marketing/MarketingLayout'
 import { slugFromPathname, MARKETING_SLUGS, type MarketingSlug } from './marketing/routes'
 import CustomerMenu from './CustomerMenu'
@@ -139,7 +137,7 @@ function resolveIsUnknownPath(): boolean {
   const knownPrefixes = [
     '/kitchen/', '/receipt/', '/b/', '/pay/', '/track/',
     '/ticket/', '/create-event', '/ticket/gate', '/events',
-    '/rent/',
+    '/rent/', '/portal',
   ]
   if (knownPrefixes.some((prefix) => p === prefix.replace(/\/$/, '') || p.startsWith(prefix))) return false
   // Marketing slugs
@@ -574,15 +572,40 @@ if (kitchenBusinessId) {
 } else {
   const SESSION_KEY = 'scanny-merchant-authenticated'
   const LOGIN_INTENT_KEY = 'scanny-merchant-login-intent'
-  const MERCHANT_REDIRECT_URI = window.location.origin
+  const PORTAL_PATH = '/portal'
+  const LANDING_URI = window.location.origin + '/'
+  const MERCHANT_REDIRECT_URI = window.location.origin + PORTAL_PATH
+
+  const App = lazy(() => import('./App'))
+  const LandingPage = lazy(() => import('./LandingPage'))
 
   type Phase = 'boot' | 'landing' | 'app' | 'redirecting'
+
+  function isPortalPath(pathname = window.location.pathname) {
+    return /^\/portal\/?$/.test(pathname)
+  }
 
   function needsAuthRestore() {
     return (
       sessionStorage.getItem(SESSION_KEY) === '1' ||
-      sessionStorage.getItem(LOGIN_INTENT_KEY) === '1'
+      sessionStorage.getItem(LOGIN_INTENT_KEY) === '1' ||
+      isPortalPath()
     )
+  }
+
+  function enterPortal() {
+    sessionStorage.setItem(SESSION_KEY, '1')
+    if (!isPortalPath()) {
+      window.history.replaceState({}, '', PORTAL_PATH)
+    }
+  }
+
+  function leavePortalToLanding() {
+    sessionStorage.removeItem(SESSION_KEY)
+    sessionStorage.removeItem(LOGIN_INTENT_KEY)
+    if (window.location.pathname !== '/') {
+      window.history.replaceState({}, '', '/')
+    }
   }
 
   function AuthBootScreen({ mode }: { mode: 'boot' | 'redirecting' }) {
@@ -614,17 +637,53 @@ if (kitchenBusinessId) {
       slugFromPathname(window.location.pathname),
     )
 
+    // Keep portal in history while signed in — browser Back must not revive the login/landing view.
     useEffect(() => {
-      const syncPath = () => setMarketingSlug(slugFromPathname(window.location.pathname))
-      window.addEventListener('popstate', syncPath)
-      return () => window.removeEventListener('popstate', syncPath)
+      const stayInPortalIfLoggedIn = () => {
+        if (sessionStorage.getItem(SESSION_KEY) !== '1') return false
+        enterPortal()
+        // Re-seal this history slot so Back cannot surface the pre-login landing.
+        window.history.pushState({ scannyPortal: 1 }, '', PORTAL_PATH)
+        setPhase((prev) => (prev === 'redirecting' ? prev : 'app'))
+        return true
+      }
+
+      const syncFromHistory = () => {
+        setMarketingSlug(slugFromPathname(window.location.pathname))
+        if (stayInPortalIfLoggedIn()) return
+        if (isPortalPath()) {
+          window.history.replaceState({}, '', '/')
+        }
+        setPhase((prev) => (prev === 'app' || prev === 'boot' ? 'landing' : prev))
+      }
+
+      const onPageShow = (e: PageTransitionEvent) => {
+        // bfcache restore can flash the pre-login landing; snap back to portal if still signed in.
+        if (e.persisted) syncFromHistory()
+      }
+
+      window.addEventListener('popstate', syncFromHistory)
+      window.addEventListener('pageshow', onPageShow)
+      return () => {
+        window.removeEventListener('popstate', syncFromHistory)
+        window.removeEventListener('pageshow', onPageShow)
+      }
     }, [])
+
+    // Extra history entry so the first Back stays inside the portal after login.
+    useEffect(() => {
+      if (phase !== 'app') return
+      if (sessionStorage.getItem(SESSION_KEY) !== '1') return
+      enterPortal()
+      window.history.pushState({ scannyPortal: 1 }, '', PORTAL_PATH)
+    }, [phase])
 
     // Restore dashboard after intentional login or an existing Keycloak portal session.
     useEffect(() => {
       const hadSession = sessionStorage.getItem(SESSION_KEY) === '1'
       const hadIntent = sessionStorage.getItem(LOGIN_INTENT_KEY) === '1'
-      if (!hadSession && !hadIntent) {
+      const openedPortalUrl = isPortalPath()
+      if (!hadSession && !hadIntent && !openedPortalUrl) {
         setPhase((prev) => (prev === 'boot' ? 'landing' : prev))
         return
       }
@@ -635,13 +694,13 @@ if (kitchenBusinessId) {
           if (cancelled) return
           sessionStorage.removeItem(LOGIN_INTENT_KEY)
           if (authenticated && hasPortalSession()) {
-            sessionStorage.setItem(SESSION_KEY, '1')
+            enterPortal()
             setAuthError(null)
             setPhase('app')
             return
           }
-          sessionStorage.removeItem(SESSION_KEY)
-          if (hadIntent && authenticated && !hasPortalSession()) {
+          leavePortalToLanding()
+          if ((hadIntent || openedPortalUrl) && authenticated && !hasPortalSession()) {
             setAuthError(
               hasRentManagerSession()
                 ? 'Property accounts can’t open the restaurant portal. Use a restaurant account, or open Property Management instead.'
@@ -652,15 +711,14 @@ if (kitchenBusinessId) {
         })
         .catch(() => {
           if (cancelled) return
-          sessionStorage.removeItem(LOGIN_INTENT_KEY)
-          sessionStorage.removeItem(SESSION_KEY)
+          leavePortalToLanding()
           setPhase('landing')
         })
 
       return () => {
         cancelled = true
       }
-    }, [phase])
+    }, [])
 
     useEffect(() => {
       function handleKeyPress(e: KeyboardEvent) {
@@ -720,14 +778,8 @@ if (kitchenBusinessId) {
       sessionStorage.removeItem(LOGIN_INTENT_KEY)
       clearStaffSession()
       window.setTimeout(() => {
-        logoutMerchant(MERCHANT_REDIRECT_URI)
+        logoutMerchant(LANDING_URI)
       }, 650)
-    }
-
-    function handleBackToLanding() {
-      sessionStorage.removeItem(SESSION_KEY)
-      clearStaffSession()
-      setPhase('landing')
     }
 
     const kcUsername = keycloak.authenticated && keycloak.tokenParsed
@@ -744,11 +796,12 @@ if (kitchenBusinessId) {
     }
     if (phase === 'app') {
       return (
-        <App
-          onLogout={handleLogout}
-          onBackToLanding={handleBackToLanding}
-          kcUsername={kcUsername}
-        />
+        <Suspense fallback={<AuthBootScreen mode="boot" />}>
+          <App
+            onLogout={handleLogout}
+            kcUsername={kcUsername}
+          />
+        </Suspense>
       )
     }
 
@@ -779,28 +832,31 @@ if (kitchenBusinessId) {
             {authError}
           </div>
         ) : null}
-        <LandingPage
-          onGetStarted={handleGetStarted}
-          onOpenRestaurantPortal={startRestaurantLogin}
-          onCreateEventTicket={() => {
-            window.location.href = '/events'
-          }}
-          onOpenRentManager={startPropertyLogin}
-        />
+        <Suspense fallback={null}>
+          <LandingPage
+            onGetStarted={handleGetStarted}
+            onOpenRestaurantPortal={startRestaurantLogin}
+            onCreateEventTicket={() => {
+              window.location.href = '/events'
+            }}
+            onOpenRentManager={startPropertyLogin}
+          />
+        </Suspense>
       </>
     )
   }
 
+  // Start Keycloak in the background — do not block first paint for anonymous visitors.
   // Complete OAuth redirect via check-sso; do not promote ambient SSO into a portal session.
   initKeycloak()
     .then((authenticated) => {
       const hadSession = sessionStorage.getItem(SESSION_KEY) === '1'
       const hadIntent = sessionStorage.getItem(LOGIN_INTENT_KEY) === '1'
-      if (authenticated && hasPortalSession() && (hadSession || hadIntent)) {
-        sessionStorage.setItem(SESSION_KEY, '1')
+      if (authenticated && hasPortalSession() && (hadSession || hadIntent || isPortalPath())) {
+        enterPortal()
         return
       }
-      if (!hadIntent) {
+      if (!hadIntent && !isPortalPath()) {
         sessionStorage.removeItem(SESSION_KEY)
       }
     })
@@ -808,14 +864,13 @@ if (kitchenBusinessId) {
       sessionStorage.removeItem(SESSION_KEY)
       sessionStorage.removeItem(LOGIN_INTENT_KEY)
     })
-    .finally(() => {
-      createRoot(document.getElementById('root')!).render(
-        <StrictMode>
-          <>
-            <Root />
-            <CookieConsent />
-          </>
-        </StrictMode>
-      )
-    })
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <>
+        <Root />
+        <CookieConsent />
+      </>
+    </StrictMode>,
+  )
 }

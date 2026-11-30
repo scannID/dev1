@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/sheet'
 import { applyDarkMode, readDarkMode, persistDarkMode } from '../lib/theme'
 import { createRealtimeClient } from '../lib/realtime'
+// KDS board styles live in App.css — needed for the standalone /kitchen/:id route.
+import '../App.css'
 
 const STATUS_FLOW: OrderStatus[] = ['Pending', 'Preparing', 'Ready', 'Completed']
 

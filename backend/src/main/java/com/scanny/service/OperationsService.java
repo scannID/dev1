@@ -346,10 +346,19 @@ public class OperationsService {
                 .collect(Collectors.toMap(t -> t.getId(), t -> t.getLabel(), (a, b) -> a));
 
         return orderRepository.findByBusinessIdAndStatusInOrderByCreatedAtAsc(businessId, active).stream()
-                // Skip orders that contain only lodging items — nothing for the kitchen to prepare.
-                .filter(order -> order.getItems().stream().anyMatch(line -> !line.isLodging()))
+                // Skip lodging-only bookings — kitchen prepares food/drinks only.
+                .filter(order -> order.getItems().stream().anyMatch(OperationsService::isKitchenLine))
                 .map(order -> KitchenOrderResponse.from(order, tableLabels.getOrDefault(order.getTableId(), "")))
+                // Drop shells that had only lodging lines after filtering.
+                .filter(ko -> ko.items() != null && !ko.items().isEmpty())
                 .toList();
+    }
+
+    /** Food/drink kitchen lines — exclude room/suite bookings (incl. legacy rows with check-in). */
+    private static boolean isKitchenLine(com.scanny.entity.OrderLineItem line) {
+        if (line == null) return false;
+        if (line.isLodging()) return false;
+        return line.getCheckInDate() == null;
     }
 
     @Transactional(readOnly = true)

@@ -4254,6 +4254,12 @@ button:disabled {
   font-family: 'Outfit Variable', Outfit, ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Embedded kitchen inside merchant portal — same board, fills the content card */
+.kitchen-embed-board .kds-shell,
+.kitchen-embed-board .kitchen-shell {
+  min-height: 70vh;
+}
+
 .kds-header {
   display: flex;
   flex-wrap: wrap;
