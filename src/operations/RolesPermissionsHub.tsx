@@ -132,65 +132,44 @@ export function RolesPermissionsHub({ businessId }: { businessId: string }) {
 
   return (
     <div className="roles-hub">
-      <div className="roles-hub-header">
-        <div className="roles-hub-header-row">
-          {view === 'roles' ? (
-            <>
-              <div>
-                <h2 className="roles-hub-title">Access levels</h2>
-                <p className="roles-hub-subtitle">
-                  General Manager (you) owns Overview and Reports across branches.
-                  Invite a Branch Manager per location to run day-to-day ops.
-                </p>
-              </div>
-              <div className="roles-hub-actions">
-                <Button
-                  variant="outline"
-                  onClick={() => setView('staff')}
-                  className="roles-hub-btn gap-2"
-                >
-                  <Users className="size-4" />
-                  Branch Managers
-                </Button>
-                <Button
-                  onClick={() => setStaffSheetOpen(true)}
-                  className="roles-hub-btn roles-hub-btn-primary gap-2"
-                >
-                  <UserPlus className="size-4" />
-                  Invite Branch Manager
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <h2 className="roles-hub-title">Branch Managers</h2>
-                <p className="roles-hub-subtitle">
-                  People invited for this branch. They sign in with the portal login
-                  and get full branch ops — not Overview or Reports.
-                </p>
-              </div>
-              <div className="roles-hub-actions">
-                <Button
-                  variant="outline"
-                  onClick={() => setView('roles')}
-                  className="roles-hub-btn gap-2"
-                >
-                  <Shield className="size-4" />
-                  Access levels
-                </Button>
-                <Button
-                  onClick={() => setStaffSheetOpen(true)}
-                  className="roles-hub-btn roles-hub-btn-primary gap-2"
-                >
-                  <UserPlus className="size-4" />
-                  Invite Branch Manager
-                </Button>
-              </div>
-            </>
-          )}
+      <header className="branches-header">
+        <div className="branches-title">
+          <Users size={18} />
+          <div>
+            <h2>{view === 'roles' ? 'Staff & access' : 'Branch Managers'}</h2>
+            <p>
+              {view === 'roles'
+                ? 'You own Overview and Reports. Invite a Branch Manager per location for day-to-day ops.'
+                : 'People invited for this branch. They get full branch ops — not Overview or Reports.'}
+            </p>
+          </div>
         </div>
-      </div>
+        <div className="roles-hub-actions">
+          <div className="roles-view-pills" role="tablist" aria-label="Staff views">
+            <button
+              type="button"
+              className={view === 'roles' ? 'active' : ''}
+              onClick={() => setView('roles')}
+            >
+              Access levels
+            </button>
+            <button
+              type="button"
+              className={view === 'staff' ? 'active' : ''}
+              onClick={() => setView('staff')}
+            >
+              Managers
+            </button>
+          </div>
+          <Button
+            onClick={() => setStaffSheetOpen(true)}
+            className="roles-hub-btn roles-hub-btn-primary gap-2"
+          >
+            <UserPlus className="size-4" />
+            Invite
+          </Button>
+        </div>
+      </header>
 
       <div className="roles-stats roles-stats-3">
         {(view === 'roles'
@@ -199,7 +178,7 @@ export function RolesPermissionsHub({ businessId }: { businessId: string }) {
                 label: 'Access levels',
                 value: 2,
                 icon: Shield,
-                tone: 'roles-stat-tone-blue',
+                tone: 'roles-stat-tone-muted',
               },
               {
                 label: 'Branch Managers',
@@ -211,7 +190,7 @@ export function RolesPermissionsHub({ businessId }: { businessId: string }) {
                 label: 'Branch permissions',
                 value: BRANCH_MANAGER_PERMISSIONS.length,
                 icon: ShieldCheck,
-                tone: 'roles-stat-tone-blue',
+                tone: 'roles-stat-tone-primary',
               },
             ]
           : [
@@ -225,13 +204,13 @@ export function RolesPermissionsHub({ businessId }: { businessId: string }) {
                 label: 'Active',
                 value: activeBranchManagers,
                 icon: UserCheck,
-                tone: 'roles-stat-tone-green',
+                tone: 'roles-stat-tone-primary',
               },
               {
                 label: 'Pending invites',
                 value: pendingInvites,
                 icon: UserX,
-                tone: 'roles-stat-tone-amber',
+                tone: 'roles-stat-tone-warn',
               },
             ]
         ).map((stat) => {

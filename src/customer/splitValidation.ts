@@ -24,15 +24,16 @@ export function distributeEqually(
   const base = Math.floor(total / n)
   const rem = total % n
   return Array.from({ length: n }, (_, i) => ({
-    name: existing[i]?.name?.trim() || `Guest ${i + 1}`,
+    name: existing[i]?.name?.trim() || (i === 0 ? 'You' : `Guest ${i + 1}`),
     phone: existing[i]?.phone ?? '0',
     amount: String(base + (i < rem ? 1 : 0)),
   }))
 }
 
 /**
- * After the user edits share at `changedIndex`, assign whatever remains
- * of the total to the last share that isn't the changed one.
+ * After a share amount is edited, put whatever remains of the bill on the
+ * primary splitter (index 0). If the primary was the one edited, fall back
+ * to guest 2 so the edited field keeps the user's value.
  */
 export function redistributeRemaining(
   totalUgx: number,
@@ -42,10 +43,9 @@ export function redistributeRemaining(
   const total = Math.round(totalUgx)
   if (shares.length < 2) return shares
 
-  // Target is last share that isn't the one just changed
-  const targetIndex = shares.length - 1 === changedIndex ? shares.length - 2 : shares.length - 1
+  // Primary absorbs decreases/increases from other payers.
+  const targetIndex = changedIndex === 0 ? 1 : 0
 
-  // Sum everything except the target
   const sumExcludingTarget = shares.reduce((sum, s, i) => {
     if (i === targetIndex) return sum
     return sum + (Math.round(Number(s.amount)) || 0)
@@ -55,6 +55,21 @@ export function redistributeRemaining(
 
   return shares.map((s, i) =>
     i === targetIndex ? { ...s, amount: String(targetAmount) } : s,
+  )
+}
+
+/** Force share amounts to sum exactly to orderTotal; primary absorbs the diff. */
+export function normalizeSharesToTotal<T extends { amount: number }>(
+  shares: T[],
+  orderTotal: number,
+): T[] {
+  if (shares.length === 0) return shares
+  const total = Math.round(orderTotal)
+  const rawSum = shares.reduce((sum, share) => sum + share.amount, 0)
+  const diff = total - rawSum
+  if (diff === 0) return shares
+  return shares.map((share, i) =>
+    i === 0 ? { ...share, amount: Math.max(1, share.amount + diff) } : share,
   )
 }
 

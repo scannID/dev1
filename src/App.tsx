@@ -3191,39 +3191,39 @@ function ReportsPage({ business, orders }: { business: Business; orders: Order[]
       <section className="metric-grid" aria-label="Sales metrics">
         <div>
           <span>TOTAL REVENUE</span>
-          <strong style={{ color: '#10b981' }}>{currency(totalRevenue)}</strong>
-          <span style={{ color: '#667085', fontWeight: 400 }}>Paid orders · {business.name}</span>
-          <Sparkline data={reportData.revenueTrend} color="#10b981" />
+          <strong className="report-metric-accent">{currency(totalRevenue)}</strong>
+          <span className="report-metric-hint">Paid orders · {business.name}</span>
+          <Sparkline data={reportData.revenueTrend} color="var(--primary)" />
         </div>
         <div>
           <span>COGS</span>
-          <strong style={{ color: '#b45309' }}>{currency(totalCogs)}</strong>
-          <span style={{ color: '#667085', fontWeight: 400 }}>Recipe cost on paid sales</span>
-          <Sparkline data={reportData.cogsTrend} color="#b45309" />
+          <strong className="report-metric-muted">{currency(totalCogs)}</strong>
+          <span className="report-metric-hint">Recipe cost on paid sales</span>
+          <Sparkline data={reportData.cogsTrend} color="var(--muted-foreground)" />
         </div>
         <div>
           <span>GROSS PROFIT</span>
-          <strong style={{ color: grossProfit >= 0 ? '#059669' : '#b91c1c' }}>{currency(grossProfit)}</strong>
-          <span style={{ color: '#667085', fontWeight: 400 }}>Margin {marginPercent.toFixed(1)}%</span>
-          <Sparkline data={reportData.profitTrend} color="#059669" />
+          <strong className={grossProfit >= 0 ? 'report-metric-accent' : 'report-metric-danger'}>{currency(grossProfit)}</strong>
+          <span className="report-metric-hint">Margin {marginPercent.toFixed(1)}%</span>
+          <Sparkline data={reportData.profitTrend} color={grossProfit >= 0 ? 'var(--primary)' : 'var(--destructive)'} />
         </div>
         <div>
           <span>TOTAL ORDERS</span>
           <strong>{totalOrders}</strong>
-          <span style={{ color: '#667085', fontWeight: 400 }}>All statuses</span>
-          <Sparkline data={reportData.ordersTrend} color="#3b82f6" />
+          <span className="report-metric-hint">All statuses</span>
+          <Sparkline data={reportData.ordersTrend} color="var(--foreground)" />
         </div>
         <div>
           <span>AVG ORDER VALUE</span>
           <strong>{currency(averageOrderValue)}</strong>
-          <span style={{ color: '#667085', fontWeight: 400 }}>Per order</span>
-          <Sparkline data={reportData.avgOrderTrend} color="#f59e0b" />
+          <span className="report-metric-hint">Per order</span>
+          <Sparkline data={reportData.avgOrderTrend} color="var(--secondary)" />
         </div>
         <div>
           <span>COMPLETION RATE</span>
           <strong>{completionRate.toFixed(1)}%</strong>
-          <span style={{ color: '#667085', fontWeight: 400 }}>{completedOrders} completed</span>
-          <Sparkline data={reportData.completionTrend} color="#8b5cf6" />
+          <span className="report-metric-hint">{completedOrders} completed</span>
+          <Sparkline data={reportData.completionTrend} color="var(--primary)" />
         </div>
       </section>
 

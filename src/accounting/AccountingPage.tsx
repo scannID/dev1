@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowDownToLine,
   BadgeDollarSign,
   ChevronLeft,
   ChevronRight,
+  Landmark,
   Loader2,
   RefreshCw,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import scannyApi from '../api/services'
@@ -19,8 +17,6 @@ import type {
   AccountingDailyRevenueSeries,
 } from '../api/types'
 import { currency } from '../customer/utils'
-
-/* ─── Constants ──────────────────────────────────────────────────────────── */
 
 const FONT = "'Outfit Variable', ui-sans-serif, system-ui, sans-serif"
 const PAGE_SIZE = 50
@@ -37,8 +33,6 @@ const RANGES: { key: DateRange; label: string }[] = [
   { key: 'all',     label: 'All time' },
   { key: 'custom',  label: 'Custom…' },
 ]
-
-/* ─── Date helpers ───────────────────────────────────────────────────────── */
 
 function toIsoDate(d: Date) {
   return d.toISOString().slice(0, 10)
@@ -76,98 +70,6 @@ function shortDate(iso: string) {
   })
 }
 
-/* ─── Sparkline ──────────────────────────────────────────────────────────── */
-
-function MiniSpark({ data, color }: { data: number[]; color: string }) {
-  if (!data || data.length < 2) return null
-  const max = Math.max(...data, 1)
-  const min = Math.min(...data)
-  const range = max - min || 1
-  const W = 80, H = 28, PAD = 3
-  const pts: [number, number][] = data.map((v, i) => [
-    (i / (data.length - 1)) * W,
-    H - ((v - min) / range) * (H - PAD * 2) - PAD,
-  ])
-  let line = `M${pts[0][0]},${pts[0][1]}`
-  for (let i = 1; i < pts.length; i++) {
-    const mx = (pts[i - 1][0] + pts[i][0]) / 2
-    line += ` C${mx},${pts[i - 1][1]} ${mx},${pts[i][1]} ${pts[i][0]},${pts[i][1]}`
-  }
-  const last = pts[pts.length - 1], first = pts[0]
-  const area = `${line} L${last[0]},${H} L${first[0]},${H} Z`
-  const id = `acc-sp-${color.replace(/[^a-z0-9]/gi, '')}`
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: W, height: H }} aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={area} fill={`url(#${id})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-/* ─── KPI card ───────────────────────────────────────────────────────────── */
-
-function KpiCard({
-  label,
-  value,
-  sub,
-  color,
-  spark,
-  up,
-}: {
-  label: string
-  value: string
-  sub?: string
-  color: string
-  spark?: number[]
-  up?: boolean
-}) {
-  return (
-    <div className="sales-metric-card">
-      <div className="sales-metric-top">
-        <span className="sales-metric-label">{label}</span>
-        {up !== undefined && (
-          <span className="sales-metric-trend" style={{ color: up ? '#059669' : '#dc2626' }}>
-            {up ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
-          </span>
-        )}
-      </div>
-      <strong className="sales-metric-value" style={{ color }}>{value}</strong>
-      {sub ? <p className="sales-metric-sub">{sub}</p> : null}
-      {spark ? <MiniSpark data={spark} color={color} /> : null}
-    </div>
-  )
-}
-
-/* ─── Progress bar ───────────────────────────────────────────────────────── */
-
-function ProgressBar({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
-  const pctVal = total > 0 ? (value / total) * 100 : 0
-  return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: 12 }}>
-        <span style={{ color: 'var(--foreground)', fontWeight: 500 }}>{label}</span>
-        <span style={{ color: 'var(--muted-foreground)' }}>
-          {currency(value)} · {pctVal.toFixed(0)}%
-        </span>
-      </div>
-      <div style={{ height: 6, background: 'var(--muted)', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${pctVal}%`, background: color, borderRadius: 4, transition: 'width 0.3s' }} />
-      </div>
-    </div>
-  )
-}
-
-/* ─── CSV export (now server-streamed via /export endpoint) ──────────────── */
-// exportCSV removed — use scannyApi.accounting.triggerCsvExport() instead
-
-/* ─── Payment badge ──────────────────────────────────────────────────────── */
-
 function PayBadge({ status }: { status: string }) {
   const styles: Record<string, { bg: string; color: string }> = {
     PAYMENT:  { bg: 'oklch(0.97 0.04 145)', color: '#059669' },
@@ -179,60 +81,126 @@ function PayBadge({ status }: { status: string }) {
   const s = styles[status] ?? styles['Unpaid']
   return (
     <span style={{
-      fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 20,
-      background: s.bg, color: s.color,
+      fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 4,
+      background: s.bg, color: s.color, letterSpacing: '0.04em',
     }}>
       {status}
     </span>
   )
 }
 
-/* ─── Status badge ───────────────────────────────────────────────────────── */
-
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, { bg: string; color: string }> = {
-    Completed:  { bg: 'oklch(0.97 0.04 145)', color: '#059669' },
-    Cancelled:  { bg: 'oklch(0.97 0.04 30)',  color: '#dc2626' },
-    Pending:    { bg: 'oklch(0.97 0.06 75)',  color: '#b45309' },
-    Preparing:  { bg: 'oklch(0.96 0.03 250)', color: '#3b82f6' },
-    Ready:      { bg: 'oklch(0.96 0.03 290)', color: '#8b5cf6' },
-  }
-  const s = styles[status] ?? styles['Pending']
+function MoneyRow({
+  label,
+  value,
+  tone = 'default',
+  hint,
+}: {
+  label: string
+  value: string
+  tone?: 'default' | 'in' | 'out' | 'net'
+  hint?: string
+}) {
   return (
-    <span style={{
-      fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 20,
-      background: s.bg, color: s.color,
-    }}>
-      {status}
-    </span>
+    <div className={`acct-money-row acct-money-row--${tone}`}>
+      <div>
+        <span>{label}</span>
+        {hint ? <em>{hint}</em> : null}
+      </div>
+      <strong>{value}</strong>
+    </div>
   )
 }
 
-/* ─── Main component ─────────────────────────────────────────────────────── */
+/** Responsive daily-net sparkline — fills container width on resize. */
+function DailyNetChart({ labels, values }: { labels: string[]; values: number[] }) {
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(0)
+
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const update = () => setWidth(el.clientWidth)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const paths = useMemo(() => {
+    if (values.length < 2 || width < 40) return null
+    const max = Math.max(...values, 1)
+    const H = 72
+    const PAD_X = 4
+    const PAD_Y = 6
+    const innerW = Math.max(width - PAD_X * 2, 1)
+    const pts: [number, number][] = values.map((v, i) => [
+      PAD_X + (i / (values.length - 1)) * innerW,
+      H - PAD_Y - (v / max) * (H - PAD_Y * 2),
+    ])
+    let line = `M${pts[0][0]},${pts[0][1]}`
+    for (let i = 1; i < pts.length; i++) {
+      const mx = (pts[i - 1][0] + pts[i][0]) / 2
+      line += ` C${mx},${pts[i - 1][1]} ${mx},${pts[i][1]} ${pts[i][0]},${pts[i][1]}`
+    }
+    const area = `${line} L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`
+    return { line, area, H, last: pts[pts.length - 1] }
+  }, [values, width])
+
+  return (
+    <div className="acct-chart" ref={wrapRef}>
+      {paths ? (
+        <svg
+          className="acct-chart-svg"
+          width={width}
+          height={paths.H}
+          viewBox={`0 0 ${width} ${paths.H}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`Daily net revenue from ${labels[0]} to ${labels[labels.length - 1]}`}
+        >
+          <defs>
+            <linearGradient id="acct-daily-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={paths.area} fill="url(#acct-daily-fill)" />
+          <path
+            d={paths.line}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle cx={paths.last[0]} cy={paths.last[1]} r="3.5" fill="currentColor" />
+        </svg>
+      ) : (
+        <div className="acct-chart-placeholder" aria-hidden />
+      )}
+    </div>
+  )
+}
 
 export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: string; refreshKey?: number }) {
-  // ── Range state ──
   const [range, setRange]           = useState<DateRange>('month')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo]     = useState('')
 
-  // ── Server data ──
   const [summary, setSummary]       = useState<AccountingSummary | null>(null)
   const [ledger, setLedger]         = useState<AccountingLedgerResponse | null>(null)
   const [series, setSeries]         = useState<AccountingDailyRevenueSeries | null>(null)
 
-  // ── UI state ──
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [ledgerLoading, setLedgerLoading]   = useState(false)
   const [summaryError, setSummaryError]     = useState<string | null>(null)
   const [ledgerError, setLedgerError]       = useState<string | null>(null)
   const [payFilter, setPayFilter]           = useState<PayFilter>('all')
-  const [ledgerPage, setLedgerPage]         = useState(0)   // 0-indexed
+  const [ledgerPage, setLedgerPage]         = useState(0)
 
-  /* Compute from/to strings for the current range */
   const [fromStr, toStr] = rangeToFromTo(range, customFrom, customTo)
 
-  /* ── Fetch summary + series ── */
   const fetchSummary = useCallback(async () => {
     if (!businessId) return
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -246,16 +214,14 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
     } finally {
       setSummaryLoading(false)
     }
-    // Fetch daily-revenue series (non-critical sparkline) — fail silently
     try {
       const srv = await scannyApi.accounting.getDailyRevenue(businessId, 30, tz)
       setSeries(srv)
     } catch {
-      // chart just won't render — not worth surfacing an error for
+      // optional chart
     }
   }, [businessId, fromStr, toStr, refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── Fetch ledger page ── */
   const fetchLedger = useCallback(async () => {
     if (!businessId) return
     setLedgerLoading(true)
@@ -276,38 +242,30 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
     }
   }, [businessId, fromStr, toStr, payFilter, ledgerPage, refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Reset page when filters change */
   useEffect(() => { setLedgerPage(0) }, [businessId, fromStr, toStr, payFilter])
-
   useEffect(() => { void fetchSummary() }, [fetchSummary])
   useEffect(() => { void fetchLedger()  }, [fetchLedger])
 
-  /* ── Export: stream directly via browser download ── */
   function handleExport() {
     scannyApi.accounting.triggerCsvExport(businessId, fromStr, toStr)
   }
 
-  /* ── Derived ── */
   const totalLedgerPages = ledger ? Math.max(1, ledger.totalPages) : 1
   const canPrev = ledgerPage > 0
   const canNext = ledgerPage < totalLedgerPages - 1
+  const rangeLabel = RANGES.find((r) => r.key === range)?.label ?? range
 
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 20, fontFamily: FONT }}>
-
-      {/* ── Header ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Wallet size={20} style={{ color: 'var(--muted-foreground)' }} />
+    <section className="acct-page" style={{ fontFamily: FONT }}>
+      <header className="acct-header">
+        <div className="acct-title">
+          <Landmark size={18} />
           <div>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--foreground)' }}>Accounting</h2>
-            <p style={{ margin: 0, fontSize: 11, color: 'var(--muted-foreground)' }}>
-              Revenue, fees, and financial ledger
-            </p>
+            <h2>Books & ledger</h2>
+            <p>Net payout, fees, COGS, and every money movement.</p>
           </div>
         </div>
-
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="acct-actions">
           <Button
             variant="outline" size="sm" className="h-8 gap-1.5"
             onClick={() => { void fetchSummary(); void fetchLedger() }}
@@ -324,11 +282,10 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
             Export CSV
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* ── Range tabs ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="range-tabs" aria-label="Accounting range">
+      <div className="acct-range">
+        <div className="acct-range-tabs" aria-label="Accounting range">
           {RANGES.map((r) => (
             <button
               key={r.key}
@@ -340,266 +297,129 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
             </button>
           ))}
         </div>
-
         {range === 'custom' && (
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <label style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
+          <div className="acct-custom-dates">
+            <label>
               From
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                style={{
-                  marginLeft: 6, padding: '4px 8px', fontSize: 12, borderRadius: 6,
-                  border: '1px solid var(--border)', background: 'var(--background)',
-                  color: 'var(--foreground)',
-                }}
-              />
+              <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
             </label>
-            <label style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
+            <label>
               To
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                style={{
-                  marginLeft: 6, padding: '4px 8px', fontSize: 12, borderRadius: 6,
-                  border: '1px solid var(--border)', background: 'var(--background)',
-                  color: 'var(--foreground)',
-                }}
-              />
+              <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
             </label>
           </div>
         )}
       </div>
 
-      {/* ── Summary error ── */}
       {summaryError && (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px',
-          background: 'oklch(0.97 0.04 30)', border: '1px solid oklch(0.88 0.08 30)',
-          borderRadius: 8, fontSize: 13, color: '#b91c1c',
-        }}>
+        <div className="acct-error">
           <AlertCircle size={15} />
           {summaryError}
         </div>
       )}
 
-      {/* ── KPI cards ── */}
       {summaryLoading && !summary ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
-          <Loader2 size={24} className="animate-spin" style={{ color: 'var(--muted-foreground)' }} />
+        <div className="acct-loading">
+          <Loader2 size={24} className="animate-spin" />
         </div>
       ) : summary ? (
-        <>
-          <div className="sales-metric-grid">
-            <KpiCard
-              label="NET REVENUE"
-              value={currency(summary.netRevenue)}
-              sub="Merchant payout"
-              color="#10b981"
-              spark={series?.netRevenue}
-            />
-            <KpiCard
-              label="GROSS BILLED"
-              value={currency(summary.grossRevenue)}
-              sub="Incl. service fees"
-              color="#3b82f6"
-            />
-            <KpiCard
-              label="COGS"
-              value={currency(summary.totalCogs)}
-              sub="Recipe cost"
-              color="#b45309"
-            />
-            <KpiCard
-              label="GROSS PROFIT"
+        <div className="acct-body">
+          <aside className="acct-statement">
+            <div className="acct-statement-head">
+              <span>Profit & loss</span>
+              <em>{rangeLabel}</em>
+            </div>
+            <MoneyRow label="Gross billed" value={currency(summary.grossRevenue)} hint="Incl. service fees" />
+            <MoneyRow label="Service fees" value={`− ${currency(summary.totalServiceFees)}`} tone="out" hint={`PSO ${currency(summary.totalPsoFees)} · Platform ${currency(summary.totalPlatformFees)}`} />
+            <MoneyRow label="Net to you" value={currency(summary.netRevenue)} tone="in" hint="Merchant payout" />
+            <MoneyRow label="COGS" value={`− ${currency(summary.totalCogs)}`} tone="out" hint="Recipe cost" />
+            <MoneyRow
+              label="Gross profit"
               value={currency(summary.grossProfit)}
-              sub={`Margin ${summary.marginPercent.toFixed(1)}%`}
-              color={summary.grossProfit >= 0 ? '#059669' : '#dc2626'}
-              up={summary.grossProfit >= 0}
+              tone="net"
+              hint={`Margin ${summary.marginPercent.toFixed(1)}%`}
             />
-            <KpiCard
-              label="OUTSTANDING"
+            <div className="acct-statement-divider" />
+            <MoneyRow
+              label="Outstanding"
               value={currency(summary.outstandingRevenue)}
-              sub={`${summary.unpaidOrderCount} unpaid orders`}
-              color="#f59e0b"
+              tone="out"
+              hint={`${summary.unpaidOrderCount} unpaid`}
             />
-            <KpiCard
-              label="SERVICE FEES"
-              value={currency(summary.totalServiceFees)}
-              sub={`PSO ${currency(summary.totalPsoFees)} · Platform ${currency(summary.totalPlatformFees)}`}
-              color="#8b5cf6"
-            />
-            <KpiCard
-              label="MOMO REVENUE"
-              value={currency(summary.momoNetRevenue)}
-              sub={`${summary.momoOrderCount} orders`}
-              color="#6366f1"
-            />
-            <KpiCard
-              label="CASH REVENUE"
-              value={currency(summary.cashNetRevenue)}
-              sub={`${summary.cashOrderCount} orders`}
-              color="#64748b"
-            />
-            <KpiCard
-              label="PAID ORDERS"
-              value={String(summary.paidOrderCount)}
-              sub={`of ${summary.totalOrderCount} total`}
-              color="#10b981"
-              spark={series?.orderCount}
-            />
-          </div>
-
-          {/* ── Two-col breakdown ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-
-            {/* Revenue breakdown */}
-            <div className="sales-card">
-              <div className="sales-card-head">
-                <h3>Revenue Breakdown</h3>
-                <span>{currency(summary.grossRevenue)} gross</span>
+            <div className="acct-channels">
+              <div>
+                <span>MoMo</span>
+                <strong>{currency(summary.momoNetRevenue)}</strong>
+                <em>{summary.momoOrderCount} orders</em>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 16px' }}>
-                <ProgressBar
-                  label="Net to Merchant"
-                  value={summary.netRevenue}
-                  total={summary.grossRevenue}
-                  color="#10b981"
-                />
-                <ProgressBar
-                  label="Service Fees"
-                  value={summary.totalServiceFees}
-                  total={summary.grossRevenue}
-                  color="#8b5cf6"
-                />
-                <ProgressBar
-                  label="COGS"
-                  value={summary.totalCogs}
-                  total={summary.netRevenue || 1}
-                  color="#b45309"
-                />
-                <ProgressBar
-                  label="Gross Profit"
-                  value={Math.max(0, summary.grossProfit)}
-                  total={summary.netRevenue || 1}
-                  color="#059669"
-                />
+              <div>
+                <span>Cash</span>
+                <strong>{currency(summary.cashNetRevenue)}</strong>
+                <em>{summary.cashOrderCount} orders</em>
               </div>
             </div>
+          </aside>
 
-            {/* Fee split */}
-            <div className="sales-card">
-              <div className="sales-card-head">
-                <h3>Fee Distribution</h3>
-                <span>{currency(summary.totalServiceFees)} total fees</span>
+          <div className="acct-side">
+            <div className="acct-panel">
+              <div className="acct-panel-head">
+                <h3>Fee split</h3>
+                <span>{currency(summary.totalServiceFees)}</span>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 16px' }}>
-                <ProgressBar
-                  label="PSO (MoMo provider)"
-                  value={summary.totalPsoFees}
-                  total={summary.totalServiceFees || 1}
-                  color="#f59e0b"
-                />
-                <ProgressBar
-                  label="Platform (Scanny)"
-                  value={summary.totalPlatformFees}
-                  total={summary.totalServiceFees || 1}
-                  color="#6366f1"
-                />
-                <div style={{ marginTop: 8, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {[
-                      { label: 'Paid orders',    val: summary.paidOrderCount,     color: '#10b981' },
-                      { label: 'Unpaid orders',  val: summary.unpaidOrderCount,   color: '#f59e0b' },
-                      { label: 'Refunded orders',val: summary.refundedOrderCount, color: '#64748b' },
-                    ].map(({ label, val, color }) => (
-                      <div key={label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, display: 'inline-block' }} />
-                          {label}
-                        </span>
-                        <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{val}</strong>
+              <div className="acct-fee-bars">
+                {[
+                  { label: 'PSO (MoMo)', value: summary.totalPsoFees, color: '#b45309' },
+                  { label: 'Platform', value: summary.totalPlatformFees, color: '#4338ca' },
+                ].map(({ label, value, color }) => {
+                  const total = summary.totalServiceFees || 1
+                  const pctVal = (value / total) * 100
+                  return (
+                    <div key={label} className="acct-fee-row">
+                      <div className="acct-fee-meta">
+                        <span>{label}</span>
+                        <strong>{currency(value)} · {pctVal.toFixed(0)}%</strong>
                       </div>
-                    ))}
-                  </div>
-                </div>
+                      <div className="acct-fee-track">
+                        <span style={{ width: `${pctVal}%`, background: color }} />
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
+              {(summary.totalPsoFees > 0 || summary.totalPlatformFees > 0) && (
+                <p className="acct-fee-note">
+                  <BadgeDollarSign size={13} />
+                  Fees leave gross billed before your net payout. Sales page shows floor activity; this page shows the books.
+                </p>
+              )}
             </div>
-          </div>
 
-          {/* ── Daily revenue sparkline card ── */}
-          {series && series.netRevenue.some((v) => v > 0) && (
-            <div className="sales-card">
-              <div className="sales-card-head">
-                <h3>Daily Net Revenue (last 30 days)</h3>
-                <span>{series.labels[0]} – {series.labels[series.labels.length - 1]}</span>
+            {series && series.netRevenue.some((v) => v > 0) && (
+              <div className="acct-panel">
+                <div className="acct-panel-head">
+                  <h3>Daily net (30d)</h3>
+                  <span>{series.labels[0]} – {series.labels[series.labels.length - 1]}</span>
+                </div>
+                <DailyNetChart labels={series.labels} values={series.netRevenue} />
               </div>
-              <div style={{ padding: '12px 16px', overflowX: 'auto' }}>
-                <svg
-                  viewBox={`0 0 ${series.labels.length * 24} 60`}
-                  style={{ width: '100%', minWidth: series.labels.length * 24, height: 60 }}
-                  aria-label="Daily net revenue chart"
-                >
-                  {(() => {
-                    const data = series.netRevenue
-                    const max = Math.max(...data, 1)
-                    const W = series.labels.length * 24
-                    const H = 60
-                    const PAD = 4
-                    const pts: [number, number][] = data.map((v, i) => [
-                      (i / (data.length - 1)) * (W - PAD * 2) + PAD,
-                      H - (v / max) * (H - PAD * 2) - PAD,
-                    ])
-                    let line = `M${pts[0][0]},${pts[0][1]}`
-                    for (let i = 1; i < pts.length; i++) {
-                      const mx = (pts[i - 1][0] + pts[i][0]) / 2
-                      line += ` C${mx},${pts[i - 1][1]} ${mx},${pts[i][1]} ${pts[i][0]},${pts[i][1]}`
-                    }
-                    const area = `${line} L${pts[pts.length-1][0]},${H} L${pts[0][0]},${H} Z`
-                    return (
-                      <>
-                        <defs>
-                          <linearGradient id="acc-daily-fill" x1="0" x2="0" y1="0" y2="1">
-                            <stop offset="0%" stopColor="#10b981" stopOpacity="0.3" />
-                            <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
-                        <path d={area} fill="url(#acc-daily-fill)" />
-                        <path d={line} fill="none" stroke="#10b981" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </>
-                    )
-                  })()}
-                </svg>
-              </div>
-            </div>
-          )}
-        </>
+            )}
+          </div>
+        </div>
       ) : null}
 
-      {/* ── Ledger ── */}
-      <div className="sales-card" style={{ overflow: 'hidden' }}>
-        <div className="sales-card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <div className="acct-ledger">
+        <div className="acct-ledger-head">
           <div>
-            <h3>Transaction Ledger</h3>
+            <h3>Transaction ledger</h3>
             {ledger && <span>{ledger.totalEntries} entries</span>}
           </div>
-
-          {/* Payment status filter */}
-          <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+          <div className="acct-ledger-filters">
             {(['all', 'PAYMENT', 'REFUND'] as PayFilter[]).map((f) => (
               <button
                 key={f}
                 type="button"
+                className={payFilter === f ? 'active' : ''}
                 onClick={() => setPayFilter(f)}
-                style={{
-                  fontSize: 11, padding: '3px 10px', borderRadius: 20,
-                  border: '1px solid var(--border)',
-                  background: payFilter === f ? 'var(--foreground)' : 'var(--card)',
-                  color: payFilter === f ? 'var(--background)' : 'var(--foreground)',
-                  cursor: 'pointer', fontWeight: payFilter === f ? 600 : 400,
-                }}
               >
                 {f === 'all' ? 'All' : f}
               </button>
@@ -607,27 +427,23 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
           </div>
         </div>
 
-        {/* Ledger error */}
         {ledgerError && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px',
-            fontSize: 13, color: '#b91c1c',
-          }}>
+          <div className="acct-error acct-error--inline">
             <AlertCircle size={14} />
             {ledgerError}
           </div>
         )}
 
         {ledgerLoading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 32 }}>
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--muted-foreground)' }} />
+          <div className="acct-loading">
+            <Loader2 size={22} className="animate-spin" />
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="sales-table sales-table--ledger">
+            <table className="acct-table">
               <thead>
                 <tr>
-                  {['Date', 'Method', 'Gross', 'Net', 'COGS', 'Profit', 'Payment', 'Status'].map((h) => (
+                  {['Date', 'Method', 'Gross', 'Net', 'COGS', 'Profit', 'Entry', 'Order'].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -635,33 +451,26 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
               <tbody>
                 {(!ledger || ledger.entries.length === 0) ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: 'var(--muted-foreground)', fontSize: 13 }}>
+                    <td colSpan={8} className="acct-empty-cell">
                       No transactions found for this period.
                     </td>
                   </tr>
                 ) : ledger.entries.map((e) => (
                   <tr key={e.orderId}>
-                    <td style={{ whiteSpace: 'nowrap', color: 'var(--muted-foreground)' }}>{shortDate(e.createdAt)}</td>
+                    <td className="acct-muted">{shortDate(e.createdAt)}</td>
                     <td>
-                      <span style={{
-                        fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 20,
-                        background: e.paymentMethod === 'CASH' ? 'var(--muted)' : 'oklch(0.96 0.03 265)',
-                        color: e.paymentMethod === 'CASH' ? 'var(--muted-foreground)' : '#4f46e5',
-                      }}>
+                      <span className={`acct-method acct-method--${e.paymentMethod === 'CASH' ? 'cash' : 'momo'}`}>
                         {e.paymentMethod}
                       </span>
                     </td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{currency(e.grossAmount)}</td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums', color: '#10b981', fontWeight: 600 }}>{currency(e.netAmount)}</td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--muted-foreground)' }}>{currency(e.cogs)}</td>
-                    <td style={{
-                      fontVariantNumeric: 'tabular-nums', fontWeight: 600,
-                      color: e.profit >= 0 ? '#059669' : '#dc2626',
-                    }}>
+                    <td className="acct-num">{currency(e.grossAmount)}</td>
+                    <td className="acct-num acct-num--in">{currency(e.netAmount)}</td>
+                    <td className="acct-num acct-muted">{currency(e.cogs)}</td>
+                    <td className={`acct-num ${e.profit >= 0 ? 'acct-num--in' : 'acct-num--out'}`}>
                       {currency(e.profit)}
                     </td>
                     <td><PayBadge status={e.paymentStatus} /></td>
-                    <td><StatusBadge status={e.orderStatus} /></td>
+                    <td><PayBadge status={e.orderStatus} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -669,17 +478,12 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
           </div>
         )}
 
-        {/* Pagination footer */}
         {ledger && ledger.totalPages > 1 && (
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '10px 16px', borderTop: '1px solid var(--border)', fontSize: 12,
-            color: 'var(--muted-foreground)',
-          }}>
+          <div className="acct-pager">
             <span>
               Page {ledgerPage + 1} of {totalLedgerPages} · {ledger.totalEntries} entries
             </span>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div>
               <Button
                 variant="outline" size="sm" className="h-7 px-2"
                 disabled={!canPrev || ledgerLoading}
@@ -698,24 +502,6 @@ export function AccountingPage({ businessId, refreshKey = 0 }: { businessId: str
           </div>
         )}
       </div>
-
-      {/* ── Fee summary note ── */}
-      {summary && (summary.totalPsoFees > 0 || summary.totalPlatformFees > 0) && (
-        <div style={{
-          display: 'flex', gap: 8, alignItems: 'flex-start',
-          padding: '10px 14px', background: 'var(--muted)', borderRadius: 8, fontSize: 12,
-          color: 'var(--muted-foreground)',
-        }}>
-          <BadgeDollarSign size={14} style={{ marginTop: 1, flexShrink: 0 }} />
-          <span>
-            Of the <strong>{currency(summary.totalServiceFees)}</strong> in service fees collected,{' '}
-            <strong>{currency(summary.totalPsoFees)}</strong> went to the MoMo payment provider (PSO)
-            and <strong>{currency(summary.totalPlatformFees)}</strong> to the Scanny platform.
-            Your net revenue of <strong>{currency(summary.netRevenue)}</strong> is what was credited to your MoMo account.
-          </span>
-        </div>
-      )}
-
     </section>
   )
 }

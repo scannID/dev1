@@ -98,9 +98,30 @@ export function PayStep({
 
   function toggleSplit(enabled: boolean) {
     onSplitEnabled(enabled)
-    if (enabled && splitShares.length < 2) {
-      setPeopleCount(2)
+    if (!enabled) return
+    if (splitShares.length < 2) {
+      const seeded = distributeEqually(splitTotal, 2, splitShares)
+      // Primary splitter starts with the number already entered for checkout.
+      if (phone.trim() && phone.trim() !== '0') {
+        seeded[0] = { ...seeded[0], phone }
+      }
+      onSplitShares(seeded)
+      return
     }
+    if (phone.trim() && phone.trim() !== '0' && (!splitShares[0]?.phone || splitShares[0].phone === '0')) {
+      onSplitShares(splitShares.map((share, i) => (i === 0 ? { ...share, phone } : share)))
+    }
+  }
+
+  function assignRemainderToPrimary() {
+    if (splitShares.length === 0) return
+    const othersSum = splitShares
+      .slice(1)
+      .reduce((sum, share) => sum + (Math.round(Number(share.amount)) || 0), 0)
+    const primaryAmount = Math.max(1, splitTotal - othersSum)
+    onSplitShares(
+      splitShares.map((share, i) => (i === 0 ? { ...share, amount: String(primaryAmount) } : share)),
+    )
   }
 
   function beginChangeSavedNumber() {
@@ -211,12 +232,13 @@ export function PayStep({
             {splitEnabled ? (
               <>
                 <p className="cm-muted" style={{ margin: 0 }}>
-                  Enter each person's <strong>name, MoMo number, and amount</strong>. Everyone gets their own
-                  prompt. All shares settle under the same Koddly payment ref
+                  Bill splits equally across the phones you enter. Lower someone else's amount and the
+                  difference moves to <strong>you (primary)</strong>. Each number gets its own MoMo
+                  prompt
                   {business.paymentReference ? (
                     <>
                       {' '}
-                      (<strong>{business.paymentReference}</strong>)
+                      under ref <strong>{business.paymentReference}</strong>
                     </>
                   ) : null}
                   .
@@ -241,12 +263,13 @@ export function PayStep({
                 <ul>
                   {splitShares.map((share, index) => {
                     const shareAmount = Math.round(Number(share.amount)) || 0
+                    const isPrimary = index === 0
                     return (
                       <li key={index} className="split-draft-row split-draft-row-multi">
                         <input
                           type="text"
-                          aria-label={`Person ${index + 1} name`}
-                          placeholder={`Guest ${index + 1}`}
+                          aria-label={isPrimary ? 'Primary splitter name' : `Person ${index + 1} name`}
+                          placeholder={isPrimary ? 'You (primary)' : `Guest ${index + 1}`}
                           value={share.name}
                           disabled={submitting}
                           onChange={(e) => updateShare(index, { name: e.target.value })}
@@ -256,20 +279,23 @@ export function PayStep({
                           onChange={(v) => updateShare(index, { phone: v })}
                           placeholder="07XX XXX XXX"
                           disabled={submitting}
-                          aria-label={`Person ${index + 1} phone`}
+                          aria-label={isPrimary ? 'Primary splitter phone' : `Person ${index + 1} phone`}
                         />
                         <div className="split-amount-cell">
                           <input
                             type="number"
                             min="1"
-                            aria-label={`Person ${index + 1} amount`}
+                            aria-label={isPrimary ? 'Primary splitter amount' : `Person ${index + 1} amount`}
                             placeholder="Amount"
                             value={share.amount}
                             disabled={submitting}
                             onChange={(e) => updateShare(index, { amount: e.target.value })}
                           />
                           {shareAmount > 0 && (
-                            <span className="split-amount-hint">{currency(shareAmount)}</span>
+                            <span className="split-amount-hint">
+                              {isPrimary ? 'Primary · ' : ''}
+                              {currency(shareAmount)}
+                            </span>
                           )}
                         </div>
                       </li>
@@ -291,22 +317,11 @@ export function PayStep({
                       className="customer-secondary-btn"
                       style={{ marginTop: 4, fontSize: 12, padding: '4px 10px' }}
                       disabled={submitting}
-                      onClick={() => {
-                        const lastIdx = splitShares.length - 1
-                        const othersSum = splitShares
-                          .slice(0, lastIdx)
-                          .reduce((s, sh) => s + (Math.round(Number(sh.amount)) || 0), 0)
-                        const lastAmount = Math.max(1, splitTotal - othersSum)
-                        onSplitShares(
-                          splitShares.map((sh, i) =>
-                            i === lastIdx ? { ...sh, amount: String(lastAmount) } : sh,
-                          ),
-                        )
-                      }}
+                      onClick={assignRemainderToPrimary}
                     >
                       {remaining > 0
-                        ? `Assign ${currency(remaining)} to ${splitShares[splitShares.length - 1]?.name || `Guest ${splitShares.length}`}`
-                        : 'Fix allocation'}
+                        ? `Add ${currency(remaining)} to ${splitShares[0]?.name || 'primary'}`
+                        : 'Fix allocation on primary'}
                     </button>
                   )}
                 </div>

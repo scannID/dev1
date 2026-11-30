@@ -615,28 +615,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
 
   const currency = dashboard?.property.currency ?? 'UGX'
 
-  async function handleRegenerateUnitQr(unitId: string) {
-    if (!window.confirm('Regenerate this unit\'s QR token? Previously printed door stickers will stop working.')) return
-    try {
-      const updated = await rentDashboardApi.regenerateUnitQrToken(propertyId, unitId)
-      setActiveQrUnit(updated)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to regenerate QR')
-    }
-  }
-
-  async function handleRegenerateTenantToken(unitId: string, tenantId: string) {
-    if (!window.confirm('Regenerate the tenant\'s pay token? Their old pay link will stop working.')) return
-    try {
-      await rentDashboardApi.regenerateTenantPayToken(propertyId, unitId, tenantId)
-      setActiveQrUnit(null)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to regenerate token')
-    }
-  }
-
   async function handleAddUnit(e: FormEvent) {
     e.preventDefault()
     setAddUnitError(null)
@@ -1519,14 +1497,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
                   >
                     Deactivate
                   </button>
-                  <button
-                    type="button"
-                    disabled={tenantOpBusy}
-                    onClick={() => handleRegenerateTenantToken(manageTenantUnit.id, manageTenantUnit.activeTenant!.id)}
-                    style={btnSecondaryStyle}
-                  >
-                    Regenerate pay token
-                  </button>
                 </div>
               </div>
             )}
@@ -1608,9 +1578,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
             />
             {canManage && (
               <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => handleRegenerateUnitQr(activeQrUnit.id)} style={btnSecondaryStyle}>
-                  Regenerate unit QR
-                </button>
                 <button
                   type="button"
                   onClick={() => rentDashboardApi.downloadUnitQr(propertyId, activeQrUnit.id, activeQrUnit.unitNumber)}
@@ -1618,15 +1585,6 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
                 >
                   Download QR
                 </button>
-                {activeQrUnit.activeTenant && (
-                  <button
-                    type="button"
-                    onClick={() => handleRegenerateTenantToken(activeQrUnit.id, activeQrUnit.activeTenant!.id)}
-                    style={btnSecondaryStyle}
-                  >
-                    Regenerate tenant token
-                  </button>
-                )}
               </div>
             )}
           </div>

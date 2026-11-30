@@ -357,28 +357,6 @@ export const rentDashboardApi = {
     }),
 
   /**
-   * Regenerates a tenant's personal pay token (invalidates old QR / link).
-   */
-  regenerateTenantPayToken: (
-    propertyId: string,
-    unitId: string,
-    tenantId: string,
-  ): Promise<TenantSummary> =>
-    post(`/public/rent/dashboard/properties/${propertyId}/units/${unitId}/tenants/${tenantId}/regenerate-token`),
-
-  /**
-   * Regenerates the per-unit QR token, invalidating any previously printed door stickers.
-   */
-  regenerateUnitQrToken: (propertyId: string, unitId: string): Promise<RentUnit> =>
-    post(`/public/rent/dashboard/properties/${propertyId}/units/${unitId}/regenerate-qr`),
-
-  /**
-   * Regenerates the property-level QR token (invalidates old printed QR).
-   */
-  regeneratePropertyQrToken: (propertyId: string): Promise<RentProperty> =>
-    post(`/public/rent/dashboard/properties/${propertyId}/regenerate-token`),
-
-  /**
    * Returns the URL for downloading a single unit QR as PNG or SVG.
    * Use this as an <a href> or trigger a fetch+blob download.
    */

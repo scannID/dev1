@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { ArrowLeftRight, Scale, Search, Trash } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,7 +33,13 @@ export type InventoryActionMode = 'transfer' | 'adjust' | 'waste'
 
 const MODE_META: Record<
   InventoryActionMode,
-  { title: string; blurb: string; movementTypes: StockMovementType[]; submitLabel: string }
+  {
+    title: string
+    blurb: string
+    movementTypes: StockMovementType[]
+    submitLabel: string
+    Icon: typeof ArrowLeftRight
+  }
 > = {
   transfer: {
     title: 'Transfer stock',
@@ -41,6 +47,7 @@ const MODE_META: Record<
       'Move stock from this branch to another. Both branches get matching transfer movements.',
     movementTypes: ['TRANSFER_OUT', 'TRANSFER_IN'],
     submitLabel: 'Transfer stock',
+    Icon: ArrowLeftRight,
   },
   adjust: {
     title: 'Adjust stock',
@@ -48,12 +55,14 @@ const MODE_META: Record<
       'Correct on-hand quantity for this branch only. Use positive or negative quantities. Use Transfer to move stock between branches.',
     movementTypes: ['ADJUST'],
     submitLabel: 'Save adjustment',
+    Icon: Scale,
   },
   waste: {
     title: 'Record waste',
     blurb: 'Write off spoiled, damaged, or discarded stock from this branch.',
     movementTypes: ['WASTE'],
     submitLabel: 'Record waste',
+    Icon: Trash,
   },
 }
 
@@ -206,12 +215,17 @@ export function InventoryActionPage({
     return b ? b.branchLabel || b.name : id
   }
 
+  const ModeIcon = meta.Icon
+
   return (
     <section className="inventory-page">
-      <div className="inventory-metrics-row inventory-metrics-row--actions">
-        <div className="inventory-action-hero">
-          <h3>{meta.title}</h3>
-          <p>{meta.blurb}</p>
+      <header className="branches-header">
+        <div className="branches-title">
+          <ModeIcon size={18} />
+          <div>
+            <h2>{meta.title}</h2>
+            <p>{meta.blurb}</p>
+          </div>
         </div>
         <div className="inventory-page-toolbar">
           <div className="relative w-full max-w-xs">
@@ -226,7 +240,7 @@ export function InventoryActionPage({
             />
           </div>
         </div>
-      </div>
+      </header>
 
       {loading ? (
         <p className="report-empty">Loading inventory…</p>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, RefreshCw, AlertTriangle, PackageCheck } from 'lucide-react'
+import { Plus, RefreshCw, AlertTriangle, Package, PackageCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,11 +22,11 @@ import {
 } from '../api/inventory'
 
 const STATUS_BADGE: Record<PurchaseOrderStatus, string> = {
-  DRAFT: 'bg-muted text-muted-foreground',
-  SENT: 'bg-blue-50 text-blue-700',
-  PARTIALLY_RECEIVED: 'bg-amber-50 text-amber-700',
-  RECEIVED: 'bg-emerald-50 text-emerald-700',
-  CANCELLED: 'bg-red-50 text-red-600',
+  DRAFT: 'inv-badge-muted',
+  SENT: 'inv-badge-ok',
+  PARTIALLY_RECEIVED: 'inv-badge-warn',
+  RECEIVED: 'inv-badge-ok',
+  CANCELLED: 'inv-badge-danger',
 }
 
 function ugx(n: number) { return `UGX ${Math.round(n).toLocaleString()}` }
@@ -165,38 +165,44 @@ export function PurchaseOrdersPage({
 
   return (
     <section className="inventory-page">
-      {/* Sub-tab bar */}
-      <div className="flex gap-0 border-b mb-4 overflow-x-auto">
-        {SUB_TABS.map(t => (
-          <button key={t.id} type="button" onClick={() => setSubTab(t.id)}
-            className={`px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors
-              ${subTab === t.id
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-            {t.label}
-            {t.count != null && t.count > 0 && (
-              <span className="ml-1.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
-                {t.count}
-              </span>
-            )}
-          </button>
-        ))}
-        <div className="ml-auto flex items-center gap-2 pb-1">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => void load()}>
+      <header className="branches-header">
+        <div className="branches-title">
+          <Package size={18} />
+          <div>
+            <h2>Purchase orders</h2>
+            <p>Order from suppliers, track receipts, and watch batch expiry.</p>
+          </div>
+        </div>
+        <div className="roles-hub-actions">
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => void load()}>
             <RefreshCw className="size-3.5" />
           </Button>
           {subTab === 'orders' && (
-            <Button size="sm" className="h-7" onClick={() => setShowCreate(true)}>
+            <Button size="sm" className="h-8" onClick={() => setShowCreate(true)}>
               <Plus className="size-3.5 mr-1" /> New PO
             </Button>
           )}
         </div>
+      </header>
+
+      <div className="range-tabs" aria-label="Purchase order sections">
+        {SUB_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={subTab === t.id ? 'active' : ''}
+            onClick={() => setSubTab(t.id)}
+          >
+            {t.label}
+            {t.count != null && t.count > 0 ? ` · ${t.count}` : ''}
+          </button>
+        ))}
       </div>
 
       {/* ── Orders ── */}
       {subTab === 'orders' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
-          <div className="rounded-md border overflow-x-auto">
+          <div className="inv-card overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -244,7 +250,7 @@ export function PurchaseOrdersPage({
 
           {/* PO detail panel */}
           {selected && (
-            <div className="rounded-md border p-4 space-y-3">
+            <div className="inv-card p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <p className="font-mono text-sm font-medium">{selected.id}</p>
                 <Badge variant="secondary" className={STATUS_BADGE[selected.status] ?? ''}>
@@ -303,7 +309,7 @@ export function PurchaseOrdersPage({
                   <Plus className="size-3.5 mr-1" /> Create draft PO from all
                 </Button>
               </div>
-              <div className="rounded-md border overflow-x-auto">
+              <div className="inv-card overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -319,11 +325,11 @@ export function PurchaseOrdersPage({
                       <TableRow key={s.ingredientId}>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
-                            <AlertTriangle className="size-3.5 text-amber-500 shrink-0" />
+                            <AlertTriangle className="size-3.5 inv-tone-warn shrink-0" />
                             <span className="font-medium">{s.ingredientName}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-right text-red-600">
+                        <TableCell className="text-right inv-tone-danger">
                           {Number(s.qtyOnHand).toFixed(2)} {s.unit}
                         </TableCell>
                         <TableCell className="text-right text-muted-foreground">
@@ -353,7 +359,7 @@ export function PurchaseOrdersPage({
               No batch records yet. Batch tracking is created automatically when you receive a purchase order with batch/expiry details.
             </p>
           ) : (
-            <div className="rounded-md border overflow-x-auto">
+            <div className="inv-card overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -367,7 +373,7 @@ export function PurchaseOrdersPage({
                 <TableBody>
                   {batches.map(b => (
                     <TableRow key={b.id}
-                      className={b.expired ? 'bg-red-50' : b.expiringSoon ? 'bg-amber-50' : ''}>
+                      className={b.expired ? 'inv-row-danger' : b.expiringSoon ? 'inv-row-warn' : ''}>
                       <TableCell className="font-medium">{b.ingredientName}</TableCell>
                       <TableCell className="font-mono text-xs">{b.batchNumber || '—'}</TableCell>
                       <TableCell className="text-right">
@@ -375,7 +381,7 @@ export function PurchaseOrdersPage({
                       </TableCell>
                       <TableCell>
                         {b.expiryDate ? (
-                          <span className={b.expired ? 'text-red-600 font-medium' : b.expiringSoon ? 'text-amber-600 font-medium' : ''}>
+                          <span className={b.expired ? 'inv-tone-danger font-medium' : b.expiringSoon ? 'inv-tone-warn font-medium' : ''}>
                             {fmtDate(b.expiryDate)}
                             {b.expired && ' · EXPIRED'}
                             {!b.expired && b.expiringSoon && ' · Soon'}

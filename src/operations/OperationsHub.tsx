@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Building2, Clock3, MapPin, Phone, Plus, Store, TimerReset } from 'lucide-react'
 import { toast } from 'sonner'
 import { operationsApi, type Branch, type OperationsSettings } from '../api/operations'
 import { Button } from '@/components/ui/button'
@@ -259,125 +260,217 @@ export function OperationsHub({
 
         <TabsContent value="settings">
           {settings ? (
-            <div className="operations-panel">
-              <div className="operations-row">
-                <Label>Order flow</Label>
-                <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>
-                  {settings.busyMode ? 'Busy active' : 'Open'}
+            <section className="busy-page">
+              <header className="branches-header">
+                <div className="branches-title">
+                  <TimerReset size={18} />
+                  <div>
+                    <h2>Busy mode</h2>
+                    <p>Pause new orders when the kitchen is slammed. Guests see your message and ETA.</p>
+                  </div>
+                </div>
+                <span className={`busy-status-pill${settings.busyMode ? ' busy-status-pill--active' : ''}`}>
+                  {settings.busyMode ? 'Busy active' : 'Open for orders'}
                 </span>
+              </header>
+
+              <div className="busy-layout">
+                <article className="busy-status-card">
+                  <div className="busy-status-card-icon">
+                    <Clock3 size={18} />
+                  </div>
+                  <div>
+                    <span className="busy-status-label">Live status</span>
+                    <strong>{settings.busyMode ? 'Kitchen paused' : 'Accepting orders'}</strong>
+                    <p>
+                      {settings.busyMode
+                        ? busyCountdownSec != null
+                          ? `Ends in ${formatCountdown(busyCountdownSec)}`
+                          : `${settings.busyEtaMinutes || 0} min ETA`
+                        : 'Customers can place new orders normally'}
+                    </p>
+                  </div>
+                </article>
+
+                <div className="busy-form-card">
+                  <div className="busy-form-head">
+                    <h3>Configure pause</h3>
+                    <p>Set how long you’ll be busy and what guests should see.</p>
+                  </div>
+
+                  <div className="busy-form-grid">
+                    <div className="operations-field">
+                      <Label>Busy ETA (minutes)</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={settings.busyEtaMinutes}
+                        onChange={(e) => setSettings({ ...settings, busyEtaMinutes: Math.max(0, Number(e.target.value) || 0) })}
+                      />
+                      {busyCountdownSec != null ? (
+                        <span className="busy-countdown">Countdown {formatCountdown(busyCountdownSec)}</span>
+                      ) : (
+                        <span className="busy-countdown">0 keeps the venue open</span>
+                      )}
+                    </div>
+                    <div className="operations-field busy-form-message">
+                      <Label>Pause message</Label>
+                      <Textarea
+                        value={settings.pauseMessage}
+                        onChange={(e) => setSettings({ ...settings, pauseMessage: e.target.value })}
+                        placeholder="We're slammed — try again shortly"
+                        rows={3}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="busy-actions">
+                    <Button
+                      className="busy-action-btn"
+                      onClick={() => settings && void saveSettings({
+                        acceptingOrders: (Math.round(Number(settings.busyEtaMinutes) || 0) <= 0),
+                        busyMode: (Math.round(Number(settings.busyEtaMinutes) || 0) > 0),
+                        busyEtaMinutes: Math.max(0, Math.round(Number(settings.busyEtaMinutes) || 0)),
+                        pauseMessage: settings.pauseMessage,
+                        dailyDigestEnabled: settings.dailyDigestEnabled,
+                      })}
+                    >
+                      Save busy mode
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="busy-action-btn"
+                      disabled={!settings.busyMode}
+                      onClick={() => void saveSettings({
+                        busyMode: false,
+                        acceptingOrders: true,
+                        busyEtaMinutes: 0,
+                      })}
+                    >
+                      Revoke busy mode
+                    </Button>
+                  </div>
+                </div>
               </div>
-              <div className="operations-field">
-                <Label>Busy ETA (minutes)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  value={settings.busyEtaMinutes}
-                  onChange={(e) => setSettings({ ...settings, busyEtaMinutes: Math.max(0, Number(e.target.value) || 0) })}
-                />
-                {busyCountdownSec != null ? (
-                  <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
-                    Countdown: {formatCountdown(busyCountdownSec)}
-                  </span>
-                ) : null}
-              </div>
-              <div className="operations-field">
-                <Label>Pause message</Label>
-                <Textarea className="" value={settings.pauseMessage} onChange={(e) => setSettings({ ...settings, pauseMessage: e.target.value })} />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%' }}>
-                <Button style={{ width: '100%' }} onClick={() => settings && void saveSettings({
-                  acceptingOrders: (Math.round(Number(settings.busyEtaMinutes) || 0) <= 0),
-                  busyMode: (Math.round(Number(settings.busyEtaMinutes) || 0) > 0),
-                  busyEtaMinutes: Math.max(0, Math.round(Number(settings.busyEtaMinutes) || 0)),
-                  pauseMessage: settings.pauseMessage,
-                  dailyDigestEnabled: settings.dailyDigestEnabled,
-                })}>Save busy mode</Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  style={{ width: '100%' }}
-                  disabled={!settings.busyMode}
-                  onClick={() => void saveSettings({
-                    busyMode: false,
-                    acceptingOrders: true,
-                    busyEtaMinutes: 0,
-                  })}
-                >
-                  Revoke busy mode
-                </Button>
-              </div>
-            </div>
+            </section>
           ) : null}
         </TabsContent>
 
         {!staffMode ? (
           <TabsContent value="branches">
-            <div className="operations-panel">
-              <p className="text-sm text-muted-foreground" style={{ marginBottom: 16 }}>
-                Create another location under this business. New branches start with an empty catalog.
-                Invite a Branch Manager under Roles while switched into that branch — they sign in with the same portal login after setting their password from the invite email.
-              </p>
-
-              <div style={{ display: 'grid', gap: 12, marginBottom: 24 }}>
-                {branches.map((branch) => (
-                  <div
-                    key={branch.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      padding: '12px 14px',
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
-                    }}
-                  >
-                    <div>
-                      <strong>{branch.branchLabel}</strong>
-                      {branch.primary ? (
-                        <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--muted-foreground)' }}>Main</span>
-                      ) : null}
-                      <div style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>{branch.name}</div>
-                      {branch.address ? (
-                        <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{branch.address}</div>
-                      ) : null}
-                      <div style={{ fontSize: 11, fontFamily: 'monospace', marginTop: 4 }}>{branch.id}</div>
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'stretch' }}>
-                      {!branch.primary ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={buildingCatalogFor === branch.id}
-                          onClick={() => void buildCatalog(branch.id)}
-                        >
-                          {buildingCatalogFor === branch.id ? 'Building…' : 'Build catalog'}
-                        </Button>
-                      ) : null}
-                    </div>
+            <section className="branches-page">
+              <header className="branches-header">
+                <div className="branches-title">
+                  <Store size={18} />
+                  <div>
+                    <h2>Branches</h2>
+                    <p>Locations under this business. Switch branches from the sidebar profile menu.</p>
                   </div>
-                ))}
+                </div>
+                <span className="branches-count">{branches.length} location{branches.length === 1 ? '' : 's'}</span>
+              </header>
+
+              <div className="branches-grid">
+                {branches.length === 0 ? (
+                  <div className="branches-empty">
+                    <Building2 size={22} />
+                    <p>No branches loaded yet.</p>
+                  </div>
+                ) : (
+                  branches.map((branch) => (
+                    <article
+                      key={branch.id}
+                      className={`branches-card${branch.primary ? ' branches-card--primary' : ''}`}
+                    >
+                      <div className="branches-card-top">
+                        <div className="branches-card-icon">
+                          <Building2 size={16} />
+                        </div>
+                        <div className="branches-card-heading">
+                          <div className="branches-card-name-row">
+                            <h3>{branch.branchLabel}</h3>
+                            {branch.primary ? <span className="branches-pill">Main</span> : null}
+                          </div>
+                          <p>{branch.name}</p>
+                        </div>
+                      </div>
+
+                      <div className="branches-card-meta">
+                        {branch.address ? (
+                          <div>
+                            <MapPin size={13} />
+                            <span>{branch.address}</span>
+                          </div>
+                        ) : (
+                          <div className="branches-card-meta-muted">
+                            <MapPin size={13} />
+                            <span>No address set</span>
+                          </div>
+                        )}
+                        {branch.phone ? (
+                          <div>
+                            <Phone size={13} />
+                            <span>{branch.phone}</span>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {!branch.primary ? (
+                        <div className="branches-card-actions">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8"
+                            disabled={buildingCatalogFor === branch.id}
+                            onClick={() => void buildCatalog(branch.id)}
+                          >
+                            {buildingCatalogFor === branch.id ? 'Building…' : 'Build catalog from Main'}
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="branches-card-note">Primary location · catalog source for new branches</p>
+                      )}
+                    </article>
+                  ))
+                )}
               </div>
 
-              <div className="operations-field">
-                <Label>Branch display name</Label>
-                <Input value={branchName} onChange={(e) => setBranchName(e.target.value)} placeholder="Koddly Kololo" />
+              <div className="branches-create">
+                <div className="branches-create-head">
+                  <div>
+                    <h3>Add a branch</h3>
+                    <p>
+                      New branches start with an empty catalog. Invite a Branch Manager under Roles after switching into that branch.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="branches-create-grid">
+                  <div className="operations-field">
+                    <Label>Branch display name</Label>
+                    <Input value={branchName} onChange={(e) => setBranchName(e.target.value)} placeholder="Koddly Kololo" />
+                  </div>
+                  <div className="operations-field">
+                    <Label>Branch label</Label>
+                    <Input value={branchLabel} onChange={(e) => setBranchLabel(e.target.value)} placeholder="Kololo" />
+                  </div>
+                  <div className="operations-field">
+                    <Label>Address (optional)</Label>
+                    <Input value={branchAddress} onChange={(e) => setBranchAddress(e.target.value)} placeholder="Street, city" />
+                  </div>
+                  <div className="operations-field">
+                    <Label>Phone (optional)</Label>
+                    <Input value={branchPhone} onChange={(e) => setBranchPhone(e.target.value)} placeholder="07XX XXX XXX" />
+                  </div>
+                </div>
+
+                <Button className="branches-create-btn" disabled={creatingBranch} onClick={() => void createBranch()}>
+                  <Plus size={15} />
+                  {creatingBranch ? 'Creating…' : 'Create branch'}
+                </Button>
               </div>
-              <div className="operations-field">
-                <Label>Branch label</Label>
-                <Input value={branchLabel} onChange={(e) => setBranchLabel(e.target.value)} placeholder="Kololo" />
-              </div>
-              <div className="operations-field">
-                <Label>Address (optional)</Label>
-                <Input value={branchAddress} onChange={(e) => setBranchAddress(e.target.value)} />
-              </div>
-              <div className="operations-field">
-                <Label>Phone (optional)</Label>
-                <Input value={branchPhone} onChange={(e) => setBranchPhone(e.target.value)} />
-              </div>
-              <Button disabled={creatingBranch} onClick={() => void createBranch()}>
-                {creatingBranch ? 'Creating…' : 'Create branch'}
-              </Button>
-            </div>
+            </section>
           </TabsContent>
         ) : null}
       </Tabs>

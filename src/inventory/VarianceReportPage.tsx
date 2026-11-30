@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { BarChart3 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,17 +49,23 @@ export function VarianceReportPage({ businessId }: { businessId: string }) {
   const underUsed = rows ? rows.filter(r => r.varianceQty < 0) : []
 
   return (
-    <section className="inventory-page space-y-4">
-      <div>
-        <h3 className="font-semibold text-sm mb-1">Variance report</h3>
-        <p className="text-xs text-muted-foreground">
-          Compares actual stock consumed to theoretical consumption based on recipes and paid orders.
-          A positive variance means more was used than expected — check for waste, portioning, or recording gaps.
-        </p>
-      </div>
+    <section className="inventory-page">
+      <header className="branches-header">
+        <div className="branches-title">
+          <BarChart3 size={18} />
+          <div>
+            <h2>Variance report</h2>
+            <p>
+              Compare actual stock used to recipe-based expectations. Positive means more was used than planned.
+            </p>
+          </div>
+        </div>
+        {rows ? (
+          <span className="branches-count">{rows.length} ingredient{rows.length === 1 ? '' : 's'}</span>
+        ) : null}
+      </header>
 
-      {/* Date range picker */}
-      <div className="flex flex-wrap gap-3 items-end">
+      <div className="inv-filters">
         <div className="grid gap-1.5">
           <Label>From</Label>
           <DatePicker value={from} onChange={setFrom} max={to} placeholder="Start date" />
@@ -82,23 +89,26 @@ export function VarianceReportPage({ businessId }: { businessId: string }) {
 
       {rows !== null && rows.length > 0 && (
         <>
-          {/* Summary cards */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: 'Ingredients tracked', value: String(rows.length) },
-              { label: 'Over-used items', value: String(overUsed.length), warn: overUsed.length > 0 },
-              { label: 'Under-used items', value: String(underUsed.length) },
-              { label: 'Total variance cost', value: ugx(totalVarianceCost), warn: totalVarianceCost > 0 },
-            ].map(c => (
-              <div key={c.label} className="rounded-md border p-3">
-                <p className="text-xs text-muted-foreground">{c.label}</p>
-                <p className={`text-lg font-bold mt-0.5 ${c.warn ? 'text-amber-600' : ''}`}>{c.value}</p>
-              </div>
-            ))}
+          <div className="metric-grid overview-metric-grid" aria-label="Variance summary">
+            <div>
+              <span>INGREDIENTS</span>
+              <strong>{rows.length}</strong>
+            </div>
+            <div>
+              <span>OVER-USED</span>
+              <strong className={overUsed.length > 0 ? 'inv-tone-warn' : undefined}>{overUsed.length}</strong>
+            </div>
+            <div>
+              <span>UNDER-USED</span>
+              <strong>{underUsed.length}</strong>
+            </div>
+            <div>
+              <span>VARIANCE COST</span>
+              <strong className={totalVarianceCost > 0 ? 'inv-tone-warn' : undefined}>{ugx(totalVarianceCost)}</strong>
+            </div>
           </div>
 
-          {/* Full table */}
-          <div className="rounded-md border overflow-x-auto">
+          <div className="inv-card overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -116,8 +126,10 @@ export function VarianceReportPage({ businessId }: { businessId: string }) {
                   const isOver  = r.varianceQty > 0.001
                   const isUnder = r.varianceQty < -0.001
                   return (
-                    <TableRow key={r.ingredientId}
-                      className={isOver ? 'bg-amber-50/40' : isUnder ? 'bg-blue-50/30' : ''}>
+                    <TableRow
+                      key={r.ingredientId}
+                      className={isOver ? 'inv-row-warn' : isUnder ? 'inv-row-info' : ''}
+                    >
                       <TableCell className="font-medium">{r.ingredientName}</TableCell>
                       <TableCell className="text-right text-muted-foreground">
                         {fmtQty(r.receivedQty, r.unit)}
@@ -133,17 +145,23 @@ export function VarianceReportPage({ businessId }: { businessId: string }) {
                       </TableCell>
                       <TableCell className="text-right">
                         {isOver || isUnder ? (
-                          <Badge variant="secondary"
-                            className={isOver ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'}>
+                          <Badge
+                            variant="secondary"
+                            className={isOver ? 'inv-badge-warn' : 'inv-badge-ok'}
+                          >
                             {isOver ? '+' : ''}{fmtQty(r.varianceQty, r.unit)}
                           </Badge>
                         ) : (
-                          <span className="text-emerald-600 text-xs">✓ On target</span>
+                          <span className="inv-tone-ok text-xs">On target</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right font-medium">
                         {r.varianceCost !== 0
-                          ? <span className={isOver ? 'text-amber-600' : 'text-blue-600'}>{ugx(r.varianceCost)}</span>
+                          ? (
+                            <span className={isOver ? 'inv-tone-warn' : 'inv-tone-ok'}>
+                              {ugx(r.varianceCost)}
+                            </span>
+                          )
                           : '—'}
                       </TableCell>
                     </TableRow>
@@ -154,8 +172,8 @@ export function VarianceReportPage({ businessId }: { businessId: string }) {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Positive variance (amber) = used more than recipes suggest. Negative (blue) = used less than expected.
-            Both indicate recording or portioning issues worth investigating.
+            Positive variance = used more than recipes suggest. Negative = used less than expected.
+            Both can mean recording or portioning issues worth checking.
           </p>
         </>
       )}

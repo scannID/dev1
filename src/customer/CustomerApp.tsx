@@ -27,6 +27,7 @@ import { DoneStep } from './steps/DoneStep'
 import { MenuStep } from './steps/MenuStep'
 import { StayStep } from './steps/StayStep'
 import { PayStep, type SplitShareDraft } from './steps/PayStep'
+import { normalizeSharesToTotal } from './splitValidation'
 import { WaitingStep, type SplitShareLive } from './steps/WaitingStep'
 import { StayBookedStep } from './steps/StayBookedStep'
 import { OrderTrackingPanel } from './OrderTrackingPanel'
@@ -894,14 +895,8 @@ export default function CustomerApp({
 
     // Normalize share amounts to sum exactly to orderTotal.
     // The frontend may have calculated against a slightly different total
-    // (e.g. pre-order fee estimate vs actual). Last share absorbs the diff.
-    const rawSum = shares.reduce((s, sh) => s + sh.amount, 0)
-    const diff = orderTotal - rawSum
-    const normalizedShares = shares.map((sh, i) =>
-      i === shares.length - 1
-        ? { ...sh, amount: Math.max(1, sh.amount + diff) }
-        : sh,
-    )
+    // (e.g. pre-order fee estimate vs actual). Primary splitter absorbs the diff.
+    const normalizedShares = normalizeSharesToTotal(shares, orderTotal)
 
     const created = await operationsApi.createPublicCustomSplits(publicId, {
       shares: normalizedShares.map((share) => ({

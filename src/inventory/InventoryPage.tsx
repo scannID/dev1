@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, Warehouse } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -135,6 +135,23 @@ export function InventoryPage({
 
   return (
     <section className="inventory-page">
+      <header className="branches-header">
+        <div className="branches-title">
+          <Warehouse size={18} />
+          <div>
+            <h2>Stock</h2>
+            <p>Track ingredients, recipes, and stock movements for this branch.</p>
+          </div>
+        </div>
+        {(summary?.lowStockCount ?? 0) > 0 ? (
+          <span className="busy-status-pill busy-status-pill--active">
+            {summary?.lowStockCount} low stock
+          </span>
+        ) : (
+          <span className="branches-count">{summary?.ingredientCount ?? 0} ingredients</span>
+        )}
+      </header>
+
       <div className="inventory-metrics-row">
         <div className="metric-grid overview-metric-grid" aria-label="Inventory summary">
           <div>
@@ -147,7 +164,7 @@ export function InventoryPage({
           </div>
           <div>
             <span>LOW STOCK</span>
-            <strong style={{ color: (summary?.lowStockCount ?? 0) > 0 ? '#b45309' : undefined }}>
+            <strong className={(summary?.lowStockCount ?? 0) > 0 ? 'inv-tone-warn' : undefined}>
               {summary?.lowStockCount ?? '—'}
             </strong>
           </div>
@@ -289,7 +306,7 @@ function StockTab({
                               <span className="text-muted-foreground ml-1">· Reorder: {fmtQty(Number(item.reorderQty), item.unit)}</span>
                             )}
                             {(item as any).needsReorder && (
-                              <Badge variant="outline" className="ml-1 text-amber-600 border-amber-300 bg-amber-50">Reorder</Badge>
+                              <Badge variant="outline" className="ml-1 inv-badge-warn">Reorder</Badge>
                             )}
                           </div>
                         ) : (
@@ -685,34 +702,22 @@ function RecipesTab({
                 Sell <strong>{ugx(meta.sellPrice)}</strong>
               </span>
               <span>
-                Est. cost <strong style={{ color: isLoss ? '#b91c1c' : undefined }}>{ugx(cost)}</strong>
+                Est. cost <strong className={isLoss ? 'inv-tone-danger' : undefined}>{ugx(cost)}</strong>
               </span>
               <span>
                 Margin{' '}
-                <strong style={{ color: isLoss ? '#b91c1c' : isLow ? '#b45309' : '#059669' }}>
+                <strong className={isLoss ? 'inv-tone-danger' : isLow ? 'inv-tone-warn' : 'inv-tone-ok'}>
                   {margin !== null ? `${margin}%` : '—'}
                 </strong>
               </span>
               {isLoss && (
-                <span style={{
-                  gridColumn: '1 / -1',
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '8px 12px', borderRadius: 8,
-                  background: '#fef2f2', border: '1px solid #fecaca',
-                  color: '#b91c1c', fontSize: 12, fontWeight: 600,
-                }}>
-                  ⚠ You are selling this dish at a loss of {ugx(Math.abs(profit))} per portion.
+                <span className="inv-alert inv-alert--danger">
+                  You are selling this dish at a loss of {ugx(Math.abs(profit))} per portion.
                   Raise the menu price or reduce ingredient quantities.
                 </span>
               )}
               {isLow && (
-                <span style={{
-                  gridColumn: '1 / -1',
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '8px 12px', borderRadius: 8,
-                  background: '#fffbeb', border: '1px solid #fed7aa',
-                  color: '#92400e', fontSize: 12, fontWeight: 600,
-                }}>
+                <span className="inv-alert inv-alert--warn">
                   Low margin — only {margin}% profit on this dish.
                 </span>
               )}
@@ -816,8 +821,8 @@ function RecipesTab({
                     )}
                     {/* Custom conversion hint for cross-family units */}
                     {ing && effectiveUnit && !compatibleUnits.includes(effectiveUnit) && (
-                      <p style={{ margin: 0, fontSize: 11, color: '#b45309' }}>
-                        ⚠ Unit mismatch — add a custom conversion in Inventory settings
+                      <p className="inv-tone-warn" style={{ margin: 0, fontSize: 11 }}>
+                        Unit mismatch — add a custom conversion in Inventory settings
                       </p>
                     )}
                   </div>

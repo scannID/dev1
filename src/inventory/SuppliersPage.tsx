@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, Pencil, Search } from 'lucide-react'
+import { Plus, Pencil, Search, ShoppingCart } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -88,7 +88,18 @@ export function SuppliersPage({ businessId }: { businessId: string }) {
 
   return (
     <section className="inventory-page">
-      <div className="inventory-page-toolbar" style={{ marginBottom: 16 }}>
+      <header className="branches-header">
+        <div className="branches-title">
+          <ShoppingCart size={18} />
+          <div>
+            <h2>Suppliers</h2>
+            <p>Vendor contacts linked to ingredients and purchase orders.</p>
+          </div>
+        </div>
+        <span className="branches-count">{suppliers.length} supplier{suppliers.length === 1 ? '' : 's'}</span>
+      </header>
+
+      <div className="inventory-page-toolbar">
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input placeholder="Search suppliers…" value={search}
@@ -104,7 +115,7 @@ export function SuppliersPage({ businessId }: { businessId: string }) {
       ) : filtered.length === 0 ? (
         <p className="text-sm text-muted-foreground">No suppliers yet. Add your first supplier to link them to ingredients and purchase orders.</p>
       ) : (
-        <div className="rounded-md border">
+        <div className="inv-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -125,7 +136,7 @@ export function SuppliersPage({ businessId }: { businessId: string }) {
                   <TableCell>{s.email || '—'}</TableCell>
                   <TableCell>
                     <Badge variant={s.active ? 'secondary' : 'outline'}
-                      className={s.active ? 'bg-emerald-50 text-emerald-700' : 'text-muted-foreground'}>
+                      className={s.active ? 'inv-badge-ok' : 'inv-badge-muted'}>
                       {s.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
