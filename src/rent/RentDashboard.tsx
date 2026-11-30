@@ -24,6 +24,7 @@ import type {
 import AddPropertyModal from './AddPropertyModal'
 import AddTenantModal from './AddTenantModal'
 import { BroadcastPanel } from './BroadcastPanel'
+import { rewriteLocalScanUrl } from '../lib/scanBase'
 
 // ── RED sparkline animation for vacant units ──────────────────────────────────────
 const style = document.createElement('style')
@@ -207,8 +208,10 @@ function QRCodePanel({
   const [genError, setGenError] = useState<string | null>(null)
   const qrCodeRef = useRef<QRCodeStyling | null>(null)
 
+  const scanUrl = rewriteLocalScanUrl(url)
+
   useEffect(() => {
-    if (!url) {
+    if (!scanUrl) {
       setDataUrl(null)
       setGenError('No QR URL')
       return
@@ -221,7 +224,7 @@ function QRCodePanel({
       const qrCode = new QRCodeStyling({
         width: Math.max(size, 400),
         height: Math.max(size, 400),
-        data: url,
+        data: scanUrl,
         margin: 10,
         qrOptions: {
           errorCorrectionLevel: 'M',
@@ -273,14 +276,14 @@ function QRCodePanel({
     return () => {
       qrCodeRef.current = null
     }
-  }, [url, size])
+  }, [scanUrl, size])
 
   function handlePrint() {
     if (!dataUrl) return
     const w = window.open('', '_blank')
     if (!w) return
     w.document.write(
-      `<html><head><title>QR — ${label}</title><style>body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;gap:12px;}img{width:260px;height:260px;}p{margin:0;font-size:14px;color:#111;}small{font-size:12px;color:#6b7280;word-break:break-all;max-width:280px;text-align:center;}</style></head><body><p><strong>${label}</strong></p>${sublabel ? `<p style="font-size:13px;color:#6b7280">${sublabel}</p>` : ''}<img src="${dataUrl}" alt="QR code" /><small>${url}</small><script>window.onload=()=>{window.print();window.close()}</scr` + `ipt></body></html>`,
+      `<html><head><title>QR — ${label}</title><style>body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;gap:12px;}img{width:260px;height:260px;}p{margin:0;font-size:14px;color:#111;}small{font-size:12px;color:#6b7280;word-break:break-all;max-width:280px;text-align:center;}</style></head><body><p><strong>${label}</strong></p>${sublabel ? `<p style="font-size:13px;color:#6b7280">${sublabel}</p>` : ''}<img src="${dataUrl}" alt="QR code" /><small>${scanUrl}</small><script>window.onload=()=>{window.print();window.close()}</scr` + `ipt></body></html>`,
     )
     w.document.close()
   }
@@ -2071,29 +2074,58 @@ function UnitSheet({
 
 // ── MaintenanceTab ────────────────────────────────────────────────────────────
 
-function MaintenanceTab({ allDashboards }: { allDashboards: PropertyDashboard[] }) {
+function MaintenanceTab({
+  properties,
+}: {
+  properties: { id: string; name: string }[]
+}) {
   const [byProp, setByProp] = useState<Record<string, MaintenanceRequest[]>>({})
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const propertyKey = properties.map((p) => p.id).join(',')
 
   useEffect(() => {
-    if (allDashboards.length === 0) return
+    if (properties.length === 0) {
+      setByProp({})
+      setLoading(false)
+      return
+    }
+    let cancelled = false
     setLoading(true)
+    setLoadError(null)
     Promise.all(
-      allDashboards.map((pd) =>
-        rentDashboardApi.listMaintenance(pd.property.id)
-          .then((items) => ({ id: pd.property.id, items }))
-          .catch(() => ({ id: pd.property.id, items: [] as MaintenanceRequest[] }))
+      properties.map((p) =>
+        rentDashboardApi.listMaintenance(p.id)
+          .then((items) => ({ id: p.id, items, ok: true as const }))
+          .catch((err) => ({
+            id: p.id,
+            items: [] as MaintenanceRequest[],
+            ok: false as const,
+            message: err instanceof Error ? err.message : 'Failed to load',
+          }))
       )
     ).then((results) => {
+      if (cancelled) return
       const map: Record<string, MaintenanceRequest[]> = {}
+      const failures = results.filter((r) => !r.ok)
       results.forEach(({ id, items }) => { map[id] = items })
       setByProp(map)
-    }).finally(() => setLoading(false))
-  }, [allDashboards.map((pd) => pd.property.id).join(',')])
+      if (failures.length > 0) {
+        setLoadError(failures[0]?.message ?? 'Could not load maintenance requests')
+      }
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [propertyKey])
 
-  const allRequests = allDashboards.flatMap((pd) =>
-    (byProp[pd.property.id] ?? []).map((r) => ({ ...r, propName: pd.property.name }))
+  const nameById = Object.fromEntries(properties.map((p) => [p.id, p.name]))
+  const allRequests = properties.flatMap((p) =>
+    (byProp[p.id] ?? []).map((r) => ({
+      ...r,
+      propName: r.propertyName || nameById[p.id] || p.name,
+    }))
   ).sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime())
 
   async function handleStatus(propId: string, reqId: string, status: string) {
@@ -2129,13 +2161,50 @@ function MaintenanceTab({ allDashboards }: { allDashboards: PropertyDashboard[] 
       <div className="overflow-hidden rounded-xl border border-border bg-card" style={{ padding: '60px 20px', textAlign: 'center' }}>
         <Wrench size={32} style={{ opacity: 0.2, display: 'block', margin: '0 auto 12px' }} />
         <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>No requests yet</p>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>Tenant maintenance requests will appear here.</p>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted-foreground)' }}>
+          {loadError ?? 'Tenant maintenance requests will appear here.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            // Force reload by tweaking key via state bump through propertyKey dependency —
+            // remount is simpler: clear and re-fetch.
+            setLoading(true)
+            setLoadError(null)
+            Promise.all(
+              properties.map((p) =>
+                rentDashboardApi.listMaintenance(p.id)
+                  .then((items) => ({ id: p.id, items, ok: true as const }))
+                  .catch((err) => ({
+                    id: p.id,
+                    items: [] as MaintenanceRequest[],
+                    ok: false as const,
+                    message: err instanceof Error ? err.message : 'Failed to load',
+                  }))
+              )
+            ).then((results) => {
+              const map: Record<string, MaintenanceRequest[]> = {}
+              const failures = results.filter((r) => !r.ok)
+              results.forEach(({ id, items }) => { map[id] = items })
+              setByProp(map)
+              if (failures.length > 0) {
+                setLoadError(failures[0]?.message ?? 'Could not load maintenance requests')
+              }
+            }).finally(() => setLoading(false))
+          }}
+          style={{ ...btnSecondaryStyle, fontSize: 12, padding: '6px 12px' }}
+        >
+          Refresh
+        </button>
       </div>
     )
   }
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
+      {loadError && (
+        <p className="scanny-error" style={{ margin: 0, padding: '10px 16px' }}>{loadError}</p>
+      )}
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent border-b border-border">
@@ -4348,13 +4417,17 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   // ── Maintenance tab ───────────────────────────────────────────────────────
 
   function renderMaintenance() {
+    const properties = portfolio.length > 0
+      ? portfolio.map((p) => ({ id: p.propertyId, name: p.propertyName }))
+      : (allDashboards.length > 0 ? allDashboards : (dashboard ? [dashboard] : []))
+          .map((pd) => ({ id: pd.property.id, name: pd.property.name }))
     return (
       <div>
         <div style={{ marginBottom: 16 }}>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Maintenance</h1>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>Tenant repair requests across all properties</p>
         </div>
-        <MaintenanceTab allDashboards={allDashboards.length > 0 ? allDashboards : (dashboard ? [dashboard] : [])} />
+        <MaintenanceTab properties={properties} />
       </div>
     )
   }

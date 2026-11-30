@@ -818,7 +818,8 @@ public class RentPaymentService {
         r.setSubmittedAt(Instant.now());
         r.setCreatedBy("tenant");
         maintenanceRepository.save(r);
-        return RentDtos.MaintenanceRequest.from(r);
+        return RentDtos.MaintenanceRequest.from(
+                maintenanceRepository.findByIdWithDetails(r.getId()).orElse(r));
     }
 
     /**

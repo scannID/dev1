@@ -8,12 +8,12 @@ import com.scanny.entity.RentUnit;
 import com.scanny.exception.ApiException;
 import com.scanny.model.enums.RentChargeStatus;
 import com.scanny.repository.RentChargeRepository;
-import com.scanny.repository.RentMaintenanceRepository;
 import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentUnitRepository;
 import com.scanny.service.RentAccountService;
 import com.scanny.service.RentChargeService;
 import com.scanny.service.LeaseService;
+import com.scanny.service.RentMaintenanceService;
 import com.scanny.service.RentPropertyService;
 import com.scanny.service.RentQrService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -74,7 +74,7 @@ public class RentDashboardController {
     private final RentChargeRepository chargeRepository;
     private final RentPaymentRepository paymentRepository;
     private final RentQrService rentQrService;
-    private final RentMaintenanceRepository maintenanceRepository;
+    private final RentMaintenanceService maintenanceService;
 
     @Value("${scanny.customer-url}")
     private String customerUrl;
@@ -88,7 +88,7 @@ public class RentDashboardController {
             RentChargeRepository chargeRepository,
             RentPaymentRepository paymentRepository,
             RentQrService rentQrService,
-            RentMaintenanceRepository maintenanceRepository) {
+            RentMaintenanceService maintenanceService) {
         this.accountService = accountService;
         this.propertyService = propertyService;
         this.chargeService = chargeService;
@@ -97,7 +97,7 @@ public class RentDashboardController {
         this.chargeRepository = chargeRepository;
         this.paymentRepository = paymentRepository;
         this.rentQrService = rentQrService;
-        this.maintenanceRepository = maintenanceRepository;
+        this.maintenanceService = maintenanceService;
     }
 
     // ── Auth resolution ───────────────────────────────────────────────────────
@@ -482,8 +482,7 @@ public class RentDashboardController {
             @org.springframework.web.bind.annotation.RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
             @org.springframework.web.bind.annotation.PathVariable String propertyId) {
         resolveAccount(jwt, accessKey); // auth check
-        return maintenanceRepository.findByPropertyIdOrderBySubmittedAtDesc(propertyId)
-                .stream().map(RentDtos.MaintenanceRequest::from).toList();
+        return maintenanceService.listForProperty(propertyId);
     }
 
     @org.springframework.web.bind.annotation.PostMapping("/properties/{propertyId}/maintenance/{requestId}/status")
@@ -494,12 +493,6 @@ public class RentDashboardController {
             @org.springframework.web.bind.annotation.PathVariable String requestId,
             @org.springframework.web.bind.annotation.RequestBody RentDtos.UpdateMaintenanceStatusRequest req) {
         resolveAccount(jwt, accessKey);
-        var r = maintenanceRepository.findById(requestId)
-                .orElseThrow(() -> new ApiException(404, "Request not found"));
-        if (!r.getProperty().getId().equals(propertyId)) throw new ApiException(403, "Forbidden");
-        r.setStatus(req.status());
-        if ("RESOLVED".equals(req.status()) && r.getResolvedAt() == null) r.setResolvedAt(java.time.Instant.now());
-        maintenanceRepository.save(r);
-        return RentDtos.MaintenanceRequest.from(r);
+        return maintenanceService.updateStatus(propertyId, requestId, req.status());
     }
 }

@@ -32,6 +32,23 @@ function isLocalHostname(hostname: string): boolean {
   )
 }
 
+/**
+ * Rewrite localhost / private-LAN QR payloads to the current phone-openable origin.
+ * Keeps path/query/hash so /rent/pay/:token stays intact.
+ */
+export function rewriteLocalScanUrl(url: string): string {
+  if (!url) return url
+  try {
+    const parsed = new URL(url)
+    if (isLocalHostname(parsed.hostname)) {
+      return `${scanBaseOrigin()}${parsed.pathname}${parsed.search}${parsed.hash}`
+    }
+    return url
+  } catch {
+    return url
+  }
+}
+
 /** Paid ticket QR must be a phone-openable gate URL (never a hardcoded LAN IP). */
 export function buildTicketGateUrl(qrPayload: string): string {
   const payload = qrPayload.trim()
