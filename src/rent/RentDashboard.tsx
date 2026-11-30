@@ -1,6 +1,6 @@
 ﻿import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import QRCodeStyling from 'qr-code-styling'
-import { Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, DollarSign, FileText, Home, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, Minimize2, Moon, Plus, Search, SlidersHorizontal, Sun, Users, Wallet, Wrench, X } from 'lucide-react'
+import { Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, DollarSign, FileText, Home, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, Minimize2, Moon, Plus, Search, SlidersHorizontal, Sun, Users, Wallet, Wrench, X } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip } from 'recharts'
 import { rentDashboardApi } from './api'
 import { logoutRentManager } from '../keycloak'
@@ -378,6 +378,45 @@ const fieldInputStyle: React.CSSProperties = {
   color: 'var(--foreground)',
   fontFamily: 'inherit',
   outline: 'none',
+}
+
+/** Bordered shell for selects — chevron sits inside this box. */
+const fieldSelectWrapStyle: React.CSSProperties = {
+  position: 'relative',
+  width: '100%',
+  boxSizing: 'border-box',
+  border: '1.5px solid var(--border)',
+  borderRadius: 8,
+  background: 'var(--card)',
+  overflow: 'hidden',
+}
+
+/** Borderless select inside the shell (native arrow hidden). */
+const fieldSelectStyle: React.CSSProperties = {
+  width: '100%',
+  boxSizing: 'border-box',
+  appearance: 'none',
+  WebkitAppearance: 'none',
+  border: 'none',
+  outline: 'none',
+  background: 'transparent',
+  backgroundImage: 'none',
+  color: 'var(--foreground)',
+  fontFamily: 'inherit',
+  fontSize: 14,
+  padding: '9px 40px 9px 11px',
+  margin: 0,
+  cursor: 'pointer',
+}
+
+const selectChevronStyle: React.CSSProperties = {
+  position: 'absolute',
+  right: 12,
+  top: '50%',
+  transform: 'translateY(-50%)',
+  color: 'var(--muted-foreground)',
+  pointerEvents: 'none',
+  display: 'block',
 }
 
 const fieldLabelStyle: React.CSSProperties = {
@@ -1152,11 +1191,14 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
             </div>
             <label style={{ display: 'grid', gap: 6 }}>
               <span style={fieldLabelStyle}>Late fee type</span>
-              <select className="scanny-select" value={feeLateFeeType} onChange={(e) => { setFeeLateFeeType(e.target.value); setFeeLateFeeAmount('0') }} style={fieldInputStyle} disabled={savingFees}>
-                <option value="NONE">None — no late fee</option>
-                <option value="FLAT">Flat amount (UGX)</option>
-                <option value="PERCENT">Percentage of rent</option>
-              </select>
+              <div style={fieldSelectWrapStyle}>
+                <select value={feeLateFeeType} onChange={(e) => { setFeeLateFeeType(e.target.value); setFeeLateFeeAmount('0') }} style={fieldSelectStyle} disabled={savingFees}>
+                  <option value="NONE">None — no late fee</option>
+                  <option value="FLAT">Flat amount (UGX)</option>
+                  <option value="PERCENT">Percentage of rent</option>
+                </select>
+                <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
+              </div>
             </label>
             {feeLateFeeType !== 'NONE' && (
               <label style={{ display: 'grid', gap: 6 }}>
@@ -1249,11 +1291,14 @@ function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId:
             </label>
             <label style={{ display: 'grid' }}>
               <span style={fieldLabelStyle}>Role</span>
-              <select className="scanny-select" value={grantRole} onChange={(e) => setGrantRole(e.target.value)} style={fieldInputStyle} disabled={grantingAccess}>
-                <option value="MANAGER">Manager</option>
-                <option value="OWNER_MANAGER">Owner manager</option>
-                <option value="OWNER">Owner</option>
-              </select>
+              <div style={fieldSelectWrapStyle}>
+                <select value={grantRole} onChange={(e) => setGrantRole(e.target.value)} style={fieldSelectStyle} disabled={grantingAccess}>
+                  <option value="MANAGER">Manager</option>
+                  <option value="OWNER_MANAGER">Owner manager</option>
+                  <option value="OWNER">Owner</option>
+                </select>
+                <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
+              </div>
             </label>
             {grantError && <p className="scanny-error">{grantError}</p>}
             {grantOk && <p className="scanny-hint scanny-hint-ok">Access granted.</p>}
@@ -2032,16 +2077,33 @@ function UnitSheet({
 
 // ── MaintenanceTab ────────────────────────────────────────────────────────────
 
+function isOpenMaintenance(status: string) {
+  return status === 'OPEN' || status === 'IN_PROGRESS'
+}
+
+function countOpenMaintenance(byProp: Record<string, MaintenanceRequest[]>) {
+  return Object.values(byProp).reduce(
+    (sum, items) => sum + items.filter((r) => isOpenMaintenance(r.status)).length,
+    0,
+  )
+}
+
 function MaintenanceTab({
   properties,
+  onOpenCountChange,
 }: {
   properties: { id: string; name: string }[]
+  onOpenCountChange?: (count: number) => void
 }) {
   const [byProp, setByProp] = useState<Record<string, MaintenanceRequest[]>>({})
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const propertyKey = properties.map((p) => p.id).join(',')
+
+  useEffect(() => {
+    onOpenCountChange?.(countOpenMaintenance(byProp))
+  }, [byProp, onOpenCountChange])
 
   useEffect(() => {
     if (properties.length === 0) {
@@ -2306,8 +2368,12 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [notifyingUnitId, setNotifyingUnitId] = useState<string | null>(null)
   const [notifyFlash, setNotifyFlash] = useState<string | null>(null)
+  const [maintenanceOpenCount, setMaintenanceOpenCount] = useState(0)
 
   const isMobile = useIsMobile()
+  const handleMaintenanceOpenCount = useCallback((count: number) => {
+    setMaintenanceOpenCount(count)
+  }, [])
 
   const notifyTenant = useCallback(async (row: {
     propId: string
@@ -2439,6 +2505,28 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     void loadAllDashboards()
   }, [loadAllDashboards])
 
+  // Keep the Maintenance sidebar badge up to date even when that tab isn't open.
+  useEffect(() => {
+    if (portfolio.length === 0) {
+      setMaintenanceOpenCount(0)
+      return
+    }
+    let cancelled = false
+    Promise.all(
+      portfolio.map((p) =>
+        rentDashboardApi.listMaintenance(p.propertyId)
+          .then((items) => items)
+          .catch(() => [] as MaintenanceRequest[]),
+      ),
+    ).then((lists) => {
+      if (cancelled) return
+      setMaintenanceOpenCount(
+        lists.reduce((sum, items) => sum + items.filter((r) => isOpenMaintenance(r.status)).length, 0),
+      )
+    })
+    return () => { cancelled = true }
+  }, [portfolio])
+
   // Reset per-property unit pages when matrix filters change
   useEffect(() => {
     setPropertyUnitPages({})
@@ -2506,7 +2594,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     { key: 'units', label: 'Properties', icon: Building2, badge: portfolio.length },
     { key: 'tenants', label: 'Tenants', icon: Users },
     { key: 'rent', label: 'Rent', icon: Wallet },
-    { key: 'maintenance', label: 'Maintenance', icon: Wrench },
+    { key: 'maintenance', label: 'Maintenance', icon: Wrench, badge: maintenanceOpenCount },
     { key: 'leases', label: 'Leases', icon: FileText },
     { key: 'config', label: 'Config', icon: SlidersHorizontal },
   ]
@@ -4385,7 +4473,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Maintenance</h1>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>Tenant repair requests across all properties</p>
         </div>
-        <MaintenanceTab properties={properties} />
+        <MaintenanceTab properties={properties} onOpenCountChange={handleMaintenanceOpenCount} />
       </div>
     )
   }
@@ -4393,6 +4481,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   // ── Config tab state ──────────────────────────────────────────────────────
 
   const [configPropId, setConfigPropId] = useState<string | null>(null)
+  const [configSearch, setConfigSearch] = useState('')
   const [cfgName, setCfgName] = useState('')
   const [cfgAddress, setCfgAddress] = useState('')
   const [cfgCity, setCfgCity] = useState('')
@@ -4474,13 +4563,25 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     null
 
   useEffect(() => {
-    if (sidebarTab !== 'config' || !activeConfigPd) return
-    if (activeConfigPd.property.id !== configPropId) {
-      setConfigPropId(activeConfigPd.property.id)
+    if (sidebarTab !== 'config' || tabDashboards.length === 0) return
+    const q = configSearch.trim().toLowerCase()
+    const filtered = tabDashboards.filter((pd) => {
+      if (!q) return true
+      const prop = pd.property
+      return [prop.name, prop.city, prop.address, prop.ownerName]
+        .filter(Boolean)
+        .some((v) => v.toLowerCase().includes(q))
+    })
+    if (filtered.length === 0) return
+    const stillVisible = filtered.some((pd) => pd.property.id === configPropId)
+    if (!stillVisible) {
+      cfgSeededRef.current = null
+      setConfigPropId(filtered[0].property.id)
       return
     }
+    if (!activeConfigPd) return
     seedConfig(activeConfigPd)
-  }, [sidebarTab, activeConfigPd, configPropId])
+  }, [sidebarTab, activeConfigPd, configPropId, configSearch, tabDashboards])
 
   function renderConfig() {
     if (loading) return (
@@ -4488,175 +4589,450 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
         <DanceLoader label="Loading configuration…" size={100} />
       </div>
     )
-    if (!activeConfigPd) return <p style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>No properties found.</p>
-    const activePd = activeConfigPd
+
+    const searchQ = configSearch.trim().toLowerCase()
+    const filteredConfigProps = tabDashboards.filter((pd) => {
+      if (!searchQ) return true
+      const p = pd.property
+      return [p.name, p.city, p.address, p.ownerName]
+        .filter(Boolean)
+        .some((v) => v.toLowerCase().includes(searchQ))
+    })
+
+    // Keep selection valid against the filtered list; fall back to first match / overall first.
+    const activePd =
+      filteredConfigProps.find((pd) => pd.property.id === configPropId) ??
+      filteredConfigProps[0] ??
+      activeConfigPd
+
+    if (!activePd) {
+      return (
+        <div>
+          <div style={{ marginBottom: 20 }}>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Config</h1>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>
+              Property settings, fees and overdue timing
+            </p>
+          </div>
+          <div
+            className="overflow-hidden rounded-xl border border-border bg-card"
+            style={{ padding: '48px 20px', textAlign: 'center' }}
+          >
+            <Building2 size={28} style={{ opacity: 0.25, display: 'block', margin: '0 auto 10px' }} />
+            <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>No properties found</p>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>
+              Add a property first, then configure it here.
+            </p>
+          </div>
+        </div>
+      )
+    }
 
     const p = activePd.property
+    const sectionCard: React.CSSProperties = {
+      border: '1px solid var(--border)',
+      borderRadius: 14,
+      background: 'var(--card)',
+      padding: '18px 18px 16px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 14,
+    }
+    const sectionTitle: React.CSSProperties = {
+      margin: 0,
+      fontSize: 13,
+      fontWeight: 700,
+      color: 'var(--foreground)',
+      letterSpacing: '0.01em',
+    }
+    const sectionHint: React.CSSProperties = {
+      margin: '2px 0 0',
+      fontSize: 12,
+      color: 'var(--muted-foreground)',
+      lineHeight: 1.4,
+    }
 
     return (
-      <div>
-        <div style={{ marginBottom: 20 }}>
+      <div style={{ width: '100%' }}>
+        <div style={{ marginBottom: 18 }}>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Config</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>Property settings, fees and overdue timing</p>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>
+            Property settings, fees and overdue timing
+          </p>
         </div>
 
-        {/* Property selector when multiple properties */}
-        {tabDashboards.length > 1 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
-            {tabDashboards.map(pd => (
-              <button
-                key={pd.property.id}
-                type="button"
-                onClick={() => { setConfigPropId(pd.property.id); cfgSeededRef.current = null }}
+        {/* Search + property selector */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+            gap: 12,
+            marginBottom: 16,
+          }}
+          className="config-prop-toolbar"
+        >
+          <label style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+            <span style={fieldLabelStyle}>Search properties</span>
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={15}
                 style={{
-                  padding: '6px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: '1px solid',
-                  background: activePd.property.id === pd.property.id ? 'var(--primary)' : 'var(--card)',
-                  color: activePd.property.id === pd.property.id ? 'var(--primary-foreground)' : 'var(--foreground)',
-                  borderColor: activePd.property.id === pd.property.id ? 'var(--primary)' : 'var(--border)',
+                  position: 'absolute',
+                  left: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--muted-foreground)',
+                  pointerEvents: 'none',
+                }}
+              />
+              <input
+                className="scanny-input"
+                value={configSearch}
+                onChange={(e) => setConfigSearch(e.target.value)}
+                placeholder="Name, city, address, owner…"
+                style={{ ...fieldInputStyle, paddingLeft: 36, width: '100%' }}
+              />
+            </div>
+          </label>
+          <label style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+            <span style={fieldLabelStyle}>
+              Property
+              <span style={{ marginLeft: 6, fontWeight: 500, color: 'var(--muted-foreground)', textTransform: 'none', letterSpacing: 0 }}>
+                {filteredConfigProps.length} of {tabDashboards.length}
+              </span>
+            </span>
+            <div style={fieldSelectWrapStyle}>
+              <select
+                value={activePd.property.id}
+                onChange={(e) => {
+                  setConfigPropId(e.target.value)
+                  cfgSeededRef.current = null
+                  setCfgSaveOk(false)
+                  setCfgSaveError(null)
+                }}
+                style={fieldSelectStyle}
+                disabled={filteredConfigProps.length === 0}
+              >
+                {filteredConfigProps.length === 0 ? (
+                  <option value="">No matches</option>
+                ) : (
+                  filteredConfigProps.map((pd) => (
+                    <option key={pd.property.id} value={pd.property.id}>
+                      {pd.property.name}
+                      {pd.property.city ? ` · ${pd.property.city}` : ''}
+                    </option>
+                  ))
+                )}
+              </select>
+              <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
+            </div>
+          </label>
+        </div>
+
+        {filteredConfigProps.length === 0 ? (
+          <div
+            className="overflow-hidden rounded-xl border border-border bg-card"
+            style={{ padding: '40px 20px', textAlign: 'center' }}
+          >
+            <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>No properties match “{configSearch.trim()}”</p>
+            <button
+              type="button"
+              onClick={() => setConfigSearch('')}
+              style={{ ...btnSecondaryStyle, marginTop: 12, fontSize: 12, padding: '6px 12px' }}
+            >
+              Clear search
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Selected property strip + live summary */}
+            <div
+              style={{
+                ...sectionCard,
+                marginBottom: 14,
+                background: 'var(--muted)',
+                borderColor: 'transparent',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    Editing
+                  </p>
+                  <p style={{ margin: '4px 0 0', fontSize: 17, fontWeight: 800, color: 'var(--foreground)' }}>
+                    {p.name}
+                  </p>
+                  <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
+                    {[p.address, p.city].filter(Boolean).join(', ') || 'No address set'}
+                    {' · '}
+                    {p.currency}
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+                {[
+                  {
+                    label: 'Late fee',
+                    value:
+                      p.lateFeeType === 'FLAT'
+                        ? `${(p.lateFeeAmount || 0).toLocaleString()} UGX`
+                        : p.lateFeeType === 'PERCENT'
+                          ? `${((p.lateFeeAmount || 0) / 100).toFixed(2)}%`
+                          : 'None',
+                  },
+                  { label: 'Grace', value: `${p.gracePeriodDays || 0}d` },
+                  { label: 'Overdue', value: `${p.overdueAfterDays || 7}d` },
+                  {
+                    label: 'Platform fee',
+                    value: p.platformFeeOverride > 0 ? `${p.platformFeeOverride.toLocaleString()} UGX` : 'Default',
+                  },
+                ].map((s) => (
+                  <div
+                    key={s.label}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: 'var(--card)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <p style={{ margin: 0, fontSize: 10, color: 'var(--muted-foreground)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      {s.label}
+                    </p>
+                    <p style={{ margin: '4px 0 0', fontSize: 13, fontWeight: 700, color: 'var(--foreground)' }}>
+                      {s.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveConfig(e, activePd.property.id)}
+              style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, alignItems: 'stretch' }}
+              className="config-form-grid"
+            >
+              <div style={{ ...sectionCard, gridColumn: '1 / -1' }}>
+                <div>
+                  <p style={sectionTitle}>Property details</p>
+                  <p style={sectionHint}>Basic identity and owner payout details for this building.</p>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }} className="config-fields-3">
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Property name</span>
+                    <input className="scanny-input" value={cfgName} onChange={(e) => setCfgName(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>City</span>
+                    <input className="scanny-input" value={cfgCity} onChange={(e) => setCfgCity(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Address</span>
+                    <input className="scanny-input" value={cfgAddress} onChange={(e) => setCfgAddress(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Owner name</span>
+                    <input className="scanny-input" value={cfgOwnerName} onChange={(e) => setCfgOwnerName(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Owner MoMo number</span>
+                    <input className="scanny-input" value={cfgOwnerMomo} onChange={(e) => setCfgOwnerMomo(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Timezone</span>
+                    <input className="scanny-input" value={cfgTimezone} onChange={(e) => setCfgTimezone(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} placeholder="Africa/Kampala" />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Currency</span>
+                    <input className="scanny-input" value={p.currency} style={fieldInputStyle} disabled readOnly />
+                  </label>
+                </div>
+              </div>
+
+              <div style={{ ...sectionCard, height: '100%', boxSizing: 'border-box' }}>
+                <div>
+                  <p style={sectionTitle}>Payment settings</p>
+                  <p style={sectionHint}>Minimums, platform fee override, and partial payment rules.</p>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }} className="config-fields-2">
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Min payment amount (UGX)</span>
+                    <input className="scanny-input" type="number" min={0} value={cfgMinPayment} onChange={(e) => setCfgMinPayment(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>0 = no minimum floor</span>
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Platform fee override (UGX)</span>
+                    <input className="scanny-input" type="number" min={0} step={500} value={cfgPlatformOverride} onChange={(e) => setCfgPlatformOverride(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>0 = use platform default</span>
+                  </label>
+                </div>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    cursor: 'pointer',
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: '1px solid var(--border)',
+                    background: 'var(--muted)',
+                  }}
+                >
+                  <input type="checkbox" checked={cfgPartial} onChange={(e) => setCfgPartial(e.target.checked)} disabled={cfgSaving} style={{ width: 16, height: 16, marginTop: 2 }} />
+                  <div>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>Allow partial payments</span>
+                    <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.4 }}>
+                      Tenants can pay any amount between the minimum and the full balance.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              <div style={{ ...sectionCard, height: '100%', boxSizing: 'border-box' }}>
+                <div>
+                  <p style={sectionTitle}>Late fees</p>
+                  <p style={sectionHint}>What gets added once a charge becomes overdue.</p>
+                </div>
+                <label style={{ display: 'grid', gap: 6, flex: 1 }}>
+                  <span style={fieldLabelStyle}>Late fee type</span>
+                  <div style={fieldSelectWrapStyle}>
+                    <select
+                      value={cfgLateFeeType}
+                      onChange={(e) => { setCfgLateFeeType(e.target.value); setCfgLateFeeAmount('0') }}
+                      style={fieldSelectStyle}
+                      disabled={cfgSaving}
+                    >
+                      <option value="NONE">None — no late fee</option>
+                      <option value="FLAT">Flat amount (UGX)</option>
+                      <option value="PERCENT">Percentage of rent</option>
+                    </select>
+                    <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
+                  </div>
+                </label>
+                {cfgLateFeeType !== 'NONE' && (
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>{cfgLateFeeType === 'FLAT' ? 'Late fee amount (UGX)' : 'Late fee percentage'}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        className="scanny-input"
+                        type="number"
+                        min={0}
+                        step={cfgLateFeeType === 'PERCENT' ? 0.01 : 1000}
+                        value={cfgLateFeeAmount}
+                        onChange={(e) => setCfgLateFeeAmount(e.target.value)}
+                        style={{ ...fieldInputStyle, width: '100%', maxWidth: 220 }}
+                        disabled={cfgSaving}
+                      />
+                      <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>
+                        {cfgLateFeeType === 'PERCENT' ? '%' : 'UGX'}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
+                      {cfgLateFeeType === 'FLAT'
+                        ? `Added once when a charge goes overdue. Tenant owes rent + ${Number(cfgLateFeeAmount).toLocaleString()} UGX.`
+                        : `${Number(cfgLateFeeAmount).toFixed(2)}% of the rent charge added when overdue.`}
+                    </span>
+                  </label>
+                )}
+              </div>
+
+              <div style={{ ...sectionCard, gridColumn: '1 / -1' }}>
+                <div>
+                  <p style={sectionTitle}>Grace period & overdue timing</p>
+                  <p style={sectionHint}>How long after the due date before overdue and late fees kick in.</p>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }} className="config-fields-2">
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Grace period (days)</span>
+                    <input
+                      className="scanny-input"
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={cfgGracePeriod}
+                      onChange={(e) => setCfgGracePeriod(e.target.value)}
+                      style={fieldInputStyle}
+                      disabled={cfgSaving}
+                    />
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
+                      Days after due date before a charge can be marked overdue.
+                    </span>
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Mark overdue after (days)</span>
+                    <input
+                      className="scanny-input"
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={cfgOverdueDays}
+                      onChange={(e) => setCfgOverdueDays(e.target.value)}
+                      style={fieldInputStyle}
+                      disabled={cfgSaving}
+                    />
+                    <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
+                      Total days past due before late fees apply. 0 = system default (7).
+                    </span>
+                  </label>
+                </div>
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    background: 'var(--muted)',
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: 'var(--muted-foreground)',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  Due date {'→'} <strong style={{ color: 'var(--foreground)' }}>{cfgGracePeriod || 0}d grace</strong>
+                  {' → '}overdue possible{' → '}late fee after{' '}
+                  <strong style={{ color: 'var(--foreground)' }}>{cfgOverdueDays || 7}d</strong> total
+                  {cfgLateFeeType !== 'NONE' && (
+                    <span>
+                      {' '}
+                      ({cfgLateFeeType === 'FLAT'
+                        ? `${Number(cfgLateFeeAmount).toLocaleString()} UGX`
+                        : `${Number(cfgLateFeeAmount).toFixed(2)}%`}{' '}
+                      added)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  gridColumn: '1 / -1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                  paddingTop: 4,
                 }}
               >
-                {pd.property.name}
-              </button>
-            ))}
-          </div>
+                <div style={{ minHeight: 20 }}>
+                  {cfgSaveError && <p className="scanny-error" style={{ margin: 0 }}>{cfgSaveError}</p>}
+                  {cfgSaveOk && <p className="scanny-hint scanny-hint-ok" style={{ margin: 0 }}>Configuration saved.</p>}
+                </div>
+                <button type="submit" disabled={cfgSaving} style={{ ...btnPrimaryStyle, minWidth: 168 }}>
+                  {cfgSaving ? 'Saving…' : 'Save configuration'}
+                </button>
+              </div>
+            </form>
+          </>
         )}
 
-        {/* Live summary */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginBottom: 24 }}>
-          {[
-            { label: 'Late fee', value: p.lateFeeType === 'FLAT' ? `${(p.lateFeeAmount || 0).toLocaleString()} UGX` : p.lateFeeType === 'PERCENT' ? `${((p.lateFeeAmount || 0) / 100).toFixed(2)}%` : 'None' },
-            { label: 'Grace period', value: `${p.gracePeriodDays || 0} days` },
-            { label: 'Overdue after', value: `${p.overdueAfterDays || 7} days` },
-            { label: 'Platform fee', value: p.platformFeeOverride > 0 ? `${p.platformFeeOverride.toLocaleString()} UGX` : 'Default' },
-          ].map(s => (
-            <div key={s.label} style={{ padding: '12px 14px', background: 'var(--muted)', borderRadius: 10 }}>
-              <p style={{ margin: 0, fontSize: 10, color: 'var(--muted-foreground)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{s.label}</p>
-              <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 700, color: 'var(--foreground)' }}>{s.value}</p>
-            </div>
-          ))}
-        </div>
-
-        <form onSubmit={(e) => void handleSaveConfig(e, activePd.property.id)} style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 600 }}>
-
-          {/* ── Property details ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>Property details</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Property name</span>
-                <input className="scanny-input" value={cfgName} onChange={(e) => setCfgName(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>City</span>
-                <input className="scanny-input" value={cfgCity} onChange={(e) => setCfgCity(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-              </label>
-            </div>
-            <label style={{ display: 'grid', gap: 6 }}>
-              <span style={fieldLabelStyle}>Address</span>
-              <input className="scanny-input" value={cfgAddress} onChange={(e) => setCfgAddress(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Owner name</span>
-                <input className="scanny-input" value={cfgOwnerName} onChange={(e) => setCfgOwnerName(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Owner MoMo number</span>
-                <input className="scanny-input" value={cfgOwnerMomo} onChange={(e) => setCfgOwnerMomo(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-              </label>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Timezone</span>
-                <input className="scanny-input" value={cfgTimezone} onChange={(e) => setCfgTimezone(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} placeholder="Africa/Kampala" />
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Currency</span>
-                <input className="scanny-input" value={p.currency} style={fieldInputStyle} disabled readOnly />
-              </label>
-            </div>
-          </div>
-
-          {/* ── Payment settings ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>Payment settings</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Min payment amount (UGX)</span>
-                <input className="scanny-input" type="number" min={0} value={cfgMinPayment} onChange={(e) => setCfgMinPayment(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>0 = no minimum floor</span>
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Platform fee override (UGX)</span>
-                <input className="scanny-input" type="number" min={0} step={500} value={cfgPlatformOverride} onChange={(e) => setCfgPlatformOverride(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>0 = use platform default</span>
-              </label>
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-              <input type="checkbox" checked={cfgPartial} onChange={(e) => setCfgPartial(e.target.checked)} disabled={cfgSaving} style={{ width: 16, height: 16 }} />
-              <div>
-                <span style={{ fontSize: 14, fontWeight: 500 }}>Allow partial payments</span>
-                <p style={{ margin: '1px 0 0', fontSize: 11, color: 'var(--muted-foreground)' }}>Tenants can pay any amount between the minimum and the full balance</p>
-              </div>
-            </label>
-          </div>
-
-          {/* ── Late fees ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>Late fees</div>
-            <label style={{ display: 'grid', gap: 6 }}>
-              <span style={fieldLabelStyle}>Late fee type</span>
-              <select className="scanny-select" value={cfgLateFeeType} onChange={(e) => { setCfgLateFeeType(e.target.value); setCfgLateFeeAmount('0') }} style={fieldInputStyle} disabled={cfgSaving}>
-                <option value="NONE">None — no late fee</option>
-                <option value="FLAT">Flat amount (UGX)</option>
-                <option value="PERCENT">Percentage of rent</option>
-              </select>
-            </label>
-            {cfgLateFeeType !== 'NONE' && (
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>{cfgLateFeeType === 'FLAT' ? 'Late fee amount (UGX)' : 'Late fee percentage'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <input className="scanny-input" type="number" min={0} step={cfgLateFeeType === 'PERCENT' ? 0.01 : 1000} value={cfgLateFeeAmount} onChange={(e) => setCfgLateFeeAmount(e.target.value)} style={{ ...fieldInputStyle, width: 160 }} disabled={cfgSaving} />
-                  <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>{cfgLateFeeType === 'PERCENT' ? '%' : 'UGX'}</span>
-                </div>
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
-                  {cfgLateFeeType === 'FLAT'
-                    ? `Added once when a charge goes overdue. Tenant owes rent + ${Number(cfgLateFeeAmount).toLocaleString()} UGX.`
-                    : `${Number(cfgLateFeeAmount).toFixed(2)}% of the rent charge added when overdue.`}
-                </span>
-              </label>
-            )}
-          </div>
-
-          {/* ── Grace period & overdue timing ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>Grace period & overdue timing</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Grace period (days)</span>
-                <input className="scanny-input" type="number" min={0} max={30} value={cfgGracePeriod} onChange={(e) => setCfgGracePeriod(e.target.value)} style={{ ...fieldInputStyle, width: 120 }} disabled={cfgSaving} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Days after due date before a charge can be marked overdue.</span>
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Mark overdue after (days)</span>
-                <input className="scanny-input" type="number" min={0} max={60} value={cfgOverdueDays} onChange={(e) => setCfgOverdueDays(e.target.value)} style={{ ...fieldInputStyle, width: 120 }} disabled={cfgSaving} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Total days past due before late fees apply. 0 = system default (7).</span>
-              </label>
-            </div>
-            <div style={{ padding: '12px 14px', background: 'var(--muted)', borderRadius: 10, fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.6 }}>
-              Due date {'→'} <strong>{cfgGracePeriod || 0}d grace</strong> {'→'} overdue possible {'→'} late fee after <strong>{cfgOverdueDays || 7}d</strong> total
-              {cfgLateFeeType !== 'NONE' && (
-                <span> ({cfgLateFeeType === 'FLAT' ? `${Number(cfgLateFeeAmount).toLocaleString()} UGX` : `${Number(cfgLateFeeAmount).toFixed(2)}%`} added)</span>
-              )}
-            </div>
-          </div>
-
-          {cfgSaveError && <p className="scanny-error">{cfgSaveError}</p>}
-          {cfgSaveOk && <p className="scanny-hint scanny-hint-ok">Configuration saved.</p>}
-          <button type="submit" disabled={cfgSaving} style={btnPrimaryStyle}>
-            {cfgSaving ? 'Saving…' : 'Save configuration'}
-          </button>
-        </form>
+        <style>{`
+          @media (max-width: 900px) {
+            .config-prop-toolbar,
+            .config-form-grid,
+            .config-fields-3,
+            .config-fields-2 {
+              grid-template-columns: 1fr !important;
+            }
+          }
+        `}</style>
       </div>
     )
   }

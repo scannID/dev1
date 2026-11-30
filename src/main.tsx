@@ -18,6 +18,7 @@ import keycloak, {
   hasPortalSession,
   hasRentManagerSession,
   initKeycloak,
+  isRestaurantAccount,
   logoutMerchant,
   waitForKeycloak,
 } from './keycloak'
@@ -301,8 +302,11 @@ if (kitchenBusinessId) {
   const RENT_INTENT_KEY  = 'scanny-rent-login-intent'
 
   function RentDashboardRoot() {
-    type RPhase = 'boot' | 'app' | 'redirecting'
+    type RPhase = 'boot' | 'app' | 'redirecting' | 'denied'
     const [phase, setPhase] = useState<RPhase>('boot')
+    const [deniedMessage, setDeniedMessage] = useState(
+      'This account cannot open Property Management. Please sign in with a properties account.',
+    )
     const RENT_FORCE_LOGIN_KEY = 'scanny-rent-force-login'
 
     // Always init Keycloak first, then either show app or redirect to Keycloak immediately.
@@ -315,18 +319,30 @@ if (kitchenBusinessId) {
         if (!forceLogin && authenticated && hasRentManagerSession()) {
           sessionStorage.setItem(RENT_SESSION_KEY, '1')
           setPhase('app')
-        } else {
-          sessionStorage.removeItem(RENT_SESSION_KEY)
-          const promptLogin = forceLogin || (authenticated && !hasRentManagerSession())
-          sessionStorage.setItem(RENT_INTENT_KEY, '1')
-          sessionStorage.removeItem(RENT_FORCE_LOGIN_KEY)
-          void keycloak.login({
-            redirectUri: window.location.origin + '/rent/dashboard',
-            ...(promptLogin ? { prompt: 'login' as const } : {}),
-          }).catch(() => {
-            sessionStorage.removeItem(RENT_INTENT_KEY)
-          })
+          return
         }
+
+        sessionStorage.removeItem(RENT_SESSION_KEY)
+        sessionStorage.removeItem(RENT_FORCE_LOGIN_KEY)
+
+        // Signed in, but wrong portal — show an error instead of silently re-prompting login.
+        if (authenticated && !hasRentManagerSession()) {
+          setDeniedMessage(
+            isRestaurantAccount()
+              ? 'Restaurant accounts can’t open Property Management. Sign in with a properties account, or use the restaurant portal instead.'
+              : 'This account cannot open Property Management. Please sign in with a properties account.',
+          )
+          setPhase('denied')
+          return
+        }
+
+        sessionStorage.setItem(RENT_INTENT_KEY, '1')
+        void keycloak.login({
+          redirectUri: window.location.origin + '/rent/dashboard',
+          ...(forceLogin ? { prompt: 'login' as const } : {}),
+        }).catch(() => {
+          sessionStorage.removeItem(RENT_INTENT_KEY)
+        })
       }).catch(() => {
         if (cancelled) return
         sessionStorage.removeItem(RENT_SESSION_KEY)
@@ -352,6 +368,106 @@ if (kitchenBusinessId) {
           redirectUri: window.location.origin + '/',
         })
       }, 650)
+    }
+
+    function retryPropertiesLogin() {
+      setPhase('redirecting')
+      sessionStorage.removeItem(RENT_SESSION_KEY)
+      sessionStorage.setItem(RENT_INTENT_KEY, '1')
+      sessionStorage.setItem(RENT_FORCE_LOGIN_KEY, '1')
+      void keycloak.logout({
+        redirectUri: window.location.origin + '/rent/dashboard',
+      })
+    }
+
+    if (phase === 'denied') {
+      return (
+        <div
+          style={{
+            minHeight: '100dvh',
+            display: 'grid',
+            placeItems: 'center',
+            background: '#fff',
+            fontFamily: 'Outfit, ui-sans-serif, system-ui, sans-serif',
+            padding: 24,
+          }}
+        >
+          <div
+            role="alert"
+            style={{
+              width: 'min(440px, 100%)',
+              border: '1px solid #fecaca',
+              background: '#fef2f2',
+              color: '#7f1d1d',
+              borderRadius: 12,
+              padding: '20px 22px',
+              boxShadow: '0 10px 30px rgba(127, 29, 29, 0.08)',
+            }}
+          >
+            <strong style={{ display: 'block', fontSize: 16, marginBottom: 8 }}>
+              Can’t open Property Management
+            </strong>
+            <p style={{ margin: '0 0 16px', fontSize: 14, lineHeight: 1.45 }}>
+              {deniedMessage}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => { window.location.href = '/' }}
+                style={{
+                  border: '1px solid #fca5a5',
+                  background: '#fff',
+                  color: '#7f1d1d',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Back to home
+              </button>
+              <button
+                type="button"
+                onClick={retryPropertiesLogin}
+                style={{
+                  border: 'none',
+                  background: '#7f1d1d',
+                  color: '#fff',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Use properties account
+              </button>
+              {isRestaurantAccount() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sessionStorage.setItem('scanny-merchant-login-intent', '1')
+                    window.location.href = '/'
+                  }}
+                  style={{
+                    border: 'none',
+                    background: '#111',
+                    color: '#fff',
+                    borderRadius: 8,
+                    padding: '8px 12px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Open restaurant portal
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )
     }
 
     if (phase === 'boot' || phase === 'redirecting') {
@@ -526,7 +642,11 @@ if (kitchenBusinessId) {
           }
           sessionStorage.removeItem(SESSION_KEY)
           if (hadIntent && authenticated && !hasPortalSession()) {
-            setAuthError('This account cannot open the portal. Ask your owner to invite you, or use a merchant account.')
+            setAuthError(
+              hasRentManagerSession()
+                ? 'Property accounts can’t open the restaurant portal. Use a restaurant account, or open Property Management instead.'
+                : 'This account cannot open the portal. Ask your owner to invite you, or use a merchant account.',
+            )
           }
           setPhase('landing')
         })

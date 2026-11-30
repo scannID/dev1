@@ -299,22 +299,38 @@ export default function AdminApp({
     } catch { return new Set<string>() }
   })
 
-  // Keep the section containing the active view always open
+  // Accordion: keep only the section containing the active view open
   useEffect(() => {
     const activeSection = navSections.find((s) => s.items.some((i) => i.id === view))
     if (!activeSection) return
+    const activeLabel = activeSection.label
+    const next = new Set(
+      navSections
+        .map((s) => s.label)
+        .filter((label): label is string => Boolean(label) && label !== activeLabel),
+    )
     setCollapsedSections((prev) => {
-      if (!prev.has(activeSection.label)) return prev
-      const next = new Set(prev)
-      next.delete(activeSection.label)
+      if (prev.size === next.size && [...next].every((label) => prev.has(label))) return prev
+      try { localStorage.setItem('scanny-admin-nav-collapsed', JSON.stringify([...next])) } catch { /* ignore */ }
       return next
     })
   }, [view, navSections])
 
   function toggleSection(label: string) {
     setCollapsedSections((prev) => {
-      const next = new Set(prev)
-      if (next.has(label)) { next.delete(label) } else { next.add(label) }
+      const isCollapsed = prev.has(label)
+      let next: Set<string>
+      if (isCollapsed) {
+        // Opening this section folds every other labeled section
+        next = new Set(
+          navSections
+            .map((s) => s.label)
+            .filter((sectionLabel): sectionLabel is string => Boolean(sectionLabel) && sectionLabel !== label),
+        )
+      } else {
+        next = new Set(prev)
+        next.add(label)
+      }
       try { localStorage.setItem('scanny-admin-nav-collapsed', JSON.stringify([...next])) } catch { /* ignore */ }
       return next
     })

@@ -78,14 +78,25 @@ export function waitForKeycloak() {
 
 // ─── Role helpers ─────────────────────────────────────────────────────────────
 
+function realmRoles(): string[] {
+  return (keycloak.tokenParsed?.realm_access as { roles?: string[] } | undefined)?.roles ?? []
+}
+
 function hasMerchantRole(): boolean {
-  const roles = (keycloak.tokenParsed?.realm_access as { roles?: string[] } | undefined)?.roles ?? []
-  return roles.includes('MERCHANT')
+  return realmRoles().includes('MERCHANT')
 }
 
 function hasStaffRole(): boolean {
-  const roles = (keycloak.tokenParsed?.realm_access as { roles?: string[] } | undefined)?.roles ?? []
-  return roles.includes('STAFF')
+  return realmRoles().includes('STAFF')
+}
+
+function hasRentManagerRole(): boolean {
+  return realmRoles().includes('RENT_MANAGER')
+}
+
+/** True when the signed-in user is a restaurant/hotel merchant or staff (not a rent manager). */
+export function isRestaurantAccount(): boolean {
+  return keycloak.authenticated === true && (hasMerchantRole() || hasStaffRole()) && !hasRentManagerRole()
 }
 
 export function hasMerchantSession() {
@@ -118,11 +129,6 @@ export function logoutMerchant(redirectUri: string) {
     keycloak.clearToken()
     window.location.replace(redirectUri)
   })
-}
-
-function hasRentManagerRole(): boolean {
-  const roles = (keycloak.tokenParsed?.realm_access as { roles?: string[] } | undefined)?.roles ?? []
-  return roles.includes('RENT_MANAGER')
 }
 
 export function hasRentManagerSession(): boolean {

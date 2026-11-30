@@ -328,6 +328,19 @@ body {
     box-shadow 0.15s ease;
 }
 
+.scanny-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  padding: 11px 40px 11px 12px;
+  background-image: none;
+  cursor: pointer;
+}
+
+.scanny-select::-ms-expand {
+  display: none;
+}
+
 .scanny-textarea {
   min-height: 88px;
   resize: vertical;

@@ -306,6 +306,14 @@ function App({
   const [floorPlanNavOpen, setFloorPlanNavOpen] = useState(false)
   const [catalogNavOpen, setCatalogNavOpen] = useState(false)
   const [ordersNavOpen, setOrdersNavOpen] = useState(false)
+  /** Accordion: only one sidebar group open at a time; pass null to fold all. */
+  const openOnlyNavGroup = (group: 'inventory' | 'catalog' | 'orders' | 'operations' | 'floor-plan' | null) => {
+    setInventoryNavOpen(group === 'inventory')
+    setCatalogNavOpen(group === 'catalog')
+    setOrdersNavOpen(group === 'orders')
+    setOperationsNavOpen(group === 'operations')
+    setFloorPlanNavOpen(group === 'floor-plan')
+  }
   const [showLogoutDialog, setShowLogoutDialog] = useState(false)
   const [showMobileNav, setShowMobileNav] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -380,9 +388,11 @@ function App({
     const nextView = next?.id ?? 'dashboard'
     setView(nextView)
     if (nextView === 'dashboard' || nextView === 'kitchen' || nextView === 'catalog-booked') {
-      setOrdersNavOpen(true)
+      openOnlyNavGroup('orders')
     } else if (nextView === 'catalog' || nextView === 'catalog-food' || nextView === 'catalog-rooms') {
-      setCatalogNavOpen(true)
+      openOnlyNavGroup('catalog')
+    } else {
+      openOnlyNavGroup(null)
     }
   }, [view, staffMode, staffRole])
 
@@ -967,36 +977,26 @@ function App({
                     onClick={() => {
                       setShowAddItem(false)
                       setEditingItem(null)
+                      const nextOpen = !groupOpen
+                      if (!nextOpen) {
+                        openOnlyNavGroup(null)
+                        return
+                      }
                       if (id === 'inventory') {
-                        setInventoryNavOpen((open) => {
-                          const next = !open
-                          if (next && !inventoryChildActive) setView('inventory')
-                          return next
-                        })
+                        openOnlyNavGroup('inventory')
+                        if (!inventoryChildActive) setView('inventory')
                       } else if (id === 'catalog') {
-                        setCatalogNavOpen((open) => {
-                          const next = !open
-                          if (next && !catalogChildActive) setView('catalog-food')
-                          return next
-                        })
+                        openOnlyNavGroup('catalog')
+                        if (!catalogChildActive) setView('catalog-food')
                       } else if (id === 'orders') {
-                        setOrdersNavOpen((open) => {
-                          const next = !open
-                          if (next && !ordersChildActive && defaultChildView) setView(defaultChildView)
-                          return next
-                        })
+                        openOnlyNavGroup('orders')
+                        if (!ordersChildActive && defaultChildView) setView(defaultChildView)
                       } else if (id === 'operations') {
-                        setOperationsNavOpen((open) => {
-                          const next = !open
-                          if (next && !operationsChildActive && defaultChildView) setView(defaultChildView)
-                          return next
-                        })
+                        openOnlyNavGroup('operations')
+                        if (!operationsChildActive && defaultChildView) setView(defaultChildView)
                       } else if (id === 'floor-plan') {
-                        setFloorPlanNavOpen((open) => {
-                          const next = !open
-                          if (next && !floorPlanChildActive) setView('floor-plan-live')
-                          return next
-                        })
+                        openOnlyNavGroup('floor-plan')
+                        if (!floorPlanChildActive) setView('floor-plan-live')
                       }
                     }}
                   >
@@ -1025,11 +1025,11 @@ function App({
                           onClick={() => {
                             setShowAddItem(false)
                             setEditingItem(null)
-                            if (id === 'inventory') setInventoryNavOpen(true)
-                            if (id === 'catalog') setCatalogNavOpen(true)
-                            if (id === 'orders') setOrdersNavOpen(true)
-                            if (id === 'operations') setOperationsNavOpen(true)
-                            if (id === 'floor-plan') setFloorPlanNavOpen(true)
+                            if (id === 'inventory') openOnlyNavGroup('inventory')
+                            else if (id === 'catalog') openOnlyNavGroup('catalog')
+                            else if (id === 'orders') openOnlyNavGroup('orders')
+                            else if (id === 'operations') openOnlyNavGroup('operations')
+                            else if (id === 'floor-plan') openOnlyNavGroup('floor-plan')
                             setView(childId)
                             setShowMobileNav(false)
                           }}
@@ -1059,6 +1059,7 @@ function App({
                 onClick={() => {
                   setShowAddItem(false)
                   setEditingItem(null)
+                  openOnlyNavGroup(null)
                   setView(id)
                   setShowMobileNav(false)
                 }}
