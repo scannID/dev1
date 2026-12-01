@@ -26,102 +26,26 @@ import AddTenantModal from './AddTenantModal'
 import { BroadcastPanel } from './BroadcastPanel'
 import { rewriteLocalScanUrl } from '../lib/scanBase'
 
-// ── RED sparkline animation for vacant units ──────────────────────────────────────
+// Vacant tiles used to animate box-shadow / border-image / masked gradients on
+// every vacant unit. With large portfolios that forces continuous paint during
+// scroll. Keep a clear vacant cue with static, compositor-cheap styles instead.
 const style = document.createElement('style')
 style.textContent = `
-  @keyframes red-sparkle-travel {
-    0% {
-      border-image-source: linear-gradient(
-        90deg,
-        rgb(239, 68, 68) 0%,
-        rgb(239, 68, 68) 40%,
-        rgb(255, 100, 100) 45%,
-        rgb(255, 150, 150) 50%,
-        rgb(255, 100, 100) 55%,
-        rgb(239, 68, 68) 60%,
-        rgb(239, 68, 68) 100%
-      );
-    }
-    100% {
-      border-image-source: linear-gradient(
-        90deg,
-        rgb(239, 68, 68) -100%,
-        rgb(239, 68, 68) -60%,
-        rgb(255, 100, 100) -55%,
-        rgb(255, 150, 150) -50%,
-        rgb(255, 100, 100) -45%,
-        rgb(239, 68, 68) -40%,
-        rgb(239, 68, 68) 0%
-      );
-    }
-  }
-  
-  @keyframes red-glow-pulse {
-    0%, 100% {
-      box-shadow: 
-        0 0 8px rgba(239, 68, 68, 0.3),
-        inset 0 0 8px rgba(239, 68, 68, 0.05);
-    }
-    50% {
-      box-shadow: 
-        0 0 12px rgba(239, 68, 68, 0.5),
-        inset 0 0 12px rgba(239, 68, 68, 0.1);
-    }
-  }
-  
   .vacant-unit-pulse {
-    position: relative;
-    border: 2px solid rgb(239, 68, 68) !important;
-    background: linear-gradient(
-      90deg,
-      rgba(239, 68, 68, 0.02) 0%,
-      rgba(239, 68, 68, 0.04) 25%,
-      rgba(255, 150, 150, 0.08) 50%,
-      rgba(239, 68, 68, 0.04) 75%,
-      rgba(239, 68, 68, 0.02) 100%
-    );
-    background-size: 200% 100%;
-    animation: 
-      red-glow-pulse 2s ease-in-out infinite,
-      red-sparkle-travel 1.5s linear infinite;
-    background-position: 0% 0%;
+    border: 1.5px solid rgb(239, 68, 68) !important;
+    background: rgba(239, 68, 68, 0.06) !important;
+    box-shadow: none !important;
+    contain: layout paint style;
   }
-  
-  @keyframes bg-sweep {
-    0% {
-      background-position: -200% 0%;
-    }
-    100% {
-      background-position: 200% 0%;
-    }
+
+  .matrix-property-group {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+    contain: layout paint style;
   }
-  
-  .vacant-unit-pulse::before {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: -2px;
-    right: -2px;
-    bottom: -2px;
-    border: 2px solid transparent;
-    border-radius: inherit;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      transparent 40%,
-      rgba(255, 150, 150, 0.6) 48%,
-      rgba(255, 200, 200, 0.8) 50%,
-      rgba(255, 150, 150, 0.6) 52%,
-      transparent 60%,
-      transparent 100%
-    ) border-box;
-    background-size: 200% 100%;
-    animation: bg-sweep 1.5s linear infinite;
-    pointer-events: none;
-    mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
-    -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-    -webkit-mask-composite: xor;
+
+  .matrix-unit-tile {
+    contain: layout paint style;
   }
 `
 document.head.appendChild(style)
@@ -2100,22 +2024,27 @@ function MaintenanceTab({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const propertyKey = properties.map((p) => p.id).join(',')
+  const propertiesRef = useRef(properties)
+  propertiesRef.current = properties
 
   useEffect(() => {
     onOpenCountChange?.(countOpenMaintenance(byProp))
   }, [byProp, onOpenCountChange])
 
-  useEffect(() => {
-    if (properties.length === 0) {
+  const fetchMaintenance = useCallback(async (opts?: { silent?: boolean }) => {
+    const props = propertiesRef.current
+    if (props.length === 0) {
       setByProp({})
       setLoading(false)
+      setLoadError(null)
       return
     }
-    let cancelled = false
-    setLoading(true)
-    setLoadError(null)
-    Promise.all(
-      properties.map((p) =>
+    if (!opts?.silent) {
+      setLoading(true)
+      setLoadError(null)
+    }
+    const results = await Promise.all(
+      props.map((p) =>
         rentDashboardApi.listMaintenance(p.id)
           .then((items) => ({ id: p.id, items, ok: true as const }))
           .catch((err) => ({
@@ -2123,22 +2052,44 @@ function MaintenanceTab({
             items: [] as MaintenanceRequest[],
             ok: false as const,
             message: err instanceof Error ? err.message : 'Failed to load',
-          }))
-      )
-    ).then((results) => {
+          })),
+      ),
+    )
+    const map: Record<string, MaintenanceRequest[]> = {}
+    const failures = results.filter((r): r is { id: string; items: MaintenanceRequest[]; ok: false; message: string } => !r.ok)
+    results.forEach(({ id, items }) => { map[id] = items })
+    setByProp(map)
+    if (failures.length > 0) {
+      setLoadError(failures[0]?.message ?? 'Could not load maintenance requests')
+    } else if (!opts?.silent) {
+      setLoadError(null)
+    }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchMaintenance().then(() => {
       if (cancelled) return
-      const map: Record<string, MaintenanceRequest[]> = {}
-      const failures = results.filter((r) => !r.ok)
-      results.forEach(({ id, items }) => { map[id] = items })
-      setByProp(map)
-      if (failures.length > 0) {
-        setLoadError(failures[0]?.message ?? 'Could not load maintenance requests')
-      }
-    }).finally(() => {
-      if (!cancelled) setLoading(false)
     })
-    return () => { cancelled = true }
-  }, [propertyKey])
+
+    const POLL_MS = 10_000
+    const tick = () => {
+      if (cancelled || document.hidden) return
+      void fetchMaintenance({ silent: true })
+    }
+    const intervalId = window.setInterval(tick, POLL_MS)
+    const onVisible = () => {
+      if (!document.hidden) tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [propertyKey, fetchMaintenance])
 
   const nameById = Object.fromEntries(properties.map((p) => [p.id, p.name]))
   const allRequests = properties.flatMap((p) =>
@@ -2181,41 +2132,9 @@ function MaintenanceTab({
       <div className="overflow-hidden rounded-xl border border-border bg-card" style={{ padding: '60px 20px', textAlign: 'center' }}>
         <Wrench size={32} style={{ opacity: 0.2, display: 'block', margin: '0 auto 12px' }} />
         <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>No requests yet</p>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted-foreground)' }}>
-          {loadError ?? 'Tenant maintenance requests will appear here.'}
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>
+          {loadError ?? 'New tenant requests appear here automatically.'}
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            // Force reload by tweaking key via state bump through propertyKey dependency —
-            // remount is simpler: clear and re-fetch.
-            setLoading(true)
-            setLoadError(null)
-            Promise.all(
-              properties.map((p) =>
-                rentDashboardApi.listMaintenance(p.id)
-                  .then((items) => ({ id: p.id, items, ok: true as const }))
-                  .catch((err) => ({
-                    id: p.id,
-                    items: [] as MaintenanceRequest[],
-                    ok: false as const,
-                    message: err instanceof Error ? err.message : 'Failed to load',
-                  }))
-              )
-            ).then((results) => {
-              const map: Record<string, MaintenanceRequest[]> = {}
-              const failures = results.filter((r) => !r.ok)
-              results.forEach(({ id, items }) => { map[id] = items })
-              setByProp(map)
-              if (failures.length > 0) {
-                setLoadError(failures[0]?.message ?? 'Could not load maintenance requests')
-              }
-            }).finally(() => setLoading(false))
-          }}
-          style={{ ...btnSecondaryStyle, fontSize: 12, padding: '6px 12px' }}
-        >
-          Refresh
-        </button>
       </div>
     )
   }
@@ -2512,19 +2431,32 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       return
     }
     let cancelled = false
-    Promise.all(
-      portfolio.map((p) =>
-        rentDashboardApi.listMaintenance(p.propertyId)
-          .then((items) => items)
-          .catch(() => [] as MaintenanceRequest[]),
-      ),
-    ).then((lists) => {
-      if (cancelled) return
-      setMaintenanceOpenCount(
-        lists.reduce((sum, items) => sum + items.filter((r) => isOpenMaintenance(r.status)).length, 0),
-      )
-    })
-    return () => { cancelled = true }
+    const refreshBadge = () => {
+      if (cancelled || document.hidden) return
+      Promise.all(
+        portfolio.map((p) =>
+          rentDashboardApi.listMaintenance(p.propertyId)
+            .then((items) => items)
+            .catch(() => [] as MaintenanceRequest[]),
+        ),
+      ).then((lists) => {
+        if (cancelled) return
+        setMaintenanceOpenCount(
+          lists.reduce((sum, items) => sum + items.filter((r) => isOpenMaintenance(r.status)).length, 0),
+        )
+      })
+    }
+    refreshBadge()
+    const intervalId = window.setInterval(refreshBadge, 10_000)
+    const onVisible = () => {
+      if (!document.hidden) refreshBadge()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [portfolio])
 
   // Reset per-property unit pages when matrix filters change
@@ -3114,7 +3046,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           : allUnits
 
         return (
-          <div key={propDash.property.id}>
+          <div key={propDash.property.id} className="matrix-property-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Building2 size={13} color="var(--muted-foreground)" />
@@ -3181,7 +3113,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                       }
                       setSelectedUnitId(isSelected ? null : row.unit.id)
                     }}
-                    className={isVacant ? 'vacant-unit-pulse' : ''}
+                    className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
                     style={{
                       padding: '8px 12px', borderRadius: 8, minWidth: wide ? 96 : 80,
                       background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
@@ -3716,7 +3648,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                                 }
                                 setSelectedUnitId(isSelected ? null : row.unit.id)
                               }}
-                              className={isVacant ? 'vacant-unit-pulse' : ''}
+                              className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
                               style={{
                                 padding: '8px 12px', borderRadius: 8, minWidth: 80,
                                 background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
@@ -4025,7 +3957,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                               }
                               setSelectedUnitId(isSelected ? null : row.unit.id)
                             }}
-                            className={isVacant ? 'vacant-unit-pulse' : ''}
+                            className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
                             style={{
                               padding: '8px 12px', borderRadius: 8, minWidth: 96,
                               background: isSelected ? 'var(--sidebar-primary)' : ts.bg,

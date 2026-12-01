@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { CreditCard, ChevronLeft, ChevronRight, Check } from 'lucide-react'
 import type { TenantPayContext } from './types'
 import './TenantHome.css'
@@ -21,13 +21,12 @@ function monthsBetween(a: Date, b: Date) {
 }
 
 export default function TenantHome({
-  ctx: rawCtx, statusLabel, statusKey, onPay, receiptsSlot,
+  ctx: rawCtx, statusLabel, statusKey, onPay,
 }: {
   ctx: TenantPayContext
   statusLabel: string
   statusKey: 'paid' | 'overdue' | 'partial' | 'unpaid'
   onPay: () => void
-  receiptsSlot?: ReactNode
 }) {
   const ctx = rawCtx as Ctx
   const today = startOfDay(new Date())
@@ -47,13 +46,7 @@ export default function TenantHome({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.dueDate, ctx.periodStart, ctx.periodLabel])
 
-  const totalDays = Math.max(1, diffDays(start, end))
-  const elapsed = Math.min(totalDays, Math.max(0, diffDays(start, today)))
-
-  // Use backend-computed daysRemaining when available (it uses the property timezone
-  // and grace-period days). Fall back to a local diff only when not provided.
-  // For a PAID charge the ring shows "all paid" regardless, so daysRemaining is only
-  // used for the countdown display on unpaid/partial charges.
+  // Use backend-computed daysRemaining when available (property timezone + grace).
   const remaining = ctx.daysRemaining != null
     ? ctx.daysRemaining
     : ctx.dueDate
@@ -82,11 +75,50 @@ export default function TenantHome({
   const totalRent = ctx.totalRent ?? 0
   const paidAmount = ctx.paidAmount ?? 0
   const pct = totalRent > 0 ? Math.min(100, Math.round((paidAmount / totalRent) * 100)) : 0
+  // Term length for total: lease months, else prepaid months at move-in.
+  const termMonths =
+    (ctx.leaseTermMonths != null && ctx.leaseTermMonths > 0
+      ? ctx.leaseTermMonths
+      : null)
+    ?? ((ctx.prepaidMonths ?? 0) > 0 ? ctx.prepaidMonths! : null)
+  const monthsForTotal = termMonths ?? 1
+  // Security deposit only folds into total when it was actually added / recorded.
+  const recordedDeposit =
+    ctx.depositAmount != null && ctx.depositAmount > 0 ? ctx.depositAmount : null
+  const depositIncluded = recordedDeposit != null || ctx.securityDepositReceived === true
+  const depositAmount = recordedDeposit ?? (depositIncluded && totalRent > 0 ? totalRent : null)
+  const rentTimesMonths = totalRent > 0 ? totalRent * monthsForTotal : 0
+  const grandTotal =
+    rentTimesMonths + (depositIncluded && depositAmount != null ? depositAmount : 0)
 
-  // ── Ring ─────────────────────────────────────────────────────────────────
-  const R = 54, C = 2 * Math.PI * R
-  const ringPct = isPaid ? 1 : (effectiveRemaining == null ? 0.5 : overdue ? 1 : elapsed / totalDays)
-  const tone = isPaid ? 'ok' : (effectiveRemaining == null ? 'calm' : overdue ? 'bad' : effectiveRemaining <= 3 ? 'warn' : 'calm')
+  // Prefer whole-lease days for the donut; fall back to current rent-cycle countdown.
+  const daysLeft =
+    ctx.leaseDaysRemaining != null
+      ? Math.round(ctx.leaseDaysRemaining)
+      : effectiveRemaining
+  const daysOverdue = daysLeft != null && daysLeft < 0
+  const totalDays = Math.max(1, diffDays(start, end))
+  const elapsed = Math.min(totalDays, Math.max(0, diffDays(start, today)))
+  const R = 54
+  const C = 2 * Math.PI * R
+  const ringPct = isPaid
+    ? 1
+    : daysLeft == null
+      ? 0.5
+      : daysOverdue
+        ? 1
+        : ctx.leaseTermMonths != null && ctx.leaseTermMonths > 0 && ctx.leaseDaysRemaining != null
+          ? Math.min(1, Math.max(0, 1 - daysLeft / Math.max(1, ctx.leaseTermMonths * 30)))
+          : elapsed / totalDays
+  const tone = isPaid
+    ? 'ok'
+    : daysLeft == null
+      ? 'calm'
+      : daysOverdue
+        ? 'bad'
+        : daysLeft <= 5
+          ? 'warn'
+          : 'calm'
 
   // ── Calendar ─────────────────────────────────────────────────────────────
   // Never navigate to months before move-in / tenancy start.
@@ -143,11 +175,11 @@ export default function TenantHome({
             aria-label={
               isPaid
                 ? 'Rent fully paid'
-                : effectiveRemaining == null
+                : daysLeft == null
                   ? 'Active tenancy'
-                  : overdue
-                    ? `${Math.abs(effectiveRemaining)} days overdue`
-                    : `${effectiveRemaining} days remaining`
+                  : daysOverdue
+                    ? `${Math.abs(daysLeft)} days overdue`
+                    : `${daysLeft} days remaining`
             }
           >
             <svg viewBox="0 0 128 128">
@@ -161,17 +193,17 @@ export default function TenantHome({
             <div className="th-ring-label">
               {isPaid
                 ? <strong>✓</strong>
-                : effectiveRemaining == null
+                : daysLeft == null
                   ? <strong>—</strong>
-                  : <strong>{Math.abs(effectiveRemaining)}</strong>}
+                  : <strong>{Math.abs(daysLeft)}</strong>}
               <span>
                 {isPaid
                   ? 'all paid'
-                  : effectiveRemaining == null
+                  : daysLeft == null
                     ? 'active'
-                    : overdue
+                    : daysOverdue
                       ? 'days overdue'
-                      : effectiveRemaining === 1
+                      : daysLeft === 1
                         ? 'day left'
                         : 'days left'}
               </span>
@@ -184,7 +216,53 @@ export default function TenantHome({
             <span className="th-sub">
               {fmt(start, { day: 'numeric', month: 'short' })} → {fmt(end, { day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
+            {(ctx.unitNumber || ctx.propertyName) && (
+              <span className="th-sub th-hero-place">
+                {[ctx.unitNumber ? `Unit ${ctx.unitNumber}` : null, ctx.propertyName].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </div>
+        </div>
+
+        <div className="th-hero-meta">
+          {totalRent > 0 && (
+            <div className="th-hero-meta-row">
+              <span>Monthly rent</span>
+              <strong>{money(totalRent, ctx.currency)}</strong>
+            </div>
+          )}
+          {termMonths != null && (
+            <div className="th-hero-meta-row">
+              <span>Months</span>
+              <strong>{termMonths}</strong>
+            </div>
+          )}
+          {grandTotal > 0 && (
+            <div className="th-hero-meta-row th-hero-meta-total">
+              <span>
+                Total
+                <em>
+                  {money(totalRent, ctx.currency)} × {monthsForTotal}
+                  {depositIncluded ? ' + security deposit' : ''}
+                </em>
+              </span>
+              <strong>{money(grandTotal, ctx.currency)}</strong>
+            </div>
+          )}
+          {ctx.dueDate && (
+            <div className="th-hero-meta-row">
+              <span>Next due</span>
+              <strong className={effectiveRemaining != null && effectiveRemaining <= 5 && !isPaid ? 'warn' : undefined}>
+                {fmt(new Date(ctx.dueDate), { day: 'numeric', month: 'short', year: 'numeric' })}
+              </strong>
+            </div>
+          )}
+          {ctx.tenancyStart && (
+            <div className="th-hero-meta-row">
+              <span>Moved in</span>
+              <strong>{fmt(new Date(ctx.tenancyStart), { day: 'numeric', month: 'short', year: 'numeric' })}</strong>
+            </div>
+          )}
         </div>
 
         {(statusKey === 'partial' || isPaid) && totalRent > 0 && (
@@ -214,32 +292,12 @@ export default function TenantHome({
             Lease ended on {fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })}
           </div>
         )}
-        {ctx.tenancyStart && new Date(ctx.tenancyStart) > today && (
+        {ctx.tenancyStart && startOfDay(new Date(ctx.tenancyStart)) > today && (
           <div className="th-lease-state pending">
             Lease starts on {fmt(new Date(ctx.tenancyStart), { day: 'numeric', month: 'short', year: 'numeric' })}
           </div>
         )}
       </section>
-
-      {/* ── Assignment coverage summary ── */}
-      {((ctx.prepaidMonths ?? 0) > 0 || ctx.securityDepositReceived || (ctx.coveredPeriods?.length ?? 0) > 0) && (
-        <section className="th-coverage">
-          {(ctx.prepaidMonths ?? 0) > 0 && (
-            <p className="th-coverage-line">
-              <Check size={14} strokeWidth={3} />
-              {ctx.prepaidMonths} month{ctx.prepaidMonths === 1 ? '' : 's'} paid at move-in
-            </p>
-          )}
-          {ctx.securityDepositReceived && (
-            <p className="th-coverage-line">
-              <Check size={14} strokeWidth={3} />
-              Security deposit received
-              {ctx.depositAmount != null && ctx.depositAmount > 0 ? ` · ${money(ctx.depositAmount, ctx.currency)}` : ''}
-            </p>
-          )}
-          <p className="th-coverage-hint">Green ticks = days already lived in the house.</p>
-        </section>
-      )}
 
       {/* ── Calendar ── */}
       <section className="th-cal">
@@ -303,114 +361,14 @@ export default function TenantHome({
         </div>
       </section>
 
-      {/* ── Lease strip ── */}
-      {ctx.tenancyStart && ctx.leaseEnd && (
+      {ctx.leaseDaysRemaining != null && ctx.leaseDaysRemaining <= 60 && ctx.leaseDaysRemaining > 0 && ctx.leaseEnd && (
         <section className="th-lease">
-          <div className="th-lease-dates">
-            <span>{fmt(new Date(ctx.tenancyStart), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-            <span>→</span>
-            <span>{fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-          </div>
-          {ctx.leaseDaysRemaining != null && ctx.leaseDaysRemaining > 0 && (
-            <>
-              <div className="th-lease-bar">
-                <div
-                  className="th-lease-fill"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.max(
-                        0,
-                        100 - (ctx.leaseDaysRemaining / Math.max(1, (ctx.leaseTermMonths ?? 1) * 30)) * 100,
-                      ),
-                    )}%`,
-                  }}
-                />
-              </div>
-              <p className="th-lease-days">
-                {Math.round(ctx.leaseDaysRemaining)} day{Math.round(ctx.leaseDaysRemaining) === 1 ? '' : 's'} left
-                {ctx.leaseTermMonths ? ` · ${ctx.leaseTermMonths}-month term` : ''}
-              </p>
-            </>
-          )}
-          {ctx.leaseDaysRemaining != null && ctx.leaseDaysRemaining <= 60 && ctx.leaseDaysRemaining > 0 && (
-            <p className="th-lease-notice">
-              Ends {fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })} — talk to your manager about renewal.
-            </p>
-          )}
+          <p className="th-lease-notice" style={{ margin: 0 }}>
+            Ends {fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })} — talk to your manager about renewal.
+          </p>
         </section>
       )}
 
-      {/* ── Tenancy info card ── */}
-      <section className="th-info-card">
-        {ctx.unitNumber && (
-          <div className="th-info-row">
-            <span className="th-info-label">Unit</span>
-            <span className="th-info-val">{ctx.unitNumber}</span>
-          </div>
-        )}
-        {ctx.tenancyStart && (
-          <div className="th-info-row">
-            <span className="th-info-label">Start date</span>
-            <span className="th-info-val">{fmt(new Date(ctx.tenancyStart), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-          </div>
-        )}
-        {(ctx.prepaidMonths ?? 0) > 0 && (
-          <div className="th-info-row">
-            <span className="th-info-label">Months paid</span>
-            <span className="th-info-val th-info-val--strong">{ctx.prepaidMonths}</span>
-          </div>
-        )}
-        {ctx.securityDepositReceived != null && (
-          <div className="th-info-row">
-            <span className="th-info-label">Security deposit</span>
-            <span className="th-info-val">
-              {ctx.securityDepositReceived
-                ? (ctx.depositAmount != null && ctx.depositAmount > 0
-                    ? `Received · ${money(ctx.depositAmount, ctx.currency)}`
-                    : 'Received')
-                : 'Not recorded'}
-            </span>
-          </div>
-        )}
-        {ctx.totalRent != null && ctx.totalRent > 0 && (
-          <div className="th-info-row">
-            <span className="th-info-label">Monthly rent</span>
-            <span className="th-info-val th-info-val--strong">{money(ctx.totalRent, ctx.currency)}</span>
-          </div>
-        )}
-        {ctx.dueDate && (
-          <div className="th-info-row">
-            <span className="th-info-label">Next due</span>
-            <span className={`th-info-val${effectiveRemaining != null && effectiveRemaining <= 5 && !isPaid ? ' th-info-val--warn' : ''}`}>
-              {fmt(new Date(ctx.dueDate), { day: 'numeric', month: 'short', year: 'numeric' })}
-              {effectiveRemaining != null && !isPaid && (
-                <span className="th-info-due-badge">
-                  {effectiveRemaining < 0
-                    ? `${Math.abs(effectiveRemaining)}d overdue`
-                    : effectiveRemaining === 0
-                      ? 'due today'
-                      : `in ${effectiveRemaining}d`}
-                </span>
-              )}
-            </span>
-          </div>
-        )}
-        {ctx.leaseEnd && (
-          <div className="th-info-row">
-            <span className="th-info-label">Lease end</span>
-            <span className="th-info-val">{fmt(new Date(ctx.leaseEnd), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-          </div>
-        )}
-        {ctx.propertyName && (
-          <div className="th-info-row">
-            <span className="th-info-label">Property</span>
-            <span className="th-info-val">{ctx.propertyName}</span>
-          </div>
-        )}
-      </section>
-
-      {receiptsSlot}
     </div>
   )
 }

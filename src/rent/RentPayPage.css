@@ -107,9 +107,9 @@ html.cm-app .rp-page {
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid var(--rp-border);
+  border: 1px solid color-mix(in srgb, #e86a17 28%, var(--rp-border));
   background: var(--rp-card);
-  color: var(--rp-text);
+  color: #e86a17;
   border-radius: 999px;
   font: inherit;
   font-size: 12px;
@@ -119,9 +119,9 @@ html.cm-app .rp-page {
 }
 
 .rp-icon-btn.active {
-  background: var(--rp-blue-soft);
-  border-color: var(--rp-blue);
-  color: var(--rp-blue);
+  background: color-mix(in srgb, #e86a17 14%, transparent);
+  border-color: #e86a17;
+  color: #e86a17;
 }
 
 .rp-badge {

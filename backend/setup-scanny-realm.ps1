@@ -221,6 +221,14 @@ Ensure-UserWithRole `
   -Password 'RentManager@2026!' `
   -RoleName 'RENT_MANAGER'
 
+Ensure-UserWithRole `
+  -Username 'propertymgr@scanny.local' `
+  -Email 'propertymgr@scanny.local' `
+  -FirstName 'Amina' `
+  -LastName 'Nalwoga' `
+  -Password 'PropertyMgr@2026!' `
+  -RoleName 'RENT_MANAGER'
+
 Write-Output 'DONE'
 Write-Output ''
 Write-Output 'Local logins:'
@@ -230,4 +238,5 @@ Write-Output '  Merchant app  (:5173): qtybites@scanny.local / QtyBites@2026!'
 Write-Output '  Merchant app  (:5173): pentagon@scanny.local / Pentagon@2026!'
 Write-Output '  Merchant app  (:5173): testuser / password'
 Write-Output '  Rent Manager  (:5173): rentmanager@scanny.local / RentManager@2026!'
+Write-Output '  Rent Manager  (:5173): propertymgr@scanny.local / PropertyMgr@2026!'
 Write-Output '  Admin console (:5174): adminuser / Admin@2026!'

@@ -615,56 +615,6 @@ export default function RentPayPage({ token }: { token: string }) {
             statusKey={statusKey}
             statusLabel={statusLabel}
             onPay={() => setTab("pay")}
-            receiptsSlot={
-              receipts.length > 0 ? (
-                <div>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      marginBottom: 10,
-                    }}
-                  >
-                    <p className="rp-section-heading" style={{ margin: 0 }}>
-                      Recent receipts
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedReceiptRef(null);
-                        setTab("receipts");
-                      }}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "var(--rp-blue)",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        padding: 0,
-                        fontFamily: "inherit",
-                      }}
-                    >
-                      See all →
-                    </button>
-                  </div>
-                  <div className="rp-receipts-list">
-                    {receipts.slice(0, 2).map((p) => (
-                      <ReceiptCard
-                        key={p.transactionRef}
-                        p={p}
-                        propertyName={ctx.propertyName}
-                        onOpen={() => {
-                          setSelectedReceiptRef(p.transactionRef);
-                          setTab("receipts");
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ) : undefined
-            }
           />
         </div>
       )}
