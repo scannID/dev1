@@ -192,7 +192,7 @@ export default function MaintenanceRequestPage({ token }: { token: string }) {
             style={{
               ...centerIcon,
               width: 56, height: 56, margin: '0 auto 16px', borderRadius: 16,
-              background: 'color-mix(in srgb, var(--rp-red) 10%, #fff)',
+              background: 'color-mix(in srgb, var(--rp-red) 12%, transparent)',
               color: 'var(--rp-red)',
             }}
           >
@@ -261,7 +261,7 @@ export default function MaintenanceRequestPage({ token }: { token: string }) {
               padding: '12px 14px',
               borderRadius: 12,
               marginBottom: 14,
-              background: 'color-mix(in srgb, var(--rp-blue) 6%, #fff)',
+              background: 'color-mix(in srgb, var(--rp-blue) 10%, transparent)',
               border: '1px solid color-mix(in srgb, var(--rp-blue) 22%, transparent)',
             }}>
               <div style={{
@@ -269,7 +269,7 @@ export default function MaintenanceRequestPage({ token }: { token: string }) {
                 width: 40,
                 height: 40,
                 borderRadius: 10,
-                background: 'color-mix(in srgb, var(--rp-blue) 15%, #fff)',
+                background: 'color-mix(in srgb, var(--rp-blue) 16%, transparent)',
                 color: 'var(--rp-blue)',
                 flexShrink: 0,
               }}>
@@ -290,7 +290,7 @@ export default function MaintenanceRequestPage({ token }: { token: string }) {
               <div style={{
                 padding: '12px 14px',
                 borderRadius: 12,
-                background: 'color-mix(in srgb, var(--rp-green) 8%, #fff)',
+                background: 'color-mix(in srgb, var(--rp-green) 12%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--rp-green) 30%, transparent)',
                 marginBottom: 14,
                 display: 'flex',
@@ -309,7 +309,7 @@ export default function MaintenanceRequestPage({ token }: { token: string }) {
               <div style={{
                 padding: '12px 14px',
                 borderRadius: 12,
-                background: 'color-mix(in srgb, var(--rp-red) 8%, #fff)',
+                background: 'color-mix(in srgb, var(--rp-red) 12%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--rp-red) 30%, transparent)',
                 marginBottom: 14,
                 display: 'flex',

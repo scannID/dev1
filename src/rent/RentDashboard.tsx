@@ -47,6 +47,10 @@ style.textContent = `
   .matrix-unit-tile {
     contain: layout paint style;
   }
+
+  .rent-side-nav svg.lucide {
+    stroke-width: 1.15 !important;
+  }
 `
 document.head.appendChild(style)
 
@@ -80,15 +84,15 @@ function daysUntil(iso: string | null): number | null {
 // ── StatusBadge ───────────────────────────────────────────────────────────────
 
 const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
-  PAID: { bg: '#dcfce7', color: '#166534' },
-  UNPAID: { bg: '#fee2e2', color: '#991b1b' },
-  PARTIAL: { bg: '#fef3c7', color: '#92400e' },
-  OVERDUE: { bg: '#fce7f3', color: '#9d174d' },
-  WAIVED: { bg: '#f3f4f6', color: '#6b7280' },
+  PAID: { bg: 'color-mix(in srgb, #059669 18%, transparent)', color: '#059669' },
+  UNPAID: { bg: 'color-mix(in srgb, #dc2626 16%, transparent)', color: '#dc2626' },
+  PARTIAL: { bg: 'color-mix(in srgb, #d97706 18%, transparent)', color: '#d97706' },
+  OVERDUE: { bg: 'color-mix(in srgb, #e11d48 16%, transparent)', color: '#e11d48' },
+  WAIVED: { bg: 'color-mix(in srgb, var(--muted-foreground) 14%, transparent)', color: 'var(--muted-foreground)' },
 }
 
 function StatusBadge({ status, isVacant }: { status: string; isVacant?: boolean }) {
-  const s = STATUS_STYLES[status] ?? { bg: '#f3f4f6', color: '#6b7280' }
+  const s = STATUS_STYLES[status] ?? { bg: 'color-mix(in srgb, var(--muted-foreground) 14%, transparent)', color: 'var(--muted-foreground)' }
   
   // Override with red styling for vacant units
   const finalStyle = isVacant 
@@ -313,6 +317,7 @@ const fieldSelectWrapStyle: React.CSSProperties = {
   borderRadius: 8,
   background: 'var(--card)',
   overflow: 'hidden',
+  colorScheme: 'inherit',
 }
 
 /** Borderless select inside the shell (native arrow hidden). */
@@ -331,6 +336,7 @@ const fieldSelectStyle: React.CSSProperties = {
   padding: '9px 40px 9px 11px',
   margin: 0,
   cursor: 'pointer',
+  colorScheme: 'inherit',
 }
 
 const selectChevronStyle: React.CSSProperties = {
@@ -2576,11 +2582,11 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             flexShrink: 0,
           }}
         >
-          {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+          {collapsed ? <ChevronRight size={15} strokeWidth={1.15} /> : <ChevronLeft size={15} strokeWidth={1.15} />}
         </button>
       </div>
       {/* Nav */}
-      <nav style={{ flex: 1, padding: collapsed ? '4px 4px' : '4px 12px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <nav className="rent-side-nav" style={{ flex: 1, padding: collapsed ? '4px 4px' : '4px 12px', display: 'flex', flexDirection: 'column', gap: 2 }}>
         {navItems.map((item) => {
           const active = sidebarTab === item.key
           const Icon = item.icon
@@ -2613,7 +2619,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 textAlign: 'left',
               }}
             >
-              {Icon ? <Icon size={18} /> : <span style={{ width: 18, display: 'inline-block' }} />}
+              {Icon ? <Icon size={17} strokeWidth={1.15} /> : <span style={{ width: 17, display: 'inline-block' }} />}
               {!collapsed && <span style={{ flex: 1 }}>{item.label}</span>}
               {!collapsed && item.badge != null && item.badge > 0 && (
                 <span
@@ -2629,7 +2635,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                   {item.badge}
                 </span>
               )}
-              {!collapsed && active && <ChevronRight size={16} />}
+              {!collapsed && active && <ChevronRight size={15} strokeWidth={1.15} />}
             </button>
           )
         })}
@@ -2690,7 +2696,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               fontWeight: 700,
             }}
           >
-            {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+            {darkMode ? <Sun size={17} strokeWidth={1.15} /> : <Moon size={17} strokeWidth={1.15} />}
             {!collapsed && (darkMode ? ' Light' : ' Dark')}
           </button>
           <button
@@ -2713,7 +2719,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               fontWeight: 700,
             }}
           >
-            <LogOut size={16} />{!collapsed && ' Log out'}
+            <LogOut size={15} strokeWidth={1.15} />{!collapsed && ' Log out'}
           </button>
         </div>
       </div>

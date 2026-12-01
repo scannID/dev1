@@ -91,6 +91,17 @@ export default function TenantHome({
   const grandTotal =
     rentTimesMonths + (depositIncluded && depositAmount != null ? depositAmount : 0)
 
+  const lateFeeType = (ctx.lateFeeType || 'NONE').toUpperCase()
+  const hasLateFee = lateFeeType === 'FLAT' || lateFeeType === 'PERCENT'
+  const lateFeeAmount = ctx.lateFeeAmount ?? 0
+  const lateFeeLabel = hasLateFee
+    ? lateFeeType === 'PERCENT'
+      ? `${(lateFeeAmount / 100).toFixed(2).replace(/\.?0+$/, '')}% of rent`
+      : money(lateFeeAmount, ctx.currency)
+    : null
+  const graceDays = ctx.gracePeriodDays ?? 0
+  const overdueAfter = ctx.overdueAfterDays ?? null
+
   // Prefer whole-lease days for the donut; fall back to current rent-cycle countdown.
   const daysLeft =
     ctx.leaseDaysRemaining != null
@@ -247,6 +258,22 @@ export default function TenantHome({
                 </em>
               </span>
               <strong>{money(grandTotal, ctx.currency)}</strong>
+            </div>
+          )}
+          {hasLateFee && lateFeeLabel && (
+            <div className="th-hero-meta-row">
+              <span>
+                Late fee
+                <em>
+                  {graceDays > 0
+                    ? `${graceDays}-day grace after due date`
+                    : 'Applied after due date'}
+                  {overdueAfter != null && overdueAfter > 0
+                    ? ` · overdue after ${overdueAfter} day${overdueAfter === 1 ? '' : 's'}`
+                    : ''}
+                </em>
+              </span>
+              <strong>{lateFeeLabel}</strong>
             </div>
           )}
           {ctx.dueDate && (

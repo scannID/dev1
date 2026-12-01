@@ -142,10 +142,10 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
             <div
               style={{
                 padding: 16,
-                background: '#fee2e2',
+                background: 'color-mix(in srgb, #dc2626 14%, transparent)',
                 border: '1px solid #dc2626',
                 borderRadius: 8,
-                color: '#991b1b',
+                color: '#dc2626',
                 fontSize: 13,
               }}
             >
@@ -186,16 +186,16 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
                             borderRadius: 20,
                             background:
                               b.priority === 'URGENT'
-                                ? '#fee2e2'
+                                ? 'color-mix(in srgb, #dc2626 16%, transparent)'
                                 : b.priority === 'IMPORTANT'
-                                ? '#fef3c7'
-                                : '#dbeafe',
+                                ? 'color-mix(in srgb, #d97706 18%, transparent)'
+                                : 'color-mix(in srgb, #2563eb 16%, transparent)',
                             color:
                               b.priority === 'URGENT'
-                                ? '#991b1b'
+                                ? '#dc2626'
                                 : b.priority === 'IMPORTANT'
-                                ? '#92400e'
-                                : '#1e40af',
+                                ? '#d97706'
+                                : '#2563eb',
                           }}
                         >
                           {b.priority}

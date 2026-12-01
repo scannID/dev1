@@ -386,6 +386,7 @@ export default function AdminApp({
                     <span>{section.label}</span>
                     <ChevronRight
                       size={11}
+                      strokeWidth={1.15}
                       className={`admin-nav-section-chevron${isSectionCollapsed ? '' : ' open'}`}
                     />
                   </button>
@@ -400,7 +401,7 @@ export default function AdminApp({
                         className={view === id ? 'active' : ''}
                         onClick={() => setView(id)}
                       >
-                        <Icon size={16} />
+                        <Icon size={15} strokeWidth={1.15} />
                         {!sidebarCollapsed && <span style={{ flex: 1 }}>{label}</span>}
                         {!sidebarCollapsed && badge ? (
                           <span className={`admin-nav-badge ${badgeType === 'green' ? 'green' : ''}`}>

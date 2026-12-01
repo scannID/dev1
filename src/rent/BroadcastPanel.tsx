@@ -56,9 +56,9 @@ const fieldLabelStyle: React.CSSProperties = {
 
 function PriorityBadge({ priority }: { priority: 'INFO' | 'IMPORTANT' | 'URGENT' }) {
   const styles = {
-    INFO: { bg: '#dbeafe', color: '#1e40af', label: 'Info' },
-    IMPORTANT: { bg: '#fef3c7', color: '#92400e', label: 'Important' },
-    URGENT: { bg: '#fee2e2', color: '#991b1b', label: 'Urgent' },
+    INFO: { bg: 'color-mix(in srgb, #2563eb 16%, transparent)', color: '#2563eb', label: 'Info' },
+    IMPORTANT: { bg: 'color-mix(in srgb, #d97706 18%, transparent)', color: '#d97706', label: 'Important' },
+    URGENT: { bg: 'color-mix(in srgb, #dc2626 16%, transparent)', color: '#dc2626', label: 'Urgent' },
   }
   const s = styles[priority]
   return (
@@ -80,10 +80,10 @@ function PriorityBadge({ priority }: { priority: 'INFO' | 'IMPORTANT' | 'URGENT'
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, { bg: string; color: string; icon?: React.ReactNode }> = {
-    DRAFT: { bg: '#f3f4f6', color: '#6b7280' },
-    SCHEDULED: { bg: '#fef3c7', color: '#92400e', icon: <Clock size={12} /> },
-    SENT: { bg: '#dcfce7', color: '#166534', icon: <CheckCircle2 size={12} /> },
-    CANCELLED: { bg: '#fee2e2', color: '#991b1b' },
+    DRAFT: { bg: 'color-mix(in srgb, var(--muted-foreground) 14%, transparent)', color: 'var(--muted-foreground)' },
+    SCHEDULED: { bg: 'color-mix(in srgb, #d97706 18%, transparent)', color: '#d97706', icon: <Clock size={12} /> },
+    SENT: { bg: 'color-mix(in srgb, #059669 18%, transparent)', color: '#059669', icon: <CheckCircle2 size={12} /> },
+    CANCELLED: { bg: 'color-mix(in srgb, #dc2626 16%, transparent)', color: '#dc2626' },
   }
   const s = styles[status] ?? styles.DRAFT
   return (
@@ -228,7 +228,7 @@ export function BroadcastPanel({ propertyId, units }: { propertyId: string; unit
 
           <form onSubmit={(e) => void handleSendBroadcast(e)} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {sendError && (
-              <div style={{ padding: 12, background: '#fee2e2', border: '1px solid #dc2626', borderRadius: 8, color: '#991b1b', fontSize: 13 }}>
+              <div style={{ padding: 12, background: 'color-mix(in srgb, #dc2626 14%, transparent)', border: '1px solid #dc2626', borderRadius: 8, color: '#dc2626', fontSize: 13 }}>
                 {sendError}
               </div>
             )}
@@ -434,7 +434,7 @@ export function BroadcastPanel({ propertyId, units }: { propertyId: string; unit
       </div>
 
       {error && (
-        <div style={{ padding: 12, background: '#fee2e2', border: '1px solid #dc2626', borderRadius: 8, color: '#991b1b', fontSize: 13, marginBottom: 16 }}>
+        <div style={{ padding: 12, background: 'color-mix(in srgb, #dc2626 14%, transparent)', border: '1px solid #dc2626', borderRadius: 8, color: '#dc2626', fontSize: 13, marginBottom: 16 }}>
           {error}
         </div>
       )}

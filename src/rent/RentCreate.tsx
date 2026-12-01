@@ -76,8 +76,8 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
   }
 
   const inputStyle = { display: 'grid' as const, gap: 4, fontSize: 13 }
-  const labelStyle = { fontSize: 13, fontWeight: 600 as const, color: '#374151' }
-  const optStyle = { fontSize: 11, color: '#9ca3af', fontWeight: 400 as const }
+  const labelStyle = { fontSize: 13, fontWeight: 600 as const, color: 'var(--foreground)' }
+  const optStyle = { fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 as const }
 
   return (
     <div className="scanny-page">
@@ -93,15 +93,15 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
                 <div style={{
                   width: 24, height: 24, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: 12, fontWeight: 700,
-                  background: step === s ? 'var(--primary)' : (idx > i ? '#d1fae5' : '#f3f4f6'),
-                  color: step === s ? '#fff' : (idx > i ? '#065f46' : '#9ca3af'),
+                  background: step === s ? 'var(--primary)' : (idx > i ? 'color-mix(in srgb, #059669 22%, transparent)' : 'var(--muted)'),
+                  color: step === s ? '#fff' : (idx > i ? '#059669' : 'var(--muted-foreground)'),
                 }}>
                   {idx > i ? '✓' : i + 1}
                 </div>
-                <span style={{ fontSize: 12, color: step === s ? '#111827' : '#9ca3af', fontWeight: step === s ? 600 : 400 }}>
+                <span style={{ fontSize: 12, color: step === s ? 'var(--foreground)' : 'var(--muted-foreground)', fontWeight: step === s ? 600 : 400 }}>
                   {s === 'register' ? 'Account' : s === 'property' ? 'First property' : 'Done'}
                 </span>
-                {i < 2 && <span style={{ color: '#e5e7eb' }}>›</span>}
+                {i < 2 && <span style={{ color: 'var(--border)' }}>›</span>}
               </div>
             )
           })}
@@ -145,8 +145,8 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
               </button>
             </form>
 
-            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid #f3f4f6', textAlign: 'center' }}>
-              <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)', textAlign: 'center' }}>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>
                 Already have an account?{' '}
                 <button
                   type="button"
@@ -190,8 +190,8 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
                   placeholder="e.g. Kampala" disabled={creatingProp} />
               </label>
 
-              <hr style={{ border: 'none', borderTop: '1px solid #f3f4f6', margin: '4px 0' }} />
-              <p style={{ margin: 0, fontSize: 12, color: '#6b7280', fontWeight: 600 }}>
+              <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '4px 0' }} />
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 600 }}>
                 Owner details — where rent money goes
               </p>
 
@@ -236,8 +236,8 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
               Once you've set your password, sign in to open your dashboard.
             </p>
 
-            <div className="scanny-panel" style={{ marginTop: 20, background: '#f0fdf4', borderColor: '#bbf7d0' }}>
-              <p style={{ margin: 0, fontSize: 13, color: '#166534', lineHeight: 1.6 }}>
+            <div className="scanny-panel" style={{ marginTop: 20, background: 'color-mix(in srgb, #059669 12%, transparent)', borderColor: 'color-mix(in srgb, #059669 35%, transparent)' }}>
+              <p style={{ margin: 0, fontSize: 13, color: '#059669', lineHeight: 1.6 }}>
                 ✓ Account created for <strong>{email}</strong><br />
                 ✓ Verification email sent — check your inbox<br />
                 ✓ First property added and ready
@@ -253,7 +253,7 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
               Sign in to my dashboard →
             </button>
 
-            <p style={{ marginTop: 12, textAlign: 'center', fontSize: 12, color: '#9ca3af' }}>
+            <p style={{ marginTop: 12, textAlign: 'center', fontSize: 12, color: 'var(--muted-foreground)' }}>
               You may need to verify your email first before you can sign in.
             </p>
           </div>

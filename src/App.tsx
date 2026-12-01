@@ -857,7 +857,7 @@ function App({
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
-            {sidebarCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+            {sidebarCollapsed ? <ChevronRight size={14} strokeWidth={1.15} /> : <ChevronLeft size={14} strokeWidth={1.15} />}
           </button>
         </div>
 
@@ -1002,7 +1002,7 @@ function App({
                       }
                     }}
                   >
-                    <Icon size={20} />
+                    <Icon size={18} strokeWidth={1.15} />
                     {!sidebarCollapsed && <span style={{ flex: 1 }}>{label}</span>}
                     {!sidebarCollapsed && typeof count === 'number' ? (
                       <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px]">
@@ -1011,7 +1011,8 @@ function App({
                     ) : null}
                     {!sidebarCollapsed && (
                       <ChevronDown
-                        size={16}
+                        size={15}
+                        strokeWidth={1.15}
                         className={`side-nav-chevron${groupOpen ? ' open' : ''}`}
                         aria-hidden="true"
                       />
@@ -1036,7 +1037,7 @@ function App({
                             setShowMobileNav(false)
                           }}
                         >
-                          <ChildIcon size={16} />
+                          <ChildIcon size={15} strokeWidth={1.15} />
                           <span style={{ flex: 1 }}>{childLabel}</span>
                           {typeof childCount === 'number' ? (
                             <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px]">
@@ -1066,7 +1067,7 @@ function App({
                   setShowMobileNav(false)
                 }}
               >
-                <Icon size={20} />
+                <Icon size={18} strokeWidth={1.15} />
                 {!sidebarCollapsed && <span style={{ flex: 1 }}>{label}</span>}
                 {!sidebarCollapsed && typeof count === 'number' ? (
                   <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px]">
@@ -1846,7 +1847,7 @@ function SidebarProfile({
           title="Log out"
           onClick={onLogoutRequest}
         >
-          <LogOut size={16} />
+          <LogOut size={15} strokeWidth={1.15} />
         </button>
       </div>
     </div>

@@ -215,6 +215,11 @@ form :where(input, select, textarea)[aria-invalid="true"] {
     color 0.12s;
 }
 
+.admin-sidebar svg.lucide,
+.admin-nav svg.lucide {
+  stroke-width: 1.15 !important;
+}
+
 .admin-nav button:hover {
   background: var(--sidebar-accent);
   color: var(--foreground);

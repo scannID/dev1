@@ -26,6 +26,18 @@
   -ms-overflow-style: none;
 }
 
+html.dark .rp-page,
+html.dark-mode .rp-page,
+.dark .rp-page,
+.dark-mode .rp-page {
+  --rp-text: var(--foreground, #e5e7eb);
+  --rp-muted: var(--muted-foreground, #9ca3af);
+  --rp-border: var(--border, #374151);
+  --rp-bg: var(--background, #0f1419);
+  --rp-card: var(--card, #1a2229);
+  --rp-blue-soft: color-mix(in srgb, #2563eb 18%, transparent);
+}
+
 .rp-page::-webkit-scrollbar {
   display: none;
 }

@@ -159,6 +159,16 @@ form :where(input, select, textarea)[aria-invalid='true'] {
   gap: 2px;
 }
 
+/* Keep sidebar Lucide icons light — default stroke (2) reads too heavy at 16–20px */
+.company-sidebar svg.lucide,
+.side-nav svg.lucide,
+.side-nav-sub svg.lucide,
+.sidebar-profile svg.lucide,
+.sidebar-collapse-btn svg.lucide,
+.rent-side-nav svg.lucide {
+  stroke-width: 1.15 !important;
+}
+
 .side-nav-group {
   display: flex;
   flex-direction: column;

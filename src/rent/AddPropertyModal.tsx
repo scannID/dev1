@@ -123,12 +123,12 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
 
   const inputStyle: React.CSSProperties = {
     padding: '10px 12px', fontSize: 14,
-    border: '1.5px solid #e5e7eb', borderRadius: 8,
-    background: '#fff', color: '#111827',
+    border: '1.5px solid var(--border)', borderRadius: 8,
+    background: 'var(--card)', color: 'var(--foreground)',
     width: '100%', boxSizing: 'border-box',
   }
   const labelStyle: React.CSSProperties = {
-    fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 4,
+    fontSize: 13, fontWeight: 600, color: 'var(--foreground)', marginBottom: 4,
   }
 
   return (
@@ -145,14 +145,15 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto',
-          background: '#fff', borderRadius: 16, padding: '28px 28px 24px',
+          background: 'var(--card)', color: 'var(--foreground)', borderRadius: 16, padding: '28px 28px 24px',
           boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
+          border: '1px solid var(--border)',
         }}
       >
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <div>
-            <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
               Property Management
             </p>
             <h2 style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 800 }}>Add property</h2>
@@ -160,7 +161,7 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: '#9ca3af' }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--muted-foreground)' }}
           >
             <X size={20} />
           </button>
@@ -174,19 +175,19 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
           </label>
 
           <label style={{ display: 'grid' }}>
-            <span style={labelStyle}>Address <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 400 }}>(optional)</span></span>
+            <span style={labelStyle}>Address <span style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 }}>(optional)</span></span>
             <input className="scanny-input" value={address} onChange={(e) => setAddress(e.target.value)}
               placeholder="Street / area" disabled={saving} style={inputStyle} />
           </label>
 
           <label style={{ display: 'grid' }}>
-            <span style={labelStyle}>City <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 400 }}>(optional)</span></span>
+            <span style={labelStyle}>City <span style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 }}>(optional)</span></span>
             <input className="scanny-input" value={city} onChange={(e) => setCity(e.target.value)}
               placeholder="e.g. Kampala" disabled={saving} style={inputStyle} />
           </label>
 
-          <div style={{ borderTop: '1px solid #f3f4f6', paddingTop: 14, marginTop: 4 }}>
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>
+          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 4 }}>
+            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 600 }}>
               Owner details — where rent money goes
             </p>
           </div>
@@ -206,15 +207,15 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
 
           <label style={{ display: 'grid' }}>
             <span style={labelStyle}>
-              Owner email <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 400 }}>(optional)</span>
+              Owner email <span style={{ fontSize: 11, color: 'var(--muted-foreground)', fontWeight: 400 }}>(optional)</span>
             </span>
             <input className="scanny-input" type="email" value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
               placeholder="owner@email.com" disabled={saving} style={inputStyle} />
           </label>
 
-          <div style={{ borderTop: '1px solid #f3f4f6', paddingTop: 14, marginTop: 4 }}>
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: '#6b7280', fontWeight: 600 }}>
+          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 4 }}>
+            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--muted-foreground)', fontWeight: 600 }}>
               Initial unit — at least one unit required
             </p>
           </div>
@@ -274,10 +275,10 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
               alignItems: 'center', 
               gap: 10, 
               padding: '12px 14px', 
-              border: '1.5px solid #e5e7eb', 
+              border: '1.5px solid var(--border)', 
               borderRadius: 8, 
               cursor: 'pointer', 
-              background: securityDepositRequired ? 'rgba(234, 88, 12, 0.05)' : 'transparent' 
+              background: securityDepositRequired ? 'color-mix(in srgb, #e86a17 8%, transparent)' : 'transparent' 
             }}
           >
             <input 
@@ -285,11 +286,11 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
               checked={securityDepositRequired}
               onChange={(e) => setSecurityDepositRequired(e.target.checked)}
               disabled={saving}
-              style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#2563eb' }}
+              style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#e86a17' }}
             />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Security Deposit Required <span style={{ color: '#ef4444' }}>*</span></div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>Security Deposit Required <span style={{ color: '#ef4444' }}>*</span></div>
+              <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>
                 When checked, "Security deposit required" will be shown on the vacant units page
               </div>
             </div>

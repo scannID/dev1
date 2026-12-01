@@ -15,6 +15,8 @@ export function applyDarkMode(enabled: boolean) {
   document.documentElement.classList.toggle('dark', enabled)
   document.body.classList.toggle('dark-mode', enabled)
   document.body.classList.toggle('dark', enabled)
+  // Native <select>/<option> popups follow the document color-scheme.
+  document.documentElement.style.colorScheme = enabled ? 'dark' : 'light'
 }
 
 export function persistDarkMode(enabled: boolean) {

@@ -365,6 +365,45 @@ body {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--destructive) 22%, transparent);
 }
 
+/* Native form controls — keep them on theme tokens (rent dashboard does not load App.css) */
+html {
+  color-scheme: light;
+}
+html.dark,
+html.dark-mode {
+  color-scheme: dark;
+}
+
+select,
+.scanny-select {
+  color: var(--foreground);
+  background-color: var(--card);
+}
+
+select option,
+.scanny-select option {
+  color: var(--foreground);
+  background-color: var(--card);
+}
+
+.dark-mode input,
+.dark-mode textarea,
+.dark-mode select,
+.dark-mode .scanny-input,
+.dark-mode .scanny-textarea,
+.dark-mode .scanny-select {
+  color: var(--foreground);
+  background-color: var(--card);
+  border-color: var(--border);
+  color-scheme: dark;
+}
+
+.dark-mode select option,
+.dark-mode .scanny-select option {
+  color: var(--foreground);
+  background-color: var(--card);
+}
+
 .scanny-error {
   margin: 0;
   color: var(--destructive);

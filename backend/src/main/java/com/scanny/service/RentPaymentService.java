@@ -210,6 +210,8 @@ public class RentPaymentService {
                 status,
                 tenancyStart, leaseEndDate, leaseTermMonths, monthNumber, leaseDaysRemaining,
                 prepaidMonths, depositReceived, unit.getDepositAmount(),
+                prop.getLateFeeType(), prop.getLateFeeAmount(),
+                prop.getGracePeriodDays(), prop.getOverdueAfterDays(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
                 recent,
                 covered,
@@ -291,6 +293,8 @@ public class RentPaymentService {
                 status,
                 tenancyStart, leaseEndDate, leaseTermMonths, monthNumber, leaseDaysRemaining,
                 prepaidMonths, depositReceived, unit.getDepositAmount(),
+                prop.getLateFeeType(), prop.getLateFeeAmount(),
+                prop.getGracePeriodDays(), prop.getOverdueAfterDays(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
                 recent,
                 covered,
@@ -317,6 +321,8 @@ public class RentPaymentService {
                 currentPeriod(), null, null, null,
                 null, null, null, null, null, null,
                 null, null, null,
+                prop.getLateFeeType(), prop.getLateFeeAmount(),
+                prop.getGracePeriodDays(), prop.getOverdueAfterDays(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
                 List.of(), List.of(), options);
     }

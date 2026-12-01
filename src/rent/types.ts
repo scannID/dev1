@@ -160,6 +160,14 @@ export interface TenantPayContext {
   securityDepositReceived?: boolean | null
   /** Unit security deposit amount (minor units). */
   depositAmount?: number | null
+  /** Late fee type: NONE | FLAT | PERCENT. */
+  lateFeeType?: string | null
+  /** Flat amount, or percentage × 100 when PERCENT (500 = 5%). */
+  lateFeeAmount?: number | null
+  /** Grace days after due date before late fee / overdue. */
+  gracePeriodDays?: number | null
+  /** Days after due date before marked overdue. */
+  overdueAfterDays?: number | null
   // ── Payment config ─────────────────────────────────────────────────────────
   partialPaymentAllowed: boolean
   minPaymentAmount: number

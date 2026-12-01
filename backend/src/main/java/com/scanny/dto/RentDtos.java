@@ -520,6 +520,17 @@ public final class RentDtos {
             Boolean securityDepositReceived,
             /** Unit security deposit amount (minor units). */
             Long depositAmount,
+            /** Late fee type: NONE | FLAT | PERCENT. */
+            String lateFeeType,
+            /**
+             * Flat amount in property currency, or percentage × 100 when PERCENT
+             * (500 = 5.00%). Ignored when lateFeeType is NONE.
+             */
+            Long lateFeeAmount,
+            /** Grace days after due date before late fee / overdue marking. */
+            Integer gracePeriodDays,
+            /** Days after due date before the charge is marked overdue. */
+            Integer overdueAfterDays,
             // ── Payment config ────────────────────────────────────────────────
             /** Whether the tenant may pay less than the full outstanding balance. */
             boolean partialPaymentAllowed,
