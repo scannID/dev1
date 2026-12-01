@@ -3,56 +3,7 @@ import { Megaphone, Send, Users, AlertCircle, CheckCircle2, Clock, X } from 'luc
 import { rentDashboardApi } from './api'
 import { DanceLoader } from '../components/DanceLoader'
 import type { PropertyBroadcast, BroadcastReceipt, RentUnit } from './types'
-
-const btnPrimaryStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 8,
-  padding: '9px 16px',
-  borderRadius: 8,
-  fontSize: 14,
-  fontWeight: 700,
-  border: '1.5px solid var(--primary)',
-  background: 'var(--primary)',
-  color: 'var(--primary-foreground)',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-}
-
-const btnSecondaryStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 8,
-  padding: '9px 16px',
-  borderRadius: 8,
-  fontSize: 14,
-  fontWeight: 700,
-  border: '1.5px solid var(--border)',
-  background: 'var(--card)',
-  color: 'var(--foreground)',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-}
-
-const fieldInputStyle: React.CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '9px 11px',
-  fontSize: 14,
-  border: '1.5px solid var(--border)',
-  borderRadius: 8,
-  background: 'var(--card)',
-  color: 'var(--foreground)',
-  fontFamily: 'inherit',
-  outline: 'none',
-}
-
-const fieldLabelStyle: React.CSSProperties = {
-  fontSize: 13,
-  fontWeight: 600,
-  color: 'var(--foreground)',
-  marginBottom: 4,
-}
+import { btnPrimaryStyle, btnSecondaryStyle, fieldInputStyle, fieldLabelStyle } from './dashboard/styles'
 
 function PriorityBadge({ priority }: { priority: 'INFO' | 'IMPORTANT' | 'URGENT' }) {
   const styles = {

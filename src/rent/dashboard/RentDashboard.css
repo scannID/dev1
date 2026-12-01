@@ -1,0 +1,21 @@
+/* Rent dashboard performance + icon weight */
+.vacant-unit-pulse {
+  border: 1.5px solid rgb(239, 68, 68) !important;
+  background: rgba(239, 68, 68, 0.06) !important;
+  box-shadow: none !important;
+  contain: layout paint style;
+}
+
+.matrix-property-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+  contain: layout paint style;
+}
+
+.matrix-unit-tile {
+  contain: layout paint style;
+}
+
+.rent-side-nav svg.lucide {
+  stroke-width: 1.15 !important;
+}
