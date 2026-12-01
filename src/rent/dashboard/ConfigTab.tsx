@@ -1,7 +1,7 @@
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react'
 import { Building2, ChevronDown, Search } from 'lucide-react'
 import { rentDashboardApi } from '../api'
-import { DanceLoader } from '../../components/DanceLoader'
+import { CenteredDanceLoader } from './opsShared'
 import type { PropertyDashboard } from '../types'
 import {
   btnPrimaryStyle,
@@ -12,6 +12,7 @@ import {
   fieldSelectWrapStyle,
   selectChevronStyle,
 } from './styles'
+import { ViewingSettingsSection } from './ViewingSettingsSection'
 
 type ConfigTabProps = {
   dashboards: PropertyDashboard[]
@@ -37,6 +38,8 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
   const [cfgPlatformOverride, setCfgPlatformOverride] = useState('0')
   const [cfgGracePeriod, setCfgGracePeriod] = useState('0')
   const [cfgOverdueDays, setCfgOverdueDays] = useState('0')
+  const [cfgViewingsPaused, setCfgViewingsPaused] = useState(false)
+  const [cfgViewingFee, setCfgViewingFee] = useState('0')
   const [cfgSaving, setCfgSaving] = useState(false)
   const [cfgSaveOk, setCfgSaveOk] = useState(false)
   const [cfgSaveError, setCfgSaveError] = useState<string | null>(null)
@@ -63,6 +66,8 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
     setCfgPlatformOverride(String(p.platformFeeOverride ?? 0))
     setCfgGracePeriod(String(p.gracePeriodDays ?? 0))
     setCfgOverdueDays(String(p.overdueAfterDays ?? 0))
+    setCfgViewingsPaused(p.viewingsPaused ?? false)
+    setCfgViewingFee(String(p.viewingFeeUgx ?? 0))
   }
 
   async function handleSaveConfig(e: FormEvent, propertyId: string) {
@@ -88,6 +93,8 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
         platformFeeOverride: Math.round(Number(cfgPlatformOverride)) || 0,
         gracePeriodDays: Number(cfgGracePeriod) || 0,
         overdueAfterDays: Number(cfgOverdueDays) || 0,
+        viewingsPaused: cfgViewingsPaused,
+        viewingFeeUgx: Math.max(0, Math.round(Number(cfgViewingFee)) || 0),
       })
       cfgSeededRef.current = null // force re-seed on next visit
       setCfgSaveOk(true)
@@ -127,9 +134,7 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
 
   if (loading) {
     return (
-      <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
-        <DanceLoader label="Loading configuration…" size={100} />
-      </div>
+      <CenteredDanceLoader label="Loading configuration…" size={100} />
     )
   }
 
@@ -541,6 +546,20 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
                     </span>
                   )}
                 </div>
+              </div>
+
+              <div style={{ ...sectionCard, gridColumn: '1 / -1' }}>
+                <div>
+                  <p style={sectionTitle}>Public viewings</p>
+                  <p style={sectionHint}>Control the paid viewing flow for vacant units on the public page.</p>
+                </div>
+                <ViewingSettingsSection
+                  paused={cfgViewingsPaused}
+                  fee={cfgViewingFee}
+                  onPausedChange={setCfgViewingsPaused}
+                  onFeeChange={setCfgViewingFee}
+                  disabled={cfgSaving}
+                />
               </div>
 
               <div

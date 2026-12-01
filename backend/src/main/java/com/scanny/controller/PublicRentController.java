@@ -7,6 +7,7 @@ import com.scanny.repository.RentPaymentRepository;
 import com.scanny.service.QrAuditService;
 import com.scanny.service.QrDeviceBindingService;
 import com.scanny.service.RentAccountService;
+import com.scanny.service.RentMaintenanceService;
 import com.scanny.service.RentPaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.*;
 public class PublicRentController {
 
     private final RentPaymentService rentPaymentService;
+    private final RentMaintenanceService rentMaintenanceService;
     private final RentAccountService rentAccountService;
     private final RentPaymentRepository rentPaymentRepository;
     private final QrAuditService qrAuditService;
@@ -45,12 +47,14 @@ public class PublicRentController {
 
     public PublicRentController(
             RentPaymentService rentPaymentService,
+            RentMaintenanceService rentMaintenanceService,
             RentAccountService rentAccountService,
             RentPaymentRepository rentPaymentRepository,
             QrAuditService qrAuditService,
             QrDeviceBindingService deviceBindingService,
             com.scanny.service.PropertyViewPaymentService propertyViewPaymentService) {
         this.rentPaymentService = rentPaymentService;
+        this.rentMaintenanceService = rentMaintenanceService;
         this.rentAccountService = rentAccountService;
         this.rentPaymentRepository = rentPaymentRepository;
         this.qrAuditService = qrAuditService;
@@ -241,7 +245,7 @@ public class PublicRentController {
     public RentDtos.MaintenanceRequest submitMaintenance(
             @PathVariable String token,
             @RequestBody RentDtos.SubmitMaintenanceRequest req) {
-        return rentPaymentService.submitMaintenanceRequest(token, req);
+        return rentMaintenanceService.submitMaintenanceRequest(token, req);
     }
 
     /**
@@ -250,7 +254,7 @@ public class PublicRentController {
     @GetMapping("/maintenance/{token}")
     public java.util.List<RentDtos.MaintenanceRequest> listMyMaintenance(
             @PathVariable String token) {
-        return rentPaymentService.listMaintenanceByToken(token);
+        return rentMaintenanceService.listMaintenanceByToken(token);
     }
 
     // ────────────────────────────────────────────────────────────────────────────

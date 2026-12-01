@@ -93,6 +93,18 @@ public class RentLease {
     @Column(name = "prepaid_months", nullable = false)
     private int prepaidMonths = 0;
 
+    /** When the tenant (or manager on their behalf) gave notice to vacate. */
+    @Column(name = "notice_given_at")
+    private Instant noticeGivenAt;
+
+    /** Date the notice takes effect (intended move-out date). */
+    @Column(name = "notice_effective_date")
+    private LocalDate noticeEffectiveDate;
+
+    /** The lease this one was renewed from, if any. */
+    @Column(name = "renewed_from_lease_id", length = 36)
+    private String renewedFromLeaseId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -136,6 +148,15 @@ public class RentLease {
 
     public int getPrepaidMonths()                      { return prepaidMonths; }
     public void setPrepaidMonths(int m)                { this.prepaidMonths = Math.max(0, m); }
+
+    public Instant getNoticeGivenAt()                  { return noticeGivenAt; }
+    public void setNoticeGivenAt(Instant t)            { this.noticeGivenAt = t; }
+
+    public LocalDate getNoticeEffectiveDate()          { return noticeEffectiveDate; }
+    public void setNoticeEffectiveDate(LocalDate d)    { this.noticeEffectiveDate = d; }
+
+    public String getRenewedFromLeaseId()              { return renewedFromLeaseId; }
+    public void setRenewedFromLeaseId(String id)       { this.renewedFromLeaseId = id; }
 
     public Instant getCreatedAt()                      { return createdAt; }
     public void setCreatedAt(Instant t)                { this.createdAt = t; }

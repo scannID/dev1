@@ -85,6 +85,7 @@ public class PropertyBroadcast {
      * </ul>
      */
     @Column(name = "target_audience", nullable = false, length = 32)
+    @org.hibernate.annotations.ColumnDefault("'ALL'")
     private String targetAudience = "ALL";
 
     /**

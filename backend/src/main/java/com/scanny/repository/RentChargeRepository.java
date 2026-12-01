@@ -151,6 +151,50 @@ public interface RentChargeRepository extends JpaRepository<RentCharge, Long> {
     /** Charge for a specific lease cycle (by period label). */
     Optional<RentCharge> findByLease_IdAndPeriodLabel(String leaseId, String periodLabel);
 
+    /**
+     * Charges in the given statuses across a set of properties, with everything the
+     * reports / collections views need pre-fetched (OSIV is off).
+     */
+    @Query("""
+        SELECT DISTINCT c FROM RentCharge c
+        JOIN FETCH c.unit u
+        JOIN FETCH u.property p
+        JOIN FETCH c.tenant
+        LEFT JOIN FETCH c.payments
+        WHERE p.id IN :propertyIds
+          AND c.status IN :statuses
+        """)
+    List<RentCharge> findByPropertyIdsAndStatusIn(
+            @Param("propertyIds") java.util.Collection<String> propertyIds,
+            @Param("statuses") java.util.Collection<RentChargeStatus> statuses);
+
+    /** All charges for a property whose due date falls in [from, to] — monthly statement. */
+    @Query("""
+        SELECT DISTINCT c FROM RentCharge c
+        JOIN FETCH c.unit u
+        JOIN FETCH c.tenant
+        LEFT JOIN FETCH c.payments
+        WHERE u.property.id = :propertyId
+          AND c.dueDate >= :from
+          AND c.dueDate <= :to
+        ORDER BY c.dueDate ASC
+        """)
+    List<RentCharge> findByPropertyIdAndDueDateBetween(
+            @Param("propertyId") String propertyId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    /** Charge with unit → property, tenant and payments loaded. */
+    @Query("""
+        SELECT DISTINCT c FROM RentCharge c
+        JOIN FETCH c.unit u
+        JOIN FETCH u.property
+        JOIN FETCH c.tenant
+        LEFT JOIN FETCH c.payments
+        WHERE c.id = :id
+        """)
+    Optional<RentCharge> findByIdWithDetails(@Param("id") Long id);
+
     /** Lock charge row so concurrent initiates cannot over-reserve the balance. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM RentCharge c WHERE c.id = :id")

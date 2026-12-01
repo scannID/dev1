@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Megaphone, X, AlertCircle, Info, AlertTriangle } from 'lucide-react'
 import { tenantBroadcastApi } from './api'
-import { DanceLoader } from '../components/DanceLoader'
+import { CenteredDanceLoader } from './dashboard/opsShared'
 import type { TenantBroadcastMessage } from './types'
 
 interface TenantBroadcastSheetProps {
@@ -135,9 +135,7 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
         {/* Content */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
           {loading ? (
-            <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
-              <DanceLoader label="Loading messages..." size={80} />
-            </div>
+            <CenteredDanceLoader label="Loading messages..." size={80} />
           ) : error ? (
             <div
               style={{

@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react'
 import type { OrderStatus } from '../../api/types'
 import type { PaymentProvider, PaymentStatus } from '../payments'
 import { OrderStatusTracker } from '../OrderStatusTracker'
+import { maskUgPhone } from '../../lib/phone'
 import { currency, usdEquiv } from '../utils'
 
 export type SplitShareLive = {
@@ -12,12 +13,6 @@ export type SplitShareLive = {
   paymentId?: string
   status: PaymentStatus
   failureReason?: string
-}
-
-function maskPhone(phone: string) {
-  const digits = phone.replace(/\D/g, '')
-  if (digits.length < 6) return phone
-  return `${digits.slice(0, 3)}•••${digits.slice(-3)}`
 }
 
 export function WaitingStep({
@@ -127,7 +122,7 @@ export function WaitingStep({
                   <strong>{share.name}</strong>
                   <span>
                     {' '}
-                    · {maskPhone(share.phone)} · {currency(share.amount)}
+                    · {maskUgPhone(share.phone)} · {currency(share.amount)}
                   </span>
                 </div>
                 <span

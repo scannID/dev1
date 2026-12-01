@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { operationsApi } from '../api/operations'
+import { isValidUgLocalStrict } from '../lib/phone'
 import { currency } from './utils'
 
 const SESSION_KEY = 'kodte:customer-history-session'
@@ -28,11 +29,7 @@ export function OrderHistoryPanel({
   const [busy, setBusy] = useState(false)
 
   function validateLocalPhone(value: string) {
-    const digits = value.replace(/\D/g, '')
-    if (!/^0[67]\d{8}$/.test(digits)) {
-      return 'Use a UG number that starts with 0 (07XXXXXXXX)'
-    }
-    return null
+    return isValidUgLocalStrict(value)
   }
 
   async function requestCode() {

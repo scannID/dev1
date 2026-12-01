@@ -1,0 +1,135 @@
+/* =============================================
+   SIDEBAR — white in light, dark in dark mode
+   ============================================= */
+.company-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 240px;
+  flex-shrink: 0;
+  height: 100dvh;
+  padding: 12px;
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Hide scrollbar */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.company-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.company-sidebar.sidebar-collapsed {
+  width: 64px;
+}
+
+/* Brand row */
+.company-sidebar .sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 0;
+}
+
+.company-sidebar.sidebar-collapsed .sidebar-brand {
+  justify-content: center;
+  gap: 0;
+}
+
+/* Hide text + collapse button label when collapsed */
+.company-sidebar.sidebar-collapsed .sidebar-brand-text {
+  display: none;
+}
+
+/* Collapse toggle button */
+.sidebar-collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border-radius: 6px;
+  border: 1px solid var(--sidebar-border, var(--border));
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s;
+}
+
+.sidebar-collapse-btn:hover {
+  background: oklch(from var(--foreground) l c h / 10%);
+}
+
+/* When collapsed: show collapse button centred below logo */
+.company-sidebar.sidebar-collapsed .sidebar-collapse-btn {
+  margin-left: 0;
+  margin-top: 4px;
+}
+
+.company-sidebar.sidebar-collapsed .sidebar-brand {
+  flex-direction: column;
+  padding-bottom: 4px;
+}
+
+/* Nav icon-only alignment when collapsed */
+.company-sidebar.sidebar-collapsed .side-nav button {
+  justify-content: center;
+  padding: 10px 0;
+}
+
+.company-sidebar.sidebar-collapsed .side-nav-sub {
+  display: none;
+}
+
+.company-sidebar .sidebar-brand-logo {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: transparent;
+  padding: 2px;
+}
+
+.company-sidebar .sidebar-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.company-sidebar .sidebar-brand-text strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.company-sidebar .sidebar-brand-text span {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.company-sidebar .eyebrow {
+  color: var(--muted-foreground);
+}

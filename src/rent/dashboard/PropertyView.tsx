@@ -1,7 +1,7 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { ChevronDown, Megaphone, Plus, X } from 'lucide-react'
 import { rentDashboardApi } from '../api'
-import { DanceLoader } from '../../components/DanceLoader'
+import { CenteredDanceLoader } from './opsShared'
 import { DatePicker } from '../../components/ui/date-picker'
 import { Table, TableHeader, TableBody, TableRow, TableHead } from '@/components/ui/table'
 import type { PropertyDashboard, RentUnit, TenantSummary } from '../types'
@@ -19,15 +19,16 @@ import {
 } from './styles'
 import { QRCodePanel } from './QRCodePanel'
 import { UnitRow } from './UnitRow'
+type PropertyViewTab = 'units' | 'broadcasts' | 'access'
 
-export function PropertyView({ propertyId, role, onBack, onDataChanged }: { propertyId: string; role: string; onBack: () => void; onDataChanged?: () => void }) {
+export function PropertyView({ propertyId, role, onBack, onDataChanged, initialTab }: { propertyId: string; role: string; onBack: () => void; onDataChanged?: () => void; initialTab?: PropertyViewTab }) {
   const canManage = role === 'MANAGER' || role === 'OWNER_MANAGER'
 
   const [dashboard, setDashboard] = useState<PropertyDashboard | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [period, setPeriod] = useState<string>(currentPeriod())
-  const [activeTab, setActiveTab] = useState<'units' | 'broadcasts' | 'config' | 'access'>('units')
+  const [activeTab, setActiveTab] = useState<PropertyViewTab>(initialTab ?? 'units')
 
   // Add unit inline form
   const [showAddUnit, setShowAddUnit] = useState(false)
@@ -65,35 +66,14 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
   // Unit QR modal
   const [activeQrUnit, setActiveQrUnit] = useState<RentUnit | null>(null)
 
-  // Property settings form
-  const [propName, setPropName] = useState('')
-  const [propAddress, setPropAddress] = useState('')
-  const [propCity, setPropCity] = useState('')
-  const [propOwnerName, setPropOwnerName] = useState('')
-  const [propOwnerMomo, setPropOwnerMomo] = useState('')
-  const [propTimezone, setPropTimezone] = useState('Africa/Kampala')
-  const [propPartial, setPropPartial] = useState(true)
-  const [propMinPayment, setPropMinPayment] = useState('0')
-  const [savingProp, setSavingProp] = useState(false)
-
   // Access form
   const [grantEmail, setGrantEmail] = useState('')
   const [grantRole, setGrantRole] = useState('MANAGER')
   const [grantingAccess, setGrantingAccess] = useState(false)
   const [grantError, setGrantError] = useState<string | null>(null)
   const [grantOk, setGrantOk] = useState(false)
-
-  // Fee config form
-  const [feeLateFeeType, setFeeLateFeeType] = useState('NONE')
-  const [feeLateFeeAmount, setFeeLateFeeAmount] = useState('0')
-  const [feePlatformOverride, setFeePlatformOverride] = useState('0')
-  const [feeGracePeriod, setFeeGracePeriod] = useState('0')
-  const [feeOverdueDays, setFeeOverdueDays] = useState('0')
-  const [savingFees, setSavingFees] = useState(false)
-  const [feeSaveError, setFeeSaveError] = useState<string | null>(null)
-  const [feeSaveOk, setFeeSaveOk] = useState(false)
-
-  const seededRef = useRef(false)
+  const [accessBusyEmail, setAccessBusyEmail] = useState<string | null>(null)
+  const [accessError, setAccessError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -101,27 +81,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
     try {
       const d = await rentDashboardApi.getPropertyDashboard(propertyId, period)
       setDashboard(d)
-      if (!seededRef.current) {
-        setPropName(d.property.name)
-        setPropAddress(d.property.address)
-        setPropCity(d.property.city)
-        setPropOwnerName(d.property.ownerName)
-        setPropOwnerMomo(d.property.ownerMomo)
-        setPropTimezone(d.property.timezone)
-        setPropPartial(d.property.partialPaymentAllowed)
-        setPropMinPayment(String(d.property.minPaymentAmount))
-        // Seed fee fields
-        setFeeLateFeeType(d.property.lateFeeType || 'NONE')
-        setFeeLateFeeAmount(
-          d.property.lateFeeType === 'PERCENT'
-            ? String(d.property.lateFeeAmount / 100)
-            : String(d.property.lateFeeAmount)
-        )
-        setFeePlatformOverride(String(d.property.platformFeeOverride))
-        setFeeGracePeriod(String(d.property.gracePeriodDays ?? 0))
-        setFeeOverdueDays(String(d.property.overdueAfterDays ?? 0))
-        seededRef.current = true
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load property')
     } finally {
@@ -278,44 +237,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
     }
   }
 
-  async function handleSaveConfig(e: FormEvent) {
-    e.preventDefault()
-    // Save property details + fees in one call
-    setFeeSaveError(null)
-    setFeeSaveOk(false)
-    setSavingFees(true)
-    setSavingProp(true)
-    try {
-      const storedAmount = feeLateFeeType === 'PERCENT'
-        ? Math.round(Number(feeLateFeeAmount) * 100)
-        : Math.round(Number(feeLateFeeAmount))
-      await rentDashboardApi.updateProperty(propertyId, {
-        // Property details
-        name:                propName.trim(),
-        address:             propAddress.trim(),
-        city:                propCity.trim(),
-        ownerName:           propOwnerName.trim(),
-        ownerMomo:           propOwnerMomo.trim(),
-        timezone:            propTimezone.trim(),
-        partialPaymentAllowed: propPartial,
-        minPaymentAmount:    Number(propMinPayment) || 0,
-        // Fees
-        lateFeeType:         feeLateFeeType,
-        lateFeeAmount:       storedAmount,
-        platformFeeOverride: Math.round(Number(feePlatformOverride)) || 0,
-        gracePeriodDays:     Number(feeGracePeriod) || 0,
-        overdueAfterDays:    Number(feeOverdueDays) || 0,
-      })
-      setFeeSaveOk(true)
-      await load()
-    } catch (err) {
-      setFeeSaveError(err instanceof Error ? err.message : 'Could not save configuration')
-    } finally {
-      setSavingFees(false)
-      setSavingProp(false)
-    }
-  }
-
 
   async function handleGrantAccess(e: FormEvent) {
     e.preventDefault()
@@ -338,6 +259,35 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
     }
   }
 
+  async function handleChangeRole(email: string, newRole: string) {
+    setAccessError(null)
+    setAccessBusyEmail(email)
+    try {
+      await rentDashboardApi.patchAccess(propertyId, { email, role: newRole })
+      await load()
+      onDataChanged?.()
+    } catch (err) {
+      setAccessError(err instanceof Error ? err.message : 'Could not change role')
+    } finally {
+      setAccessBusyEmail(null)
+    }
+  }
+
+  async function handleRevokeAccess(email: string, name: string) {
+    if (!window.confirm(`Revoke ${name || email}'s access to this property?`)) return
+    setAccessError(null)
+    setAccessBusyEmail(email)
+    try {
+      await rentDashboardApi.revokeAccess(propertyId, email)
+      await load()
+      onDataChanged?.()
+    } catch (err) {
+      setAccessError(err instanceof Error ? err.message : 'Could not revoke access')
+    } finally {
+      setAccessBusyEmail(null)
+    }
+  }
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   if (loading && !dashboard) {
@@ -346,9 +296,7 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
         <button type="button" onClick={onBack} className="scanny-back">
           ← Portfolio
         </button>
-        <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
-          <DanceLoader label="Opening property…" size={100} />
-        </div>
+        <CenteredDanceLoader label="Opening property…" size={100} />
       </div>
     )
   }
@@ -367,10 +315,9 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
   }
 
   const d = dashboard!
-  const tabs: { key: 'units' | 'broadcasts' | 'config' | 'access'; label: string; icon?: React.ReactNode }[] = [
+  const tabs: { key: PropertyViewTab; label: string; icon?: React.ReactNode }[] = [
     { key: 'units',  label: 'Units'  },
     { key: 'broadcasts', label: 'Broadcasts', icon: <Megaphone size={14} /> },
-    ...(canManage ? [{ key: 'config' as const, label: 'Config' }] : []),
     ...(canManage ? [{ key: 'access' as const, label: 'Access' }] : []),
   ]
 
@@ -574,166 +521,9 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
         <BroadcastPanel propertyId={propertyId} units={d.units.map(row => row.unit)} />
       )}
 
-      {/* ── Config tab ────────────────────────────────────────────────────── */}
-      {activeTab === 'config' && canManage && (
-        <form onSubmit={(e) => void handleSaveConfig(e)} style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 600 }}>
-
-          {/* ── Live summary cards ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-            {[
-              { label: 'Late fee',  value: d.property.lateFeeType === 'FLAT'
-                  ? `${(d.property.lateFeeAmount || 0).toLocaleString()} UGX`
-                  : d.property.lateFeeType === 'PERCENT'
-                    ? `${((d.property.lateFeeAmount || 0) / 100).toFixed(2)}%`
-                    : 'None' },
-              { label: 'Grace period', value: `${d.property.gracePeriodDays || 0} days` },
-              { label: 'Platform fee', value: d.property.platformFeeOverride > 0
-                  ? `${d.property.platformFeeOverride.toLocaleString()} UGX`
-                  : 'Default' },
-            ].map((s) => (
-              <div key={s.label} style={{ padding: '12px 14px', background: 'var(--muted)', borderRadius: 10 }}>
-                <p style={{ margin: 0, fontSize: 10, color: 'var(--muted-foreground)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{s.label}</p>
-                <p style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 700, color: 'var(--foreground)' }}>{s.value}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* ── Section: Property details ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-              Property details
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Property name</span>
-                <input className="scanny-input" value={propName} onChange={(e) => setPropName(e.target.value)} style={fieldInputStyle} disabled={savingProp} />
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>City</span>
-                <input className="scanny-input" value={propCity} onChange={(e) => setPropCity(e.target.value)} style={fieldInputStyle} disabled={savingProp} />
-              </label>
-            </div>
-            <label style={{ display: 'grid', gap: 6 }}>
-              <span style={fieldLabelStyle}>Address</span>
-              <input className="scanny-input" value={propAddress} onChange={(e) => setPropAddress(e.target.value)} style={fieldInputStyle} disabled={savingProp} />
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Owner name</span>
-                <input className="scanny-input" value={propOwnerName} onChange={(e) => setPropOwnerName(e.target.value)} style={fieldInputStyle} disabled={savingProp} />
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Owner MoMo number</span>
-                <input className="scanny-input" value={propOwnerMomo} onChange={(e) => setPropOwnerMomo(e.target.value)} style={fieldInputStyle} disabled={savingProp} />
-              </label>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Timezone</span>
-                <input className="scanny-input" value={propTimezone} onChange={(e) => setPropTimezone(e.target.value)} style={fieldInputStyle} disabled={savingProp} placeholder="Africa/Kampala" />
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Currency</span>
-                <input className="scanny-input" value={d.property.currency} style={fieldInputStyle} disabled readOnly />
-              </label>
-            </div>
-          </div>
-
-          {/* ── Section: Payment settings ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-              Payment settings
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Min payment amount (UGX)</span>
-                <input className="scanny-input" type="number" min={0} value={propMinPayment} onChange={(e) => setPropMinPayment(e.target.value)} style={fieldInputStyle} disabled={savingProp} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>0 = no minimum floor</span>
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Platform fee override (UGX)</span>
-                <input className="scanny-input" type="number" min={0} step={500} value={feePlatformOverride} onChange={(e) => setFeePlatformOverride(e.target.value)} style={fieldInputStyle} disabled={savingFees} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>0 = use platform default</span>
-              </label>
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-              <input type="checkbox" checked={propPartial} onChange={(e) => setPropPartial(e.target.checked)} disabled={savingProp} style={{ width: 16, height: 16 }} />
-              <div>
-                <span style={{ fontSize: 14, fontWeight: 500 }}>Allow partial payments</span>
-                <p style={{ margin: '1px 0 0', fontSize: 11, color: 'var(--muted-foreground)' }}>Tenants can pay any amount between the minimum and the full balance</p>
-              </div>
-            </label>
-          </div>
-
-          {/* ── Section: Late fees ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-              Late fees
-            </div>
-            <label style={{ display: 'grid', gap: 6 }}>
-              <span style={fieldLabelStyle}>Late fee type</span>
-              <div style={fieldSelectWrapStyle}>
-                <select value={feeLateFeeType} onChange={(e) => { setFeeLateFeeType(e.target.value); setFeeLateFeeAmount('0') }} style={fieldSelectStyle} disabled={savingFees}>
-                  <option value="NONE">None — no late fee</option>
-                  <option value="FLAT">Flat amount (UGX)</option>
-                  <option value="PERCENT">Percentage of rent</option>
-                </select>
-                <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
-              </div>
-            </label>
-            {feeLateFeeType !== 'NONE' && (
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>{feeLateFeeType === 'FLAT' ? 'Late fee amount (UGX)' : 'Late fee percentage'}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <input className="scanny-input" type="number" min={0} step={feeLateFeeType === 'PERCENT' ? 0.01 : 1000} value={feeLateFeeAmount} onChange={(e) => setFeeLateFeeAmount(e.target.value)} style={{ ...fieldInputStyle, width: 160 }} disabled={savingFees} />
-                  <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>{feeLateFeeType === 'PERCENT' ? '%' : 'UGX'}</span>
-                </div>
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
-                  {feeLateFeeType === 'FLAT'
-                    ? `Added once when a charge goes overdue. Tenant owes rent + ${Number(feeLateFeeAmount).toLocaleString()} UGX.`
-                    : `${Number(feeLateFeeAmount).toFixed(2)}% of the rent charge added when overdue.`}
-                </span>
-              </label>
-            )}
-          </div>
-
-          {/* ── Section: Grace period & overdue ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--foreground)', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-              Grace period & overdue timing
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Grace period (days)</span>
-                <input className="scanny-input" type="number" min={0} max={30} value={feeGracePeriod} onChange={(e) => setFeeGracePeriod(e.target.value)} style={{ ...fieldInputStyle, width: 120 }} disabled={savingFees} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Days after due date before overdue is possible.</span>
-              </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={fieldLabelStyle}>Mark overdue after (days)</span>
-                <input className="scanny-input" type="number" min={0} max={60} value={feeOverdueDays} onChange={(e) => setFeeOverdueDays(e.target.value)} style={{ ...fieldInputStyle, width: 120 }} disabled={savingFees} />
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>Total days past due before late fees apply. 0 = system default (7).</span>
-              </label>
-            </div>
-            {/* Visual timeline */}
-            <div style={{ padding: '12px 14px', background: 'var(--muted)', borderRadius: 10, fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.6 }}>
-              Due date {'→'} <strong>{feeGracePeriod || 0}d grace</strong> {'→'} overdue possible {'→'} late fee after <strong>{feeOverdueDays || 7}d</strong> total
-              {feeLateFeeType !== 'NONE' && (
-                <span> ({feeLateFeeType === 'FLAT' ? `${Number(feeLateFeeAmount).toLocaleString()} UGX` : `${Number(feeLateFeeAmount).toFixed(2)}%`} added)</span>
-              )}
-            </div>
-          </div>
-
-          {feeSaveError && <p className="scanny-error">{feeSaveError}</p>}
-          {feeSaveOk && <p className="scanny-hint scanny-hint-ok">Configuration saved.</p>}
-          <button type="submit" disabled={savingFees || savingProp} style={btnPrimaryStyle}>
-            {(savingFees || savingProp) ? 'Saving…' : 'Save configuration'}
-          </button>
-        </form>
-      )}
-
       {/* ── Access tab ────────────────────────────────────────────────────── */}
       {activeTab === 'access' && canManage && (
-        <div style={{ maxWidth: 560 }}>
+        <div style={{ maxWidth: 680 }}>
           <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 10px' }}>People with access</h3>
           <div style={{ display: 'grid', gap: 8, marginBottom: 24 }}>
             {d.accessList.length === 0 && (
@@ -745,6 +535,8 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
                   gap: 12,
                   padding: '10px 12px',
                   border: '1px solid var(--border)',
@@ -757,11 +549,35 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged }: { prop
                   <div style={{ fontWeight: 600 }}>{a.accountName}</div>
                   <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{a.accountEmail}</div>
                 </div>
-                <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: 'var(--muted)', color: 'var(--muted-foreground)' }}>
-                  {a.role}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <div style={{ width: 150 }}>
+                    <div style={fieldSelectWrapStyle}>
+                      <select
+                        aria-label={`Role for ${a.accountEmail}`}
+                        value={a.role}
+                        onChange={(e) => void handleChangeRole(a.accountEmail, e.target.value)}
+                        style={{ ...fieldSelectStyle, fontSize: 12, padding: '6px 28px 6px 8px' }}
+                        disabled={accessBusyEmail === a.accountEmail}
+                      >
+                        <option value="MANAGER">Manager</option>
+                        <option value="OWNER_MANAGER">Owner manager</option>
+                        <option value="OWNER">Owner</option>
+                      </select>
+                      <ChevronDown size={14} aria-hidden="true" style={{ ...selectChevronStyle, right: 8 }} />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={accessBusyEmail === a.accountEmail}
+                    onClick={() => void handleRevokeAccess(a.accountEmail, a.accountName)}
+                    style={{ ...btnSecondaryStyle, padding: '5px 10px', fontSize: 12, color: 'var(--destructive, #dc2626)', borderColor: 'var(--destructive, #dc2626)' }}
+                  >
+                    {accessBusyEmail === a.accountEmail ? '…' : 'Revoke'}
+                  </button>
+                </div>
               </div>
             ))}
+            {accessError && <p className="scanny-error" style={{ margin: 0 }}>{accessError}</p>}
           </div>
 
           <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 10px' }}>Grant access</h3>

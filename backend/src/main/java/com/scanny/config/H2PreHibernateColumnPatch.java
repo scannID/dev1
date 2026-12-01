@@ -1,0 +1,95 @@
+package com.scanny.config;
+
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.Collections;
+import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.jdbc.init.DataSourceScriptDatabaseInitializer;
+import org.springframework.boot.sql.init.DatabaseInitializationMode;
+import org.springframework.boot.sql.init.DatabaseInitializationSettings;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
+
+/**
+ * H2 file DBs skip Flyway. Hibernate {@code ddl-auto=update} cannot add
+ * {@code NOT NULL} columns to populated tables (copy-table fails with NULLs).
+ * Patch those columns with defaults BEFORE EntityManagerFactory starts so
+ * Hibernate's ALTER becomes a no-op.
+ */
+@Configuration
+@Profile({"h2", "test"})
+public class H2PreHibernateColumnPatch {
+
+    private static final Logger log = LoggerFactory.getLogger(H2PreHibernateColumnPatch.class);
+
+    @Bean
+    @Order(Integer.MIN_VALUE + 1)
+    public DataSourceScriptDatabaseInitializer h2NotNullColumnPatcher(DataSource dataSource) {
+        try (Connection conn = dataSource.getConnection();
+                Statement stmt = conn.createStatement()) {
+            ensureColumn(stmt, "platform_broadcasts", "target_audience",
+                    "VARCHAR(32) NOT NULL DEFAULT 'MERCHANTS'");
+            ensureColumn(stmt, "property_broadcasts", "target_audience",
+                    "VARCHAR(32) NOT NULL DEFAULT 'ALL'");
+            ensureColumn(stmt, "property_broadcasts", "target_units",
+                    "VARCHAR(2000)");
+            // Avoid Hibernate ALTER ... SET DATA TYPE ... DEFAULT (invalid on H2)
+            ensureColumn(stmt, "orders", "payment_method",
+                    "VARCHAR(16) NOT NULL DEFAULT 'MOMO'");
+            ensureColumn(stmt, "orders", "cogs_total",
+                    "INTEGER NOT NULL DEFAULT 0");
+            // Rent ops features (V72): NOT NULL columns on tables that may already hold rows
+            ensureColumn(stmt, "rent_properties", "viewings_paused",
+                    "BOOLEAN NOT NULL DEFAULT FALSE");
+            ensureColumn(stmt, "rent_properties", "viewing_fee_ugx",
+                    "BIGINT NOT NULL DEFAULT 5000");
+            ensureColumn(stmt, "rent_maintenance_requests", "board_order",
+                    "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(stmt, "rent_charges", "charge_type",
+                    "VARCHAR(16) NOT NULL DEFAULT 'RENT'");
+            log.info("[H2PreHibernateColumnPatch] Ensured broadcast + order + rent ops columns before Hibernate");
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to patch H2 NOT NULL columns before Hibernate", e);
+        }
+
+        DatabaseInitializationSettings settings = new DatabaseInitializationSettings();
+        settings.setMode(DatabaseInitializationMode.NEVER);
+        settings.setSchemaLocations(Collections.emptyList());
+        return new DataSourceScriptDatabaseInitializer(dataSource, settings);
+    }
+
+    private static void ensureColumn(Statement stmt, String table, String column, String definition)
+            throws Exception {
+        if (!tableExists(stmt, table)) {
+            return;
+        }
+        if (columnExists(stmt, table, column)) {
+            return;
+        }
+        stmt.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+        log.info("[H2PreHibernateColumnPatch] Added {}.{}", table, column);
+    }
+
+    private static boolean tableExists(Statement stmt, String table) throws Exception {
+        try (ResultSet rs = stmt.executeQuery(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE UPPER(TABLE_NAME) = UPPER('"
+                        + table + "')")) {
+            rs.next();
+            return rs.getInt(1) > 0;
+        }
+    }
+
+    private static boolean columnExists(Statement stmt, String table, String column) throws Exception {
+        try (ResultSet rs = stmt.executeQuery(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE UPPER(TABLE_NAME) = UPPER('"
+                        + table + "') AND UPPER(COLUMN_NAME) = UPPER('" + column + "')")) {
+            rs.next();
+            return rs.getInt(1) > 0;
+        }
+    }
+}

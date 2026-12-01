@@ -9,6 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(
@@ -44,6 +45,7 @@ public class PlatformBroadcast {
      * </ul>
      */
     @Column(name = "target_audience", nullable = false, length = 32)
+    @ColumnDefault("'MERCHANTS'")
     private String targetAudience = "MERCHANTS";
 
     @Column(name = "created_by", length = 100)

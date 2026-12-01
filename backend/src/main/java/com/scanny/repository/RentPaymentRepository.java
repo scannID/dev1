@@ -61,6 +61,39 @@ public interface RentPaymentRepository extends JpaRepository<RentPayment, Long> 
             @Param("propertyId") String propertyId,
             @Param("periodLabel") String periodLabel);
 
+    /** Completed payments received in [from, to) across a set of properties. */
+    @Query("""
+        SELECT COALESCE(SUM(p.amount), 0)
+        FROM RentPayment p
+        JOIN p.charge c
+        JOIN c.unit u
+        WHERE u.property.id IN :propertyIds
+          AND p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+          AND p.paidAt >= :from
+          AND p.paidAt < :to
+        """)
+    long sumCollectedByPropertyIdsBetween(
+            @Param("propertyIds") java.util.Collection<String> propertyIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    /** Completed payments for a property received in [from, to) — monthly statement. */
+    @Query("""
+        SELECT p FROM RentPayment p
+        JOIN FETCH p.charge c
+        JOIN FETCH c.unit u
+        JOIN FETCH c.tenant
+        WHERE u.property.id = :propertyId
+          AND p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+          AND p.paidAt >= :from
+          AND p.paidAt < :to
+        ORDER BY p.paidAt ASC
+        """)
+    List<RentPayment> findCompletedByPropertyIdAndPaidAtBetween(
+            @Param("propertyId") String propertyId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
     /** Platform-wide total rent collected across ALL properties for a given period. */
     @Query("""
         SELECT COALESCE(SUM(p.amount), 0)

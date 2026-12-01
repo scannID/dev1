@@ -4,6 +4,7 @@ import { rentDashboardApi } from '../api'
 import type { RentUnit, UnitDashboardRow } from '../types'
 import { money, periodDisplay } from './format'
 import { btnSecondaryStyle } from './styles'
+import { AdhocChargeModal } from './AdhocChargeModal'
 import { QRCodePanel } from './QRCodePanel'
 import { StatusBadge } from './StatusBadge'
 
@@ -26,6 +27,8 @@ export function UnitSheet({
   const tenant = unit.activeTenant
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [showAdhoc, setShowAdhoc] = useState(false)
+  const [chargeFlash, setChargeFlash] = useState<string | null>(null)
 
   async function removeTenant() {
     if (!tenant) return
@@ -159,10 +162,33 @@ export function UnitSheet({
           )}
         </section>
 
+        {tenant && (
+          <button
+            type="button"
+            onClick={() => setShowAdhoc(true)}
+            style={{ ...btnSecondaryStyle, marginTop: 14, padding: '6px 12px' }}
+          >
+            + Add utility / other charge
+          </button>
+        )}
+        {chargeFlash && <p className="scanny-hint scanny-hint-ok" style={{ margin: '10px 0 0' }}>{chargeFlash}</p>}
+
         <p style={{ margin: '20px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
           Monthly rent {money(unit.monthlyAmount, currency)}
         </p>
       </div>
+      {showAdhoc && tenant && (
+        <AdhocChargeModal
+          propertyId={propertyId}
+          unitId={unit.id}
+          unitNumber={unit.unitNumber}
+          tenantId={tenant.id}
+          tenantName={tenant.name}
+          currency={currency}
+          onClose={() => setShowAdhoc(false)}
+          onCreated={() => { setChargeFlash('Charge created.'); onChanged() }}
+        />
+      )}
     </>
   )
 }

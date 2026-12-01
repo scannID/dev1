@@ -3,7 +3,6 @@ package com.scanny.service;
 import com.scanny.dto.PaymentDtos;
 import com.scanny.dto.RentDtos;
 import com.scanny.entity.RentCharge;
-import com.scanny.entity.RentMaintenanceRequest;
 import com.scanny.entity.RentPayment;
 import com.scanny.entity.RentProperty;
 import com.scanny.entity.RentTenant;
@@ -15,7 +14,6 @@ import com.scanny.model.enums.RentPaymentStatus;
 import com.scanny.payment.PaymentContext;
 import com.scanny.payment.service.PaymentGatewayService;
 import com.scanny.repository.RentChargeRepository;
-import com.scanny.repository.RentMaintenanceRepository;
 import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentPropertyRepository;
 import com.scanny.repository.RentTenantRepository;
@@ -68,7 +66,6 @@ public class RentPaymentService {
     private final PaymentGatewayService paymentGatewayService;
     private final OutboxService outboxService;
     private final AuditService auditService;
-    private final RentMaintenanceRepository maintenanceRepository;
     private final AccountingEventPublisher accountingEventPublisher;
 
     @Value("${scanny.customer-url}")
@@ -86,7 +83,6 @@ public class RentPaymentService {
             PaymentGatewayService paymentGatewayService,
             OutboxService outboxService,
             AuditService auditService,
-            RentMaintenanceRepository maintenanceRepository,
             AccountingEventPublisher accountingEventPublisher) {
         this.paymentRepository          = paymentRepository;
         this.chargeRepository           = chargeRepository;
@@ -99,7 +95,6 @@ public class RentPaymentService {
         this.paymentGatewayService = paymentGatewayService;
         this.outboxService = outboxService;
         this.auditService              = auditService;
-        this.maintenanceRepository     = maintenanceRepository;
         this.accountingEventPublisher  = accountingEventPublisher;
     }
 
@@ -775,91 +770,4 @@ public class RentPaymentService {
         return space > 0 ? name.substring(0, space) : name;
     }
 
-    // ── Maintenance requests ──────────────────────────────────────────────────
-
-    /**
-     * Tenant submits a maintenance request via the QR tenant app.
-     * Resolves the property/unit from the pay token.
-     */
-    @Transactional
-    public RentDtos.MaintenanceRequest submitMaintenanceRequest(
-            String token, RentDtos.SubmitMaintenanceRequest req) {
-        // Resolve token → property + optional unit (same logic as resolvePayContext)
-        RentProperty property = null;
-        RentUnit unit = null;
-
-        // Try property token first
-        var propOpt = propertyRepository.findByQrToken(token);
-        if (propOpt.isPresent()) {
-            property = propOpt.get();
-        } else {
-            // Try unit token
-            var unitOpt = unitRepository.findByQrToken(token);
-            if (unitOpt.isPresent()) {
-                unit = unitOpt.get();
-                property = unit.getProperty();
-            } else {
-                // Try tenant pay token
-                var tenantOpt = tenantRepository.findByPayToken(token);
-                if (tenantOpt.isPresent()) {
-                    unit = tenantOpt.get().getUnit();
-                    property = unit.getProperty();
-                } else {
-                    throw new ApiException(404, "Token not found");
-                }
-            }
-        }
-
-        RentMaintenanceRequest r = new RentMaintenanceRequest();
-        r.setId(UUID.randomUUID().toString());
-        r.setProperty(property);
-        r.setUnit(unit);
-        r.setTenantName(req.tenantName());
-        r.setTenantPhone(req.tenantPhone());
-        r.setTitle(req.title());
-        r.setDescription(req.description());
-        r.setPriority(req.priority() != null && !req.priority().isBlank()
-                ? req.priority().toUpperCase() : "NORMAL");
-        r.setStatus("OPEN");
-        r.setSubmittedAt(Instant.now());
-        r.setCreatedBy("tenant");
-        maintenanceRepository.save(r);
-        return RentDtos.MaintenanceRequest.from(
-                maintenanceRepository.findByIdWithDetails(r.getId()).orElse(r));
-    }
-
-    /**
-     * Returns all maintenance requests submitted via a given pay token's property/unit.
-     */
-    @Transactional(readOnly = true)
-    public List<RentDtos.MaintenanceRequest> listMaintenanceByToken(String token) {
-        RentUnit unit = null;
-        RentProperty property = null;
-
-        var propOpt = propertyRepository.findByQrToken(token);
-        if (propOpt.isPresent()) {
-            property = propOpt.get();
-        } else {
-            var unitOpt = unitRepository.findByQrToken(token);
-            if (unitOpt.isPresent()) {
-                unit = unitOpt.get();
-                property = unit.getProperty();
-            } else {
-                var tenantOpt = tenantRepository.findByPayToken(token);
-                if (tenantOpt.isPresent()) {
-                    unit = tenantOpt.get().getUnit();
-                    property = unit.getProperty();
-                }
-            }
-        }
-
-        if (unit != null) {
-            return maintenanceRepository.findByUnitIdOrderBySubmittedAtDesc(unit.getId())
-                    .stream().map(RentDtos.MaintenanceRequest::from).toList();
-        } else if (property != null) {
-            return maintenanceRepository.findByPropertyIdOrderBySubmittedAtDesc(property.getId())
-                    .stream().map(RentDtos.MaintenanceRequest::from).toList();
-        }
-        return List.of();
-    }
 }

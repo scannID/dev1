@@ -26,6 +26,20 @@ public interface RentLeaseRepository extends JpaRepository<RentLease, String> {
     @Query("SELECT l FROM RentLease l WHERE l.status = 'ACTIVE' AND l.leaseEnd <= :today")
     List<RentLease> findExpiredActive(@Param("today") LocalDate today);
 
+    /** Count of ACTIVE leases across a set of properties. */
+    @Query("SELECT COUNT(l) FROM RentLease l WHERE l.status = 'ACTIVE' AND l.unit.property.id IN :propertyIds")
+    long countActiveByPropertyIds(@Param("propertyIds") java.util.Collection<String> propertyIds);
+
+    /** Lease with unit → property and tenant loaded (OSIV is off). */
+    @Query("""
+        SELECT l FROM RentLease l
+        JOIN FETCH l.unit u
+        JOIN FETCH u.property
+        JOIN FETCH l.tenant
+        WHERE l.id = :id
+        """)
+    Optional<RentLease> findByIdWithDetails(@Param("id") String id);
+
     /** Leases that are PENDING and whose activationDate is today or earlier — candidates for activation. */
     @Query("SELECT l FROM RentLease l WHERE l.status = 'PENDING' AND l.activationDate <= :today")
     List<RentLease> findPendingDueForActivation(@Param("today") LocalDate today);

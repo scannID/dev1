@@ -1,33 +1,36 @@
 package com.scanny.util;
 
+/**
+ * Digits-only Uganda phones for Meta WhatsApp ({@code to} field): {@code 2567xxxxxxxx}.
+ *
+ * <p>Storage format differs from {@link PhoneNormalizer} ({@code +256…}) on purpose —
+ * do not swap callers without a data migration.
+ */
 public final class PhoneUtils {
 
     private PhoneUtils() {}
 
-    /**
-     * Normalize to digits for Meta WhatsApp ({@code to} field).
-     * Uganda locals: {@code 07xxxxxxxx} / {@code 7xxxxxxxx} → {@code 2567xxxxxxxx}.
-     */
     public static String normalize(String phone) {
-        if (phone == null) {
+        if (phone == null || phone.isBlank()) {
             return "";
         }
+        String e164ish = PhoneCanonical.toWhatsAppDigits(phone);
+        if (!e164ish.isBlank()) {
+            return e164ish;
+        }
+        // Permissive fallback for non-UG / partial numbers (engagement matching).
         String digits = phone.replaceAll("\\D", "");
         if (digits.startsWith("00") && digits.length() > 4) {
             digits = digits.substring(2);
-        }
-        // Local UG: 07xxxxxxxx → 2567xxxxxxxx
-        if (digits.startsWith("0") && digits.length() == 10) {
-            return "256" + digits.substring(1);
-        }
-        // Local UG without leading 0: 7xxxxxxxx (9 digits)
-        if (digits.length() == 9 && digits.startsWith("7")) {
-            return "256" + digits;
         }
         return digits;
     }
 
     public static boolean matches(String left, String right) {
-        return !normalize(left).isBlank() && normalize(left).equals(normalize(right));
+        if (PhoneCanonical.sameNumber(left, right)) {
+            return true;
+        }
+        String a = normalize(left);
+        return !a.isBlank() && a.equals(normalize(right));
     }
 }

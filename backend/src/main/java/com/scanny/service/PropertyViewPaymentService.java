@@ -88,6 +88,13 @@ public class PropertyViewPaymentService {
         // 1. Resolve property
         RentProperty property = propertyService.requirePropertyByToken(propertyToken);
 
+        // 1b. Managers can pause viewings (e.g. no vacancies) — reject new payments.
+        if (property.isViewingsPaused()) {
+            throw new ApiException(400, "Viewings are currently paused for this property");
+        }
+        long viewingFee = property.getViewingFeeUgx() > 0
+                ? property.getViewingFeeUgx() : DEFAULT_VIEWING_FEE;
+
         // 2. Check if already paid
         String phone = request.phone().trim();
         var existingPayment = viewPaymentRepository.findByProperty_IdAndViewerPhoneAndStatus(
@@ -113,7 +120,7 @@ public class PropertyViewPaymentService {
         PropertyViewPayment payment = new PropertyViewPayment();
         payment.setProperty(property);
         payment.setViewerPhone(phone);
-        payment.setAmount(DEFAULT_VIEWING_FEE);
+        payment.setAmount(viewingFee);
         payment.setCurrency(property.getCurrency());
         payment.setStatus(RentPaymentStatus.Pending);
 
@@ -131,7 +138,7 @@ public class PropertyViewPaymentService {
                     PaymentContext.PROPERTY_VIEW,
                     transactionRef,
                     "MobileMoney",  // payment method as String
-                    (int) DEFAULT_VIEWING_FEE,
+                    (int) viewingFee,
                     property.getCurrency(),
                     phone,
                     "",  // customerName not required
@@ -152,7 +159,7 @@ public class PropertyViewPaymentService {
                 gatewayResponse.message(),
                 transactionRef,
                 gatewayResponse.paymentId(),
-                DEFAULT_VIEWING_FEE,
+                viewingFee,
                 property.getCurrency()
         );
     }

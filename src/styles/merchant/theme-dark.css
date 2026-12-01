@@ -1,0 +1,284 @@
+﻿/* ── Dark Mode Styles ─────────────────────────────── */
+.dark-mode {
+  --scan-bg: #1a2226;
+  --scan-panel: #222b2f;
+  --scan-panel-2: #2a3437;
+  --scan-panel-3: #303a3b;
+  --scan-border: rgba(199, 218, 184, 0.14);
+  --scan-text: #e7ece4;
+  --scan-muted: #aab4ac;
+  --scan-soft: #c9d8b8;
+  --scan-mint: #94c59d;
+  --scan-sage: #6f936f;
+  --scan-sand: #d5b181;
+  --scan-peach: #e7b99b;
+  --scan-danger: #e0a19b;
+  --scan-shadow: 0 18px 36px rgba(4, 10, 12, 0.36);
+}
+
+.dark-mode {
+  background: var(--scan-bg);
+  color: var(--scan-text);
+}
+
+.dark-mode .company-shell {
+  background:
+    radial-gradient(circle at 72% 8%, rgba(148, 197, 157, 0.12), transparent 32%),
+    linear-gradient(135deg, #20292c 0%, #151c21 100%);
+  color: var(--scan-text);
+}
+
+.dark-mode .company-sidebar {
+  background: linear-gradient(180deg, #151e22 0%, #10171a 100%);
+  border-right: 1px solid rgba(201, 216, 184, 0.1);
+}
+
+.dark-mode .company-sidebar h1,
+.dark-mode .company-topbar h2,
+.dark-mode .dashboard-head h3,
+.dark-mode .account-form-card h3,
+.dark-mode .link-map h3,
+.dark-mode .catalog-form h3,
+.dark-mode .cart-panel h3,
+.dark-mode .menu-section h3,
+.dark-mode .launch-panel h3,
+.dark-mode .item-card h4,
+.dark-mode .empty-state h4,
+.dark-mode .catalog-snapshot h3 {
+  color: var(--scan-text);
+}
+
+.dark-mode .company-workspace { background: var(--background); }
+
+.dark-mode .sidebar-copy,
+.dark-mode .company-topbar p:not(.eyebrow),
+.dark-mode .launch-panel p,
+.dark-mode .muted-copy,
+.dark-mode .item-card p,
+.dark-mode .empty,
+.dark-mode .empty-state p,
+.dark-mode .customer-note p,
+.dark-mode .section-heading span,
+.dark-mode .cart-header span,
+.dark-mode .order-top span,
+.dark-mode .cart-line span,
+.dark-mode .customer-note span,
+.dark-mode .payment-box span,
+.dark-mode .payment-status span,
+.dark-mode .company-status span,
+.dark-mode .metric-grid span,
+.dark-mode .owner-grid span,
+.dark-mode .link-map span,
+.dark-mode .mini-list span,
+.dark-mode .catalog-snapshot span,
+.dark-mode .order-items li,
+.dark-mode .qr-panel.large p,
+.dark-mode .qr-panel dt {
+  color: var(--scan-muted);
+}
+
+.dark-mode .eyebrow,
+.dark-mode .company-sidebar .eyebrow {
+  color: var(--scan-soft);
+}
+
+.dark-mode .company-status,
+.dark-mode .qr-panel,
+.dark-mode .metric-grid div,
+.dark-mode .account-form-card,
+.dark-mode .link-map,
+.dark-mode .mini-list,
+.dark-mode .item-card,
+.dark-mode .cart-panel,
+.dark-mode .order-card,
+.dark-mode .empty-state,
+.dark-mode .catalog-form,
+.dark-mode .catalog-snapshot,
+.dark-mode .qr-panel.large {
+  background: linear-gradient(180deg, var(--scan-panel) 0%, rgba(32, 42, 46, 0.96) 100%);
+  border-color: var(--scan-border);
+  box-shadow: var(--scan-shadow);
+}
+
+.dark-mode .catalog-row-editing {
+  background: rgba(148, 197, 157, 0.07) !important;
+  border-top: 2px solid var(--scan-mint) !important;
+}
+
+.dark-mode .catalog-edit-fields label {
+  color: var(--scan-text);
+}
+
+.dark-mode .catalog-search,
+.dark-mode .catalog-filter-select,
+.dark-mode .catalog-edit-fields input,
+.dark-mode .catalog-edit-fields textarea {
+  color: var(--scan-text);
+  background: var(--scan-panel-2);
+  border-color: var(--scan-border);
+}
+
+.dark-mode .catalog-search::placeholder {
+  color: var(--scan-muted);
+}
+
+
+
+.dark-mode .catalog-edit-fields input[type="checkbox"] {
+  accent-color: var(--scan-mint);
+}
+
+.dark-mode .launch-panel {
+  background:
+    radial-gradient(circle at 84% 8%, rgba(148, 197, 157, 0.18), transparent 34%),
+    linear-gradient(180deg, #1f312c, #14211e);
+}
+
+.dark-mode .metric-grid strong,
+.dark-mode .owner-grid strong,
+.dark-mode .link-map strong,
+.dark-mode .mini-list strong,
+.dark-mode .catalog-snapshot strong,
+.dark-mode .item-action strong,
+.dark-mode .total-row strong,
+.dark-mode .order-items strong,
+.dark-mode .cart-line strong,
+.dark-mode .payment-box strong,
+.dark-mode .qr-panel.large strong,
+.dark-mode .qr-panel dd,
+.dark-mode .company-status strong,
+.dark-mode .catalog-row label,
+.dark-mode .catalog-form label {
+  color: var(--scan-text);
+}
+
+
+
+.dark-mode .side-nav button { color: var(--muted-foreground); }
+
+.dark-mode .side-nav button:not(.active):hover { background: var(--sidebar-accent); }
+
+.dark-mode .setup-list div,
+.dark-mode .owner-grid div,
+.dark-mode .payment-box,
+.dark-mode .payment-status,
+.dark-mode .catalog-snapshot div {
+  background: rgba(19, 29, 32, 0.44);
+  border-color: var(--scan-border);
+}
+
+.dark-mode .setup-list span {
+  color: #14211e;
+  background: #cfe6b8;
+}
+
+.dark-mode input,
+.dark-mode textarea,
+.dark-mode select,
+.dark-mode .order-form input,
+.dark-mode .order-form textarea,
+.dark-mode .order-form select,
+.dark-mode .order-top select,
+.dark-mode .catalog-form input,
+.dark-mode .catalog-form textarea,
+.dark-mode .catalog-row input,
+.dark-mode .catalog-row textarea,
+.dark-mode .payment-status select {
+  color: var(--foreground);
+  background: var(--muted);
+  border-color: var(--border);
+}
+
+.dark-mode input::placeholder, .dark-mode textarea::placeholder { color: var(--muted-foreground); }
+
+
+
+
+
+
+
+.dark-mode .item-card.muted {
+  background: rgba(34, 43, 47, 0.64);
+  opacity: 0.78;
+}
+
+.dark-mode .total-row,
+.dark-mode .cart-line,
+.dark-mode .qr-panel dl div,
+.dark-mode .link-map div,
+.dark-mode .mini-list div,
+.dark-mode .catalog-snapshot h3,
+.dark-mode .catalog-snapshot div,
+.dark-mode .catalog-table-head,
+.dark-mode .catalog-row {
+  border-color: var(--scan-border);
+}
+
+.dark-mode .qr-panel img,
+.dark-mode .qr-loading {
+  background: #edf2e7;
+}
+
+.dark-mode .print-card {
+  color: var(--scan-text);
+}
+
+.dark-mode .inline-check input,
+.dark-mode .availability-toggle input {
+  accent-color: var(--scan-mint);
+}
+
+.dark-mode .orders-panel,
+.dark-mode .orders-table,
+.dark-mode .dashboard-head,
+.dark-mode .catalog-page-head,
+.dark-mode .catalog-items-table {
+  background: var(--scan-panel);
+  border-color: var(--scan-border);
+  box-shadow: var(--scan-shadow);
+}
+
+.dark-mode .reports-filters,
+.dark-mode .report-card {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.dark-mode .orders-table-head,
+.dark-mode .catalog-items-head,
+.dark-mode .catalog-filters {
+  background: var(--scan-panel-2);
+  border-color: var(--scan-border);
+}
+
+.dark-mode .order-row,
+.dark-mode .catalog-item-row {
+  border-color: var(--scan-border);
+}
+
+.dark-mode .order-id-cell strong,
+.dark-mode .order-total-cell,
+.dark-mode .catalog-row-name strong {
+  color: var(--scan-text);
+}
+
+.dark-mode .order-id-cell span,
+.dark-mode .catalog-row-name span {
+  color: var(--scan-muted);
+}
+
+.dark-mode .report-list-item,
+.dark-mode .report-breakdown-bar,
+.dark-mode .report-status-item,
+.dark-mode .report-order-item {
+  background: var(--muted);
+  border-color: var(--border);
+}
+
+.dark-mode .report-order-chip {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+

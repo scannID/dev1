@@ -62,6 +62,14 @@ public class RentMaintenanceRequest {
     @Column(nullable = false, length = 32)
     private String status = "OPEN";
 
+    /** Staff member / contractor the request is assigned to (kanban card). */
+    @Column(name = "assignee_name", length = 255)
+    private String assigneeName;
+
+    /** Position of the card within its kanban column (lower = higher up). */
+    @Column(name = "board_order", nullable = false)
+    private int boardOrder = 0;
+
     @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 
@@ -103,6 +111,12 @@ public class RentMaintenanceRequest {
 
     public String getStatus()                           { return status; }
     public void setStatus(String status)                { this.status = status; }
+
+    public String getAssigneeName()                     { return assigneeName; }
+    public void setAssigneeName(String assigneeName)    { this.assigneeName = assigneeName; }
+
+    public int getBoardOrder()                          { return boardOrder; }
+    public void setBoardOrder(int boardOrder)           { this.boardOrder = boardOrder; }
 
     public Instant getSubmittedAt()                     { return submittedAt; }
     public void setSubmittedAt(Instant submittedAt)     { this.submittedAt = submittedAt; }

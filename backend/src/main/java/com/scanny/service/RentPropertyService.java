@@ -173,6 +173,8 @@ public class RentPropertyService {
         if (req.platformFeeOverride() != null)                     property.setPlatformFeeOverride(req.platformFeeOverride());
         if (req.gracePeriodDays() != null)                         property.setGracePeriodDays(req.gracePeriodDays());
         if (req.overdueAfterDays() != null)                        property.setOverdueAfterDays(req.overdueAfterDays());
+        if (req.viewingsPaused() != null)                          property.setViewingsPaused(req.viewingsPaused());
+        if (req.viewingFeeUgx() != null)                           property.setViewingFeeUgx(req.viewingFeeUgx());
 
         property.setUpdatedAt(Instant.now());
         RentDtos.PropertyResponse result = RentDtos.PropertyResponse.from(
@@ -268,7 +270,8 @@ public class RentPropertyService {
                         property.getGracePeriodDays(), property.getOverdueAfterDays(),
                         property.getQrToken(),
                         customerUrl + "/rent/pay/" + property.getQrToken(),
-                        (int) totalUnits, (int) occupied, property.getCreatedAt()),
+                        (int) totalUnits, (int) occupied, property.getCreatedAt(),
+                        property.isViewingsPaused(), property.getViewingFeeUgx()),
                 currentPeriod, totalUnits, occupied,
                 paid, unpaid, overdueCount, totalCollected,
                 rows, recentPayments, accessList);
@@ -354,6 +357,80 @@ public class RentPropertyService {
         auditService.success("RENT_ACCESS_GRANTED", "rent_property_access", propertyId,
                 Map.of("grantedTo", req.email(), "role", role.name(),
                        "by", requestingAccount.getEmail()));
+    }
+
+    /**
+     * Removes an account's access row for a property. Requires manager access.
+     * The last remaining manager cannot be removed (the property would be orphaned).
+     */
+    @Transactional
+    public void revokeAccessByEmail(RentAccount requestingAccount, String propertyId, String email) {
+        RentProperty property = requireProperty(propertyId);
+        requireManagerAccess(requestingAccount, property);
+
+        RentPropertyAccess target = requireAccessByEmail(propertyId, email);
+        guardLastManager(propertyId, target);
+
+        accessRepository.delete(target);
+        auditService.success("RENT_ACCESS_REVOKED", "rent_property_access", propertyId,
+                Map.of("revokedFrom", target.getAccount().getEmail(),
+                       "by", requestingAccount.getEmail()));
+    }
+
+    /**
+     * Changes an existing member's role and/or revokes them ({@code active = false}).
+     * Does not create new access rows — use grant for that.
+     */
+    @Transactional
+    public RentDtos.PropertyAccessResponse updateAccessByEmail(
+            RentAccount requestingAccount, String propertyId, RentDtos.UpdateAccessRequest req) {
+
+        RentProperty property = requireProperty(propertyId);
+        requireManagerAccess(requestingAccount, property);
+
+        RentPropertyAccess target = requireAccessByEmail(propertyId, req.email());
+
+        if (Boolean.FALSE.equals(req.active())) {
+            guardLastManager(propertyId, target);
+            accessRepository.delete(target);
+            auditService.success("RENT_ACCESS_REVOKED", "rent_property_access", propertyId,
+                    Map.of("revokedFrom", target.getAccount().getEmail(),
+                           "by", requestingAccount.getEmail()));
+            return RentDtos.PropertyAccessResponse.from(target);
+        }
+
+        if (req.role() != null && !req.role().isBlank()) {
+            PropertyAccessRole newRole = parseRole(req.role());
+            if (target.canManage() && newRole == PropertyAccessRole.OWNER) {
+                guardLastManager(propertyId, target);
+            }
+            target.setRole(newRole);
+            accessRepository.save(target);
+            auditService.success("RENT_ACCESS_UPDATED", "rent_property_access", propertyId,
+                    Map.of("account", target.getAccount().getEmail(), "role", newRole.name(),
+                           "by", requestingAccount.getEmail()));
+        }
+        return RentDtos.PropertyAccessResponse.from(target);
+    }
+
+    private RentPropertyAccess requireAccessByEmail(String propertyId, String email) {
+        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        return accessRepository.findByProperty_Id(propertyId).stream()
+                .filter(a -> a.getAccount().getEmail() != null
+                        && a.getAccount().getEmail().trim().toLowerCase(Locale.ROOT).equals(normalized))
+                .findFirst()
+                .orElseThrow(() -> new ApiException(404, "No access found for " + email));
+    }
+
+    /** Rejects a change that would leave the property with no manager. */
+    private void guardLastManager(String propertyId, RentPropertyAccess target) {
+        if (!target.canManage()) return;
+        long managers = accessRepository.findByProperty_Id(propertyId).stream()
+                .filter(RentPropertyAccess::canManage)
+                .count();
+        if (managers <= 1) {
+            throw new ApiException(409, "Cannot remove the last manager of this property");
+        }
     }
 
     private void grantAccess(

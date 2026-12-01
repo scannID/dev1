@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Wrench } from 'lucide-react'
+import { Pencil, Wrench } from 'lucide-react'
 import { rentDashboardApi } from '../api'
-import { DanceLoader } from '../../components/DanceLoader'
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
-import type { MaintenanceRequest } from '../types'
+import { CenteredDanceLoader } from './opsShared'
+import type { MaintenanceRequest, PatchMaintenanceRequest } from '../types'
+import { fieldInputStyle } from './styles'
+import { fmtDate, PropertySelect, SelectField, smallBtnStyle } from './opsShared'
 
 export function isOpenMaintenance(status: string) {
   return status === 'OPEN' || status === 'IN_PROGRESS'
@@ -16,6 +17,18 @@ export function countOpenMaintenance(byProp: Record<string, MaintenanceRequest[]
   )
 }
 
+const COLUMNS: { key: string; label: string; color: string }[] = [
+  { key: 'OPEN', label: 'Open', color: '#d97706' },
+  { key: 'IN_PROGRESS', label: 'In progress', color: '#2563eb' },
+  { key: 'RESOLVED', label: 'Resolved', color: '#059669' },
+  { key: 'CLOSED', label: 'Closed', color: '#6b7280' },
+]
+const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT']
+const priorityColor = (p?: string) =>
+  p === 'URGENT' ? '#dc2626' : p === 'HIGH' ? '#ea580c' : p === 'LOW' ? '#6b7280' : '#2563eb'
+
+type Card = MaintenanceRequest & { propName: string }
+
 export function MaintenanceTab({
   properties,
   onOpenCountChange,
@@ -26,7 +39,13 @@ export function MaintenanceTab({
   const [byProp, setByProp] = useState<Record<string, MaintenanceRequest[]>>({})
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [overCol, setOverCol] = useState<string | null>(null)
+  const [filterProp, setFilterProp] = useState('')
+
   const propertyKey = properties.map((p) => p.id).join(',')
   const propertiesRef = useRef(properties)
   propertiesRef.current = properties
@@ -73,9 +92,7 @@ export function MaintenanceTab({
 
   useEffect(() => {
     let cancelled = false
-    void fetchMaintenance().then(() => {
-      if (cancelled) return
-    })
+    void fetchMaintenance()
 
     const POLL_MS = 10_000
     const tick = () => {
@@ -96,42 +113,59 @@ export function MaintenanceTab({
   }, [propertyKey, fetchMaintenance])
 
   const nameById = Object.fromEntries(properties.map((p) => [p.id, p.name]))
-  const allRequests = properties.flatMap((p) =>
-    (byProp[p.id] ?? []).map((r) => ({
-      ...r,
-      propName: r.propertyName || nameById[p.id] || p.name,
-    }))
-  ).sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime())
+  const allCards: Card[] = properties
+    .filter((p) => !filterProp || p.id === filterProp)
+    .flatMap((p) =>
+      (byProp[p.id] ?? []).map((r) => ({ ...r, propName: r.propertyName || nameById[p.id] || p.name })),
+    )
 
-  async function handleStatus(propId: string, reqId: string, status: string) {
-    setUpdatingId(reqId)
-    try {
-      const updated = await rentDashboardApi.updateMaintenanceStatus(propId, reqId, status)
-      setByProp((prev) => ({
-        ...prev,
-        [propId]: (prev[propId] ?? []).map((r) => r.id === reqId ? updated : r),
-      }))
-    } catch { /* silent */ }
-    setUpdatingId(null)
+  const cardsByStatus = (status: string) =>
+    allCards
+      .filter((c) => c.status === status)
+      .sort((a, b) =>
+        (a.boardOrder ?? 0) - (b.boardOrder ?? 0)
+        || new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime())
+
+  function replaceRequest(propId: string, next: MaintenanceRequest) {
+    setByProp((prev) => ({
+      ...prev,
+      [propId]: (prev[propId] ?? []).map((r) => (r.id === next.id ? next : r)),
+    }))
   }
 
-  const statusColor = (s: string) =>
-    s === 'RESOLVED' ? '#059669' : s === 'IN_PROGRESS' ? '#2563eb' : s === 'OPEN' ? '#d97706' : '#6b7280'
+  /** PATCH a card. `optimistic` previews the change immediately and rolls back on failure. */
+  async function patchCard(card: MaintenanceRequest, req: PatchMaintenanceRequest, optimistic = false): Promise<boolean> {
+    setUpdatingId(card.id)
+    setActionError(null)
+    if (optimistic) replaceRequest(card.propertyId, { ...card, ...(req.status ? { status: req.status } : {}) })
+    try {
+      const updated = await rentDashboardApi.patchMaintenance(card.propertyId, card.id, req)
+      replaceRequest(card.propertyId, updated)
+      return true
+    } catch (err) {
+      if (optimistic) replaceRequest(card.propertyId, card)
+      setActionError(err instanceof Error ? err.message : 'Could not update request')
+      return false
+    } finally {
+      setUpdatingId(null)
+    }
+  }
 
-  const statusLabel = (s: string) =>
-    s === 'RESOLVED' ? 'Resolved' : s === 'IN_PROGRESS' ? 'In progress' : s === 'OPEN' ? 'Open' : s
-
-  const fmtDate = (iso: string) => {
-    try { return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) } catch { return iso }
+  function handleDrop(status: string) {
+    const id = draggingId
+    setDraggingId(null)
+    setOverCol(null)
+    if (!id) return
+    const card = allCards.find((c) => c.id === id)
+    if (card && card.status !== status) void patchCard(card, { status }, true)
   }
 
   if (loading) return (
-    <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
-      <DanceLoader label="Loading maintenance requests…" size={100} />
-    </div>
+    <CenteredDanceLoader label="Loading maintenance requests…" size={100} />
   )
 
-  if (allRequests.length === 0) {
+  const totalRequests = Object.values(byProp).reduce((n, list) => n + list.length, 0)
+  if (totalRequests === 0) {
     return (
       <div className="overflow-hidden rounded-xl border border-border bg-card" style={{ padding: '60px 20px', textAlign: 'center' }}>
         <Wrench size={32} style={{ opacity: 0.2, display: 'block', margin: '0 auto 12px' }} />
@@ -144,69 +178,175 @@ export function MaintenanceTab({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      {loadError && (
-        <p className="scanny-error" style={{ margin: 0, padding: '10px 16px' }}>{loadError}</p>
+    <div>
+      {properties.length > 1 && (
+        <div style={{ maxWidth: 260, marginBottom: 12 }}>
+          <PropertySelect properties={properties} value={filterProp} onChange={setFilterProp} allLabel="All properties" />
+        </div>
       )}
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent border-b border-border">
-            <TableHead className="pl-5 text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Issue</TableHead>
-            <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Tenant</TableHead>
-            <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Unit</TableHead>
-            <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Property</TableHead>
-            <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Submitted</TableHead>
-            <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Status</TableHead>
-            <TableHead className="pr-5 text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Action</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {allRequests.map((r) => {
-            const col = statusColor(r.status)
-            return (
-              <TableRow key={r.id} className="border-b border-border hover:bg-muted/40">
-                <TableCell className="pl-5 py-2.5">
-                  <p className="text-sm font-medium text-foreground">{r.title}</p>
-                  {r.description && <p className="text-xs text-muted-foreground mt-0.5" style={{ maxWidth: 220, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.description}</p>}
-                </TableCell>
-                <TableCell className="text-sm text-foreground">{r.tenantName || <span className="text-muted-foreground">—</span>}</TableCell>
-                <TableCell className="text-sm text-foreground">{r.unitNumber || <span className="text-muted-foreground">—</span>}</TableCell>
-                <TableCell className="text-sm text-foreground">{r.propName}</TableCell>
-                <TableCell className="text-sm text-foreground">{fmtDate(r.submittedAt)}</TableCell>
-                <TableCell>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: col, background: `${col}18`, border: `1px solid ${col}33`, borderRadius: 5, padding: '2px 7px' }}>
-                    {statusLabel(r.status)}
-                  </span>
-                </TableCell>
-                <TableCell className="pr-5">
-                  {r.status !== 'RESOLVED' && (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {r.status === 'OPEN' && (
-                        <button
-                          type="button"
-                          disabled={updatingId === r.id}
-                          onClick={() => void handleStatus(r.propertyId, r.id, 'IN_PROGRESS')}
-                          style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, border: '1px solid var(--border)', background: 'var(--muted)', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--foreground)' }}
-                        >
-                          Start
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={updatingId === r.id}
-                        onClick={() => void handleStatus(r.propertyId, r.id, 'RESOLVED')}
-                        style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, border: 'none', background: '#059669', color: '#fff', cursor: 'pointer', fontFamily: 'inherit' }}
-                      >
-                        {updatingId === r.id ? '…' : 'Resolve'}
-                      </button>
-                    </div>
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+      {(loadError || actionError) && (
+        <p className="scanny-error" style={{ margin: '0 0 12px' }}>{actionError ?? loadError}</p>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12, alignItems: 'start' }}>
+        {COLUMNS.map((col) => {
+          const cards = cardsByStatus(col.key)
+          const isOver = overCol === col.key && draggingId != null
+          return (
+            <div
+              key={col.key}
+              onDragOver={(e) => { e.preventDefault(); if (overCol !== col.key) setOverCol(col.key) }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverCol(null) }}
+              onDrop={(e) => { e.preventDefault(); handleDrop(col.key) }}
+              className="rounded-xl border bg-card"
+              style={{
+                borderColor: isOver ? col.color : 'var(--border)',
+                background: isOver ? `color-mix(in srgb, ${col.color} 6%, var(--card))` : undefined,
+                minHeight: 140,
+                transition: 'background 0.12s, border-color 0.12s',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: col.color }} />
+                <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{col.label}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)' }}>{cards.length}</span>
+              </div>
+              <div style={{ display: 'grid', gap: 8, padding: 10 }}>
+                {cards.length === 0 && (
+                  <p style={{ margin: '12px 0', textAlign: 'center', fontSize: 12, color: 'var(--muted-foreground)' }}>Drop a card here</p>
+                )}
+                {cards.map((c) => (
+                  <KanbanCard
+                    key={c.id}
+                    card={c}
+                    busy={updatingId === c.id}
+                    dragging={draggingId === c.id}
+                    editing={editingId === c.id}
+                    onDragStart={() => setDraggingId(c.id)}
+                    onDragEnd={() => { setDraggingId(null); setOverCol(null) }}
+                    onStatus={(status) => void patchCard(c, { status }, true)}
+                    onEdit={() => setEditingId(editingId === c.id ? null : c.id)}
+                    onSave={async (priority, assigneeName) => {
+                      const ok = await patchCard(c, { priority, assigneeName })
+                      if (ok) setEditingId(null)
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function KanbanCard({
+  card,
+  busy,
+  dragging,
+  editing,
+  onDragStart,
+  onDragEnd,
+  onStatus,
+  onEdit,
+  onSave,
+}: {
+  card: Card
+  busy: boolean
+  dragging: boolean
+  editing: boolean
+  onDragStart: () => void
+  onDragEnd: () => void
+  onStatus: (status: string) => void
+  onEdit: () => void
+  onSave: (priority: string, assigneeName: string) => Promise<void>
+}) {
+  const [priority, setPriority] = useState(card.priority || 'NORMAL')
+  const [assignee, setAssignee] = useState(card.assigneeName ?? '')
+
+  // Re-seed the draft whenever the editor is (re)opened.
+  useEffect(() => {
+    if (editing) {
+      setPriority(card.priority || 'NORMAL')
+      setAssignee(card.assigneeName ?? '')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing])
+
+  const pc = priorityColor(card.priority)
+
+  return (
+    <div
+      draggable={!editing && !busy}
+      onDragStart={(e) => { e.dataTransfer.setData('text/plain', card.id); e.dataTransfer.effectAllowed = 'move'; onDragStart() }}
+      onDragEnd={onDragEnd}
+      style={{
+        border: '1px solid var(--border)',
+        borderLeft: `3px solid ${pc}`,
+        borderRadius: 9,
+        background: 'var(--card)',
+        padding: '10px 12px',
+        opacity: dragging ? 0.4 : busy ? 0.7 : 1,
+        cursor: editing ? 'default' : 'grab',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <p style={{ margin: 0, flex: 1, fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>{card.title}</p>
+        <button type="button" onClick={onEdit} aria-label="Edit priority and assignee" title="Edit priority & assignee" style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer', color: 'var(--muted-foreground)' }}>
+          <Pencil size={13} />
+        </button>
+      </div>
+      {card.description && (
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+          {card.description}
+        </p>
+      )}
+      <p style={{ margin: '6px 0 0', fontSize: 11, color: 'var(--muted-foreground)' }}>
+        {[card.unitNumber ? `Unit ${card.unitNumber}` : null, card.tenantName, card.propName].filter(Boolean).join(' · ')}
+      </p>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+        <span style={{ fontSize: 10, fontWeight: 700, color: pc, background: `color-mix(in srgb, ${pc} 12%, transparent)`, borderRadius: 5, padding: '2px 6px' }}>
+          {card.priority || 'NORMAL'}
+        </span>
+        <span style={{ fontSize: 11, color: card.assigneeName ? 'var(--foreground)' : 'var(--muted-foreground)' }}>
+          {card.assigneeName ? `→ ${card.assigneeName}` : 'Unassigned'}
+        </span>
+        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted-foreground)' }}>{fmtDate(card.submittedAt, false)}</span>
+      </div>
+
+      {editing ? (
+        <div style={{ display: 'grid', gap: 8, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+          <SelectField value={priority} onChange={setPriority} disabled={busy} ariaLabel="Priority">
+            {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+          </SelectField>
+          <input
+            className="scanny-input"
+            value={assignee}
+            onChange={(e) => setAssignee(e.target.value)}
+            maxLength={255}
+            placeholder="Assignee (e.g. plumber name)"
+            style={{ ...fieldInputStyle, fontSize: 13, padding: '7px 10px' }}
+            disabled={busy}
+          />
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="button" style={{ ...smallBtnStyle, flex: 1, padding: '6px 8px' }} disabled={busy} onClick={onEdit}>Cancel</button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void onSave(priority, assignee.trim())}
+              style={{ ...smallBtnStyle, flex: 1, padding: '6px 8px', background: 'var(--primary)', color: 'var(--primary-foreground)', borderColor: 'var(--primary)', fontWeight: 700 }}
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ marginTop: 8 }}>
+          <SelectField value={card.status} onChange={onStatus} disabled={busy} ariaLabel="Move to status">
+            {COLUMNS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </SelectField>
+        </div>
+      )}
     </div>
   )
 }

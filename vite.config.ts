@@ -1,7 +1,11 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // Phone cameras (gate scanner) only work in a secure context, so LAN testing
 // needs the dev server on HTTPS. Opt in with VITE_DEV_HTTPS=1.
@@ -35,7 +39,8 @@ export default defineConfig({
   appType: 'spa',
   resolve: {
     alias: {
-      '@': '/src',
+      '@': path.resolve(__dirname, './src'),
+      '@shared': path.resolve(__dirname, './shared'),
     },
   },
   build: {

@@ -14,8 +14,10 @@ import com.scanny.service.RentAccountService;
 import com.scanny.service.RentChargeService;
 import com.scanny.service.LeaseService;
 import com.scanny.service.RentMaintenanceService;
+import com.scanny.service.RentOpsService;
 import com.scanny.service.RentPropertyService;
 import com.scanny.service.RentQrService;
+import com.scanny.service.RentReportService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
@@ -31,7 +33,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -75,6 +79,8 @@ public class RentDashboardController {
     private final RentPaymentRepository paymentRepository;
     private final RentQrService rentQrService;
     private final RentMaintenanceService maintenanceService;
+    private final RentReportService reportService;
+    private final RentOpsService opsService;
 
     @Value("${scanny.customer-url}")
     private String customerUrl;
@@ -88,7 +94,9 @@ public class RentDashboardController {
             RentChargeRepository chargeRepository,
             RentPaymentRepository paymentRepository,
             RentQrService rentQrService,
-            RentMaintenanceService maintenanceService) {
+            RentMaintenanceService maintenanceService,
+            RentReportService reportService,
+            RentOpsService opsService) {
         this.accountService = accountService;
         this.propertyService = propertyService;
         this.chargeService = chargeService;
@@ -98,6 +106,8 @@ public class RentDashboardController {
         this.paymentRepository = paymentRepository;
         this.rentQrService = rentQrService;
         this.maintenanceService = maintenanceService;
+        this.reportService = reportService;
+        this.opsService = opsService;
     }
 
     // ── Auth resolution ───────────────────────────────────────────────────────
@@ -493,6 +503,233 @@ public class RentDashboardController {
             @org.springframework.web.bind.annotation.PathVariable String requestId,
             @org.springframework.web.bind.annotation.RequestBody RentDtos.UpdateMaintenanceStatusRequest req) {
         resolveAccount(jwt, accessKey);
-        return maintenanceService.updateStatus(propertyId, requestId, req.status());
+        if ((req.status() == null || req.status().isBlank())
+                && req.priority() == null && req.assigneeName() == null && req.boardOrder() == null) {
+            throw new ApiException(400, "Status is required");
+        }
+        return maintenanceService.update(
+                propertyId, requestId, req.status(), req.priority(), req.assigneeName(), req.boardOrder());
+    }
+
+    /**
+     * Kanban update for a maintenance card — status, priority, assignee and/or board order
+     * (all optional, null = no change).
+     */
+    @PatchMapping("/properties/{propertyId}/maintenance/{requestId}")
+    public RentDtos.MaintenanceRequest updateMaintenance(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String requestId,
+            @Valid @RequestBody RentDtos.UpdateMaintenanceRequest req) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
+        return maintenanceService.update(
+                propertyId, requestId, req.status(), req.priority(), req.assigneeName(), req.boardOrder());
+    }
+
+    // ── Reports & statements ──────────────────────────────────────────────────
+
+    /** Portfolio aggregates, or a single property's when {@code propertyId} is given. */
+    @GetMapping("/reports")
+    public RentDtos.ReportsResponse getReports(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @RequestParam(required = false) String propertyId) {
+        return reportService.getReport(resolveAccount(jwt, accessKey), propertyId);
+    }
+
+    /** JSON statement rows (charges + payments) for a month — the FE renders the PDF. */
+    @GetMapping("/properties/{propertyId}/statement")
+    public RentDtos.StatementResponse getStatement(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @RequestParam(required = false) String period) {
+        return reportService.getStatement(resolveAccount(jwt, accessKey), propertyId, period);
+    }
+
+    // ── Lease lifecycle ───────────────────────────────────────────────────────
+
+    @PostMapping("/properties/{propertyId}/leases/{leaseId}/renew")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.LeaseResponse renewLease(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String leaseId,
+            @Valid @RequestBody RentDtos.RenewLeaseRequest request) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
+        return leaseService.renewLease(propertyId, leaseId, request.termMonths(), account.getEmail());
+    }
+
+    @PostMapping("/properties/{propertyId}/leases/{leaseId}/give-notice")
+    public RentDtos.LeaseResponse giveNotice(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String leaseId,
+            @Valid @RequestBody RentDtos.GiveNoticeRequest request) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
+        return leaseService.giveNotice(propertyId, leaseId, request.effectiveDate(), account.getEmail());
+    }
+
+    @PostMapping("/properties/{propertyId}/leases/{leaseId}/terminate")
+    public RentDtos.LeaseResponse terminateLease(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String leaseId,
+            @Valid @RequestBody(required = false) RentDtos.TerminateLeaseRequest request) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
+        return leaseService.terminateLease(
+                propertyId, leaseId, request != null ? request.reason() : null, account.getEmail());
+    }
+
+    // ── Collections ───────────────────────────────────────────────────────────
+
+    @GetMapping("/collections")
+    public List<RentDtos.CollectionItem> listCollections(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @RequestParam(required = false) String propertyId) {
+        return reportService.listCollections(resolveAccount(jwt, accessKey), propertyId);
+    }
+
+    @PostMapping("/properties/{propertyId}/charges/{chargeId}/collections-touch")
+    public RentDtos.CollectionItem collectionsTouch(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable Long chargeId,
+            @Valid @RequestBody(required = false) RentDtos.CollectionsTouchRequest request) {
+        return reportService.touchCollection(
+                resolveAccount(jwt, accessKey), propertyId, chargeId,
+                request != null ? request.note() : null);
+    }
+
+    // ── Staff & roles ─────────────────────────────────────────────────────────
+
+    @PostMapping("/properties/{propertyId}/access/revoke")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeAccess(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody RentDtos.RevokeAccessRequest request) {
+        propertyService.revokeAccessByEmail(resolveAccount(jwt, accessKey), propertyId, request.email());
+    }
+
+    @DeleteMapping("/properties/{propertyId}/access")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeAccessByQuery(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @RequestParam String email) {
+        propertyService.revokeAccessByEmail(resolveAccount(jwt, accessKey), propertyId, email);
+    }
+
+    /** Change a member's role, or pass {@code active=false} to revoke them. */
+    @PatchMapping("/properties/{propertyId}/access")
+    public RentDtos.PropertyAccessResponse updateAccess(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody RentDtos.UpdateAccessRequest request) {
+        return propertyService.updateAccessByEmail(resolveAccount(jwt, accessKey), propertyId, request);
+    }
+
+    // ── Deposit ledger ────────────────────────────────────────────────────────
+
+    @GetMapping("/properties/{propertyId}/units/{unitId}/deposit-ledger")
+    public RentDtos.DepositLedgerResponse getDepositLedger(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String unitId) {
+        return opsService.getDepositLedger(resolveAccount(jwt, accessKey), propertyId, unitId);
+    }
+
+    @PostMapping("/properties/{propertyId}/units/{unitId}/deposit-ledger")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.DepositLedgerResponse addDepositEntry(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String unitId,
+            @Valid @RequestBody RentDtos.DepositLedgerRequest request) {
+        return opsService.addDepositEntry(resolveAccount(jwt, accessKey), propertyId, unitId, request);
+    }
+
+    // ── Vacancy pipeline ──────────────────────────────────────────────────────
+
+    @GetMapping("/properties/{propertyId}/viewing-leads")
+    public List<RentDtos.ViewingLeadResponse> listViewingLeads(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @RequestParam(required = false) String status) {
+        return opsService.listViewingLeads(resolveAccount(jwt, accessKey), propertyId, status);
+    }
+
+    @PostMapping("/properties/{propertyId}/viewing-leads")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.ViewingLeadResponse createViewingLead(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody RentDtos.CreateViewingLeadRequest request) {
+        return opsService.createViewingLead(resolveAccount(jwt, accessKey), propertyId, request);
+    }
+
+    @PatchMapping("/properties/{propertyId}/viewing-leads/{leadId}")
+    public RentDtos.ViewingLeadResponse updateViewingLead(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String leadId,
+            @Valid @RequestBody RentDtos.UpdateViewingLeadRequest request) {
+        return opsService.updateViewingLead(resolveAccount(jwt, accessKey), propertyId, leadId, request);
+    }
+
+    // ── Utilities / other charges ─────────────────────────────────────────────
+
+    @PostMapping("/properties/{propertyId}/charges/adhoc")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.ChargeResponse createAdhocCharge(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody RentDtos.AdhocChargeRequest request) {
+        return opsService.createAdhocCharge(resolveAccount(jwt, accessKey), propertyId, request);
+    }
+
+    // ── Move-in / move-out checklist ──────────────────────────────────────────
+
+    @GetMapping("/properties/{propertyId}/leases/{leaseId}/checklist")
+    public RentDtos.ChecklistResponse getChecklist(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String leaseId,
+            @RequestParam(defaultValue = "MOVE_IN") String type) {
+        return opsService.getChecklist(resolveAccount(jwt, accessKey), propertyId, leaseId, type);
+    }
+
+    @PatchMapping("/properties/{propertyId}/leases/{leaseId}/checklist/{checklistId}/items/{itemId}")
+    public RentDtos.ChecklistResponse updateChecklistItem(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String leaseId,
+            @PathVariable String checklistId,
+            @PathVariable String itemId,
+            @Valid @RequestBody RentDtos.UpdateChecklistItemRequest request) {
+        return opsService.updateChecklistItem(
+                resolveAccount(jwt, accessKey), propertyId, leaseId, checklistId, itemId, request.done());
     }
 }

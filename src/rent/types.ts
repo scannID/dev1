@@ -34,6 +34,10 @@ export interface RentProperty {
   gracePeriodDays: number
   /** Days after due date before overdue */
   overdueAfterDays: number
+  /** True when the public viewing-fee flow is paused. */
+  viewingsPaused?: boolean
+  /** Viewing fee in whole UGX. */
+  viewingFeeUgx?: number
   qrToken: string
   qrCodeUrl: string   // /rent/pay/:qrToken
   unitCount: number
@@ -99,6 +103,11 @@ export interface RentCharge {
   notes: string | null
   payments: PaymentSummary[]
   createdAt: string
+  /** RENT | DEPOSIT | UTILITY | OTHER */
+  chargeType?: string
+  label?: string | null
+  lastContactedAt?: string | null
+  collectionsNote?: string | null
 }
 
 export interface PaymentSummary {
@@ -349,6 +358,10 @@ export interface UpdatePropertyRequest {
   gracePeriodDays?: number
   /** Days after due date before overdue */
   overdueAfterDays?: number
+  /** Pause / resume the public viewing-fee flow. */
+  viewingsPaused?: boolean
+  /** Viewing fee in whole UGX. 0 = platform default. */
+  viewingFeeUgx?: number
 }
 
 export interface UpdateTenantRequest {
@@ -370,10 +383,14 @@ export interface MaintenanceRequest {
   tenantPhone: string | null
   title: string
   description: string | null
+  /** LOW | NORMAL | HIGH | URGENT */
+  priority?: string
   /** OPEN | IN_PROGRESS | RESOLVED | CLOSED */
   status: string
   submittedAt: string
   resolvedAt: string | null
+  assigneeName?: string | null
+  boardOrder?: number
 }
 
 export interface SubmitMaintenanceRequest {
@@ -439,3 +456,208 @@ export interface BroadcastStats {
   averageReadRate: number
 }
 
+
+// ── Rent ops: leases, reports, collections, deposits, pipeline, checklists ───
+
+export type MaintenanceStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+export type MaintenancePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
+
+export interface PatchMaintenanceRequest {
+  status?: string
+  priority?: string
+  /** Blank string clears the assignee. */
+  assigneeName?: string
+  boardOrder?: number
+}
+
+export interface LeaseResponse {
+  id: string
+  tenantId: string
+  unitId: string
+  monthlyAmountSnapshot: number
+  currency: string
+  activationDate: string
+  termMonths: number
+  leaseEnd: string | null
+  /** PENDING | ACTIVE | EXPIRED | TERMINATED */
+  status: string
+  monthNumber: number
+  leaseDaysRemaining: number
+  noticeGivenAt: string | null
+  noticeEffectiveDate: string | null
+  renewedFromLeaseId: string | null
+}
+
+export interface RenewLeaseRequest {
+  termMonths: number
+}
+
+export interface GiveNoticeRequest {
+  /** ISO date "YYYY-MM-DD". */
+  effectiveDate: string
+}
+
+export interface ReportsResponse {
+  propertyId: string | null
+  propertyCount: number
+  /** Property currency, or "MIXED" for multi-currency portfolios. */
+  currency: string
+  occupancyPct: number
+  totalUnits: number
+  occupiedUnits: number
+  vacantUnits: number
+  activeLeases: number
+  collectedThisMonth: number
+  overdueAmount: number
+  unpaidCount: number
+  overdueCount: number
+  depositsHeld: number
+  /** Keys: 0_30, 31_60, 61_plus. */
+  agingBuckets: Record<string, number>
+}
+
+export interface StatementRow {
+  date: string | null
+  /** CHARGE | PAYMENT */
+  type: string
+  unitNumber: string
+  tenantName: string
+  description: string
+  debit: number
+  credit: number
+  reference: string | null
+  status: string | null
+  chargeId: number | null
+}
+
+export interface StatementResponse {
+  propertyId: string
+  propertyName: string
+  period: string
+  currency: string
+  generatedAt: string
+  totalCharged: number
+  totalPaid: number
+  balance: number
+  rows: StatementRow[]
+}
+
+export interface CollectionItem {
+  chargeId: number
+  propertyId: string
+  propertyName: string
+  unitId: string
+  unitNumber: string
+  tenantId: string
+  tenantName: string
+  tenantPhone: string | null
+  amount: number
+  paidAmount: number
+  outstandingAmount: number
+  currency: string
+  periodLabel: string
+  chargeType: string
+  label: string | null
+  dueDate: string
+  daysPastDue: number
+  status: string
+  lastContactedAt: string | null
+  collectionsNote: string | null
+}
+
+export type DepositEntryType = 'RECEIVED' | 'DEDUCTION' | 'REFUND'
+
+export interface DepositLedgerRequest {
+  entryType: DepositEntryType
+  amount: number
+  note?: string
+  leaseId?: string
+}
+
+export interface DepositLedgerEntry {
+  id: string
+  leaseId: string | null
+  propertyId: string
+  unitId: string
+  tenantId: string | null
+  entryType: string
+  amount: number
+  note: string | null
+  createdAt: string
+  createdBy: string | null
+}
+
+export interface DepositLedgerResponse {
+  propertyId: string
+  unitId: string
+  depositHeld: number
+  entries: DepositLedgerEntry[]
+}
+
+export type ViewingLeadStatus =
+  | 'INTERESTED' | 'SCHEDULED' | 'APPLIED' | 'ACCEPTED' | 'REJECTED' | 'PAID_VIEW'
+
+export interface CreateViewingLeadRequest {
+  phone: string
+  name?: string
+  unitId?: string
+  status?: string
+  notes?: string
+}
+
+export interface UpdateViewingLeadRequest {
+  status?: string
+  notes?: string
+  /** Blank string clears the unit. */
+  unitId?: string
+  name?: string
+}
+
+export interface ViewingLead {
+  id: string
+  propertyId: string
+  unitId: string | null
+  phone: string
+  name: string | null
+  status: string
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AdhocChargeRequest {
+  tenantId: string
+  unitId: string
+  amount: number
+  /** UTILITY | OTHER | DEPOSIT */
+  chargeType: string
+  label?: string
+  /** ISO date, defaults to today. */
+  dueDate?: string
+}
+
+export interface UpdateAccessRequest {
+  email: string
+  role?: string
+  /** false revokes the member's access. */
+  active?: boolean
+}
+
+export interface ChecklistItem {
+  id: string
+  label: string
+  done: boolean
+  sortOrder: number
+}
+
+export interface Checklist {
+  id: string
+  /** MOVE_IN | MOVE_OUT */
+  type: string
+  leaseId: string
+  propertyId: string
+  unitId: string
+  doneCount: number
+  totalCount: number
+  items: ChecklistItem[]
+}

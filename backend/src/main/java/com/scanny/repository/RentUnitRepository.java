@@ -22,6 +22,14 @@ public interface RentUnitRepository extends JpaRepository<RentUnit, String> {
         """)
     List<RentUnit> findByPropertyIdWithTenants(@Param("propertyId") String propertyId);
 
+    /** Units across several properties with tenants loaded — used by portfolio reports. */
+    @Query("""
+        SELECT DISTINCT u FROM RentUnit u
+        LEFT JOIN FETCH u.tenants
+        WHERE u.property.id IN :propertyIds
+        """)
+    List<RentUnit> findByPropertyIdsWithTenants(@Param("propertyIds") java.util.Collection<String> propertyIds);
+
     Optional<RentUnit> findByQrToken(String qrToken);
 
     boolean existsByQrToken(String qrToken);

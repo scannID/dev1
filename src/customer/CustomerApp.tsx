@@ -53,6 +53,7 @@ import {
   type CustomerReceipt,
 } from './receipts'
 import { useOrderTracking } from './useOrderTracking'
+import { isValidUgLocal } from '../lib/phone'
 import {
   currency,
   formatUgPhoneHint,
@@ -861,13 +862,7 @@ export default function CustomerApp({
   }
 
   function validatePhone(value: string) {
-    const trimmed = value.trim()
-    if (!trimmed) return 'Enter your mobile money number'
-    const digits = trimmed.replace(/\D/g, '')
-    // Customer checkout accepts local UG format only: 07XXXXXXXX.
-    if (digits.length === 10 && /^0[67]\d{8}$/.test(digits)) return null
-    if (digits.length < 10) return 'Enter a valid UG number starting with 0 (07XXXXXXXX)'
-    return 'Use a valid UG number starting with 0 (07XXXXXXXX)'
+    return isValidUgLocal(value)
   }
 
   async function startPaymentForOrder(orderId: string, amount: number) {

@@ -16,30 +16,11 @@
  */
 
 import type { CSSProperties, ChangeEvent } from 'react'
+import { detectMoMoProvider, type MoMoProvider } from '../lib/phone'
 
-export type MoMoProvider = 'MTN' | 'Airtel' | null
-
-const MTN_PREFIXES    = ['077', '078', '079', '076']
-const AIRTEL_PREFIXES = ['075', '070', '074']
-
-/**
- * Detect provider from a Ugandan mobile number.
- * Accepts numbers starting with 0 (07X) or +256 (07X without leading 0).
- */
-export function detectProvider(phone: string): MoMoProvider {
-  const digits = phone.replace(/\D/g, '')
-  // Normalise: strip country code so we always work with 07X...
-  const local = digits.startsWith('256') ? '0' + digits.slice(3) : digits
-  const prefix3 = local.slice(0, 3)
-  if (MTN_PREFIXES.includes(prefix3))    return 'MTN'
-  if (AIRTEL_PREFIXES.includes(prefix3)) return 'Airtel'
-  return null
-}
-
-/** Simply return the raw value — no forced leading zero. */
-function enforceLeadingZero(raw: string): string {
-  return raw
-}
+export type { MoMoProvider }
+/** @deprecated Prefer detectMoMoProvider from lib/phone */
+export const detectProvider = detectMoMoProvider
 
 // ── Logo components (inline SVG wrappers around the public PNGs) ──────────────
 
@@ -99,7 +80,7 @@ export function MoMoPhoneInput({
   const provider = detectProvider(value)
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
-    const next = enforceLeadingZero(e.target.value)
+    const next = e.target.value
     const nextProvider = detectProvider(next)
     onChange(next)
     onProvider?.(nextProvider)

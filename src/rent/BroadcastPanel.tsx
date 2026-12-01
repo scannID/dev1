@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Megaphone, Send, Users, AlertCircle, CheckCircle2, Clock, X } from 'lucide-react'
 import { rentDashboardApi } from './api'
-import { DanceLoader } from '../components/DanceLoader'
+import { CenteredDanceLoader } from './dashboard/opsShared'
 import type { PropertyBroadcast, BroadcastReceipt, RentUnit } from './types'
 import { btnPrimaryStyle, btnSecondaryStyle, fieldInputStyle, fieldLabelStyle } from './dashboard/styles'
 
@@ -325,9 +325,7 @@ export function BroadcastPanel({ propertyId, units }: { propertyId: string; unit
 
           <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12 }}>Recipients ({receipts.length})</h3>
           {loading ? (
-            <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
-              <DanceLoader label="Loading..." size={80} />
-            </div>
+            <CenteredDanceLoader label="Loading..." size={80} />
           ) : (
             <div style={{ display: 'grid', gap: 6 }}>
               {receipts.map((r) => (
@@ -391,9 +389,7 @@ export function BroadcastPanel({ propertyId, units }: { propertyId: string; unit
       )}
 
       {loading ? (
-        <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
-          <DanceLoader label="Loading broadcasts..." size={100} />
-        </div>
+        <CenteredDanceLoader label="Loading broadcasts..." size={100} />
       ) : broadcasts.length === 0 ? (
         <div style={{ padding: 40, textAlign: 'center' }}>
           <Megaphone size={48} style={{ color: 'var(--muted-foreground)', marginBottom: 12 }} />

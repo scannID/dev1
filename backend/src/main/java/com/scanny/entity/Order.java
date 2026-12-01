@@ -109,11 +109,13 @@ public class Order {
      * Cash orders are marked Paid immediately on creation so they flow into revenue
      * and inventory tracking like any other paid order.
      */
-    @Column(name = "payment_method", nullable = false, columnDefinition = "varchar(16) default 'MOMO'")
+    @Column(name = "payment_method", nullable = false, length = 16)
+    @org.hibernate.annotations.ColumnDefault("'MOMO'")
     private String paymentMethod = "MOMO";
 
     /** Locked recipe COGS (UGX) at payment time. */
-    @Column(name = "cogs_total", nullable = false, columnDefinition = "integer default 0")
+    @Column(name = "cogs_total", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("0")
     private int cogsTotal = 0;
 
     @Column(name = "inventory_consumed", nullable = false, columnDefinition = "boolean default false")

@@ -32,6 +32,19 @@ import type {
   RegisterRentManagerRequest,
   MaintenanceRequest,
   SubmitMaintenanceRequest,
+  PatchMaintenanceRequest,
+  LeaseResponse,
+  ReportsResponse,
+  StatementResponse,
+  CollectionItem,
+  DepositLedgerRequest,
+  DepositLedgerResponse,
+  ViewingLead,
+  CreateViewingLeadRequest,
+  UpdateViewingLeadRequest,
+  AdhocChargeRequest,
+  UpdateAccessRequest,
+  Checklist,
 } from './types'
 
 // ── Base URL ──────────────────────────────────────────────────────────────────
@@ -138,6 +151,13 @@ function get<T>(path: string, accessKey?: string | null) {
 function post<T>(path: string, body?: unknown, accessKey?: string | null) {
   return request<T>(path, {
     method: 'POST',
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  }, accessKey)
+}
+
+function patch<T>(path: string, body?: unknown, accessKey?: string | null) {
+  return request<T>(path, {
+    method: 'PATCH',
     body: body !== undefined ? JSON.stringify(body) : undefined,
   }, accessKey)
 }
@@ -460,6 +480,81 @@ export const rentDashboardApi = {
       `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/maintenance/${encodeURIComponent(requestId)}/status`,
       { status },
     ),
+
+  // ── Rent ops: reports, leases, collections, staff, deposits, pipeline ────
+
+  /** Portfolio aggregates, or a single property's when propertyId is given. */
+  getReports: (propertyId?: string): Promise<ReportsResponse> => {
+    const qs = propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : ''
+    return get(`/public/rent/dashboard/reports${qs}`)
+  },
+
+  /** JSON statement rows for a month; the UI renders print/CSV output. */
+  getStatement: (propertyId: string, period?: string): Promise<StatementResponse> => {
+    const qs = period ? `?period=${encodeURIComponent(period)}` : ''
+    return get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/statement${qs}`)
+  },
+
+  /** Active lease for a unit (404 when the unit has none). */
+  getUnitLease: (propertyId: string, unitId: string): Promise<LeaseResponse> =>
+    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/lease`),
+
+  renewLease: (propertyId: string, leaseId: string, termMonths: number): Promise<LeaseResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/renew`, { termMonths }),
+
+  giveNotice: (propertyId: string, leaseId: string, effectiveDate: string): Promise<LeaseResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/give-notice`, { effectiveDate }),
+
+  terminateLease: (propertyId: string, leaseId: string, reason?: string): Promise<LeaseResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/terminate`, { reason: reason || null }),
+
+  /** Overdue-charge worklist, optionally scoped to one property. */
+  getCollections: (propertyId?: string): Promise<CollectionItem[]> => {
+    const qs = propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : ''
+    return get(`/public/rent/dashboard/collections${qs}`)
+  },
+
+  /** Marks an overdue charge as contacted (optionally with a note). */
+  collectionsTouch: (propertyId: string, chargeId: number, note?: string): Promise<CollectionItem> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/charges/${chargeId}/collections-touch`, { note: note || null }),
+
+  revokeAccess: (propertyId: string, email: string): Promise<void> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/access/revoke`, { email }),
+
+  /** Change a member's role, or pass active=false to revoke. */
+  patchAccess: (propertyId: string, req: UpdateAccessRequest): Promise<PropertyAccessEntry> =>
+    patch(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/access`, req),
+
+  /** Kanban update: status / priority / assignee / board order (all optional). */
+  patchMaintenance: (propertyId: string, requestId: string, req: PatchMaintenanceRequest): Promise<MaintenanceRequest> =>
+    patch(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/maintenance/${encodeURIComponent(requestId)}`, req),
+
+  listDepositLedger: (propertyId: string, unitId: string): Promise<DepositLedgerResponse> =>
+    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/deposit-ledger`),
+
+  addDepositLedgerEntry: (propertyId: string, unitId: string, req: DepositLedgerRequest): Promise<DepositLedgerResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/deposit-ledger`, req),
+
+  listViewingLeads: (propertyId: string, status?: string): Promise<ViewingLead[]> => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+    return get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/viewing-leads${qs}`)
+  },
+
+  createViewingLead: (propertyId: string, req: CreateViewingLeadRequest): Promise<ViewingLead> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/viewing-leads`, req),
+
+  patchViewingLead: (propertyId: string, leadId: string, req: UpdateViewingLeadRequest): Promise<ViewingLead> =>
+    patch(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/viewing-leads/${encodeURIComponent(leadId)}`, req),
+
+  /** Utility / other / deposit charge outside the monthly rent cycle. */
+  createAdhocCharge: (propertyId: string, req: AdhocChargeRequest): Promise<RentCharge> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/charges/adhoc`, req),
+
+  getChecklist: (propertyId: string, leaseId: string, type: 'MOVE_IN' | 'MOVE_OUT'): Promise<Checklist> =>
+    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/checklist?type=${type}`),
+
+  patchChecklistItem: (propertyId: string, leaseId: string, checklistId: string, itemId: string, done: boolean): Promise<Checklist> =>
+    patch(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/checklist/${encodeURIComponent(checklistId)}/items/${encodeURIComponent(itemId)}`, { done }),
 
   // ── Broadcast endpoints ──────────────────────────────────────────────────
 

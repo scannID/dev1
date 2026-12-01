@@ -127,6 +127,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/consents/cookies").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
+                // Rent dashboard PATCH/DELETE: auth (JWT or X-Rent-Access-Key) is resolved in the controller,
+                // same as the GET/POST endpoints above.
+                .requestMatchers(HttpMethod.PATCH, "/api/public/rent/dashboard/**").permitAll()
+                .requestMatchers(HttpMethod.DELETE, "/api/public/rent/dashboard/**").permitAll()
                 // Temporary: allow public create-event image search (tighten later)
                 .requestMatchers(HttpMethod.GET, "/api/businesses/*/announcements/public").permitAll()
                 .requestMatchers("/api/images/**").permitAll()

@@ -15,12 +15,14 @@ import com.scanny.model.enums.RentPaymentStatus;
 import com.scanny.repository.RentChargeRepository;
 import com.scanny.repository.RentLeaseRepository;
 import com.scanny.repository.RentPaymentRepository;
+import com.scanny.repository.RentTenantRepository;
 import com.scanny.repository.RentUnitRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -59,16 +61,22 @@ public class LeaseService {
     private final RentChargeRepository chargeRepository;
     private final RentPaymentRepository paymentRepository;
     private final RentUnitRepository unitRepository;
+    private final RentTenantRepository tenantRepository;
+    private final AuditService auditService;
 
     public LeaseService(
             RentLeaseRepository leaseRepository,
             RentChargeRepository chargeRepository,
             RentPaymentRepository paymentRepository,
-            RentUnitRepository unitRepository) {
+            RentUnitRepository unitRepository,
+            RentTenantRepository tenantRepository,
+            AuditService auditService) {
         this.leaseRepository = leaseRepository;
         this.chargeRepository = chargeRepository;
         this.paymentRepository = paymentRepository;
         this.unitRepository = unitRepository;
+        this.tenantRepository = tenantRepository;
+        this.auditService = auditService;
     }
 
     // ── Create lease ──────────────────────────────────────────────────────────
@@ -308,6 +316,163 @@ public class LeaseService {
                 activated, expired, toppedUp);
     }
 
+    // ── Lease lifecycle (renew / notice / terminate) ──────────────────────────
+    // Authorization (manager access to the property) is enforced by the caller.
+
+    /**
+     * Renews a lease for the same tenant and unit.
+     *
+     * <p>The old lease is marked EXPIRED (after billing any cycles that were not
+     * generated yet, so there is no rent gap) and a new ACTIVE lease is created
+     * starting on the old lease's end date, anchored to the same cycle chain.
+     * The new lease snapshots the unit's current monthly rent.
+     */
+    @Transactional
+    public RentDtos.LeaseResponse renewLease(
+            String propertyId, String leaseId, int termMonths, String actor) {
+        if (termMonths < 1) {
+            throw new ApiException(400, "Lease term must be at least 1 month");
+        }
+        RentLease old = requireLeaseForProperty(propertyId, leaseId);
+        if (old.getStatus() != RentLeaseStatus.ACTIVE && old.getStatus() != RentLeaseStatus.EXPIRED) {
+            throw new ApiException(409, "Only ACTIVE or EXPIRED leases can be renewed (status is "
+                    + old.getStatus() + ")");
+        }
+        RentTenant tenant = old.getTenant();
+        if (!tenant.isActive()) {
+            throw new ApiException(409, "Tenant is no longer active — assign a new tenant instead");
+        }
+        RentUnit unit = old.getUnit();
+        leaseRepository.findByUnit_IdAndStatus(unit.getId(), RentLeaseStatus.ACTIVE)
+                .filter(l -> !l.getId().equals(old.getId()))
+                .ifPresent(l -> {
+                    throw new ApiException(409, "This unit already has an active lease");
+                });
+
+        LocalDate today = LocalDate.now(KAMPALA);
+        LocalDate start = old.getLeaseEnd();
+
+        // Bill every remaining cycle of the old lease before it is closed.
+        generateLeaseCharges(old, old.getLeaseEnd(), actor);
+        old.setStatus(RentLeaseStatus.EXPIRED);
+        old.setUpdatedAt(Instant.now());
+        leaseRepository.saveAndFlush(old); // free the one-active-lease-per-unit slot first
+
+        int dueDay = Math.min(28, Math.max(1, start.getDayOfMonth()));
+        if (unit.getDueDayOfMonth() != dueDay) {
+            unit.setDueDayOfMonth(dueDay);
+            unitRepository.save(unit);
+        }
+
+        RentLease next = new RentLease();
+        next.setId(generateLeaseId());
+        next.setTenant(tenant);
+        next.setUnit(unit);
+        next.setMonthlyAmountSnapshot(unit.getMonthlyAmount() > 0
+                ? unit.getMonthlyAmount() : old.getMonthlyAmountSnapshot());
+        next.setCurrency(old.getCurrency());
+        next.setActivationDate(start);
+        next.setTermMonths(termMonths);
+        next.setLeaseEnd(RentLease.clampedDatePlusMonths(start, termMonths));
+        next.setStatus(RentLeaseStatus.ACTIVE);
+        next.setSecurityDepositReceived(old.isSecurityDepositReceived());
+        next.setRenewedFromLeaseId(old.getId());
+        next.setCreatedAt(Instant.now());
+        next.setCreatedBy(actor);
+        next = leaseRepository.save(next);
+
+        // Catch-up charges when the renewal is recorded after the new term has started.
+        generateLeaseCharges(next, today, 0, actor);
+
+        tenant.setLeaseEnd(next.getLeaseEnd());
+        tenantRepository.save(tenant);
+
+        log.info("[Lease] Renewed lease {} → {} for tenant {} ({} months)",
+                old.getId(), next.getId(), tenant.getId(), termMonths);
+        auditService.success("RENT_LEASE_RENEWED", "rent_lease", next.getId(),
+                Map.of("renewedFrom", old.getId(), "propertyId", propertyId,
+                       "termMonths", termMonths, "by", actor));
+        return toResponse(next);
+    }
+
+    /** Records that notice to vacate was given; the lease stays ACTIVE until terminated. */
+    @Transactional
+    public RentDtos.LeaseResponse giveNotice(
+            String propertyId, String leaseId, String effectiveDate, String actor) {
+        RentLease lease = requireLeaseForProperty(propertyId, leaseId);
+        if (lease.getStatus() != RentLeaseStatus.ACTIVE) {
+            throw new ApiException(409, "Notice can only be given on an ACTIVE lease (status is "
+                    + lease.getStatus() + ")");
+        }
+        LocalDate effective;
+        try {
+            effective = LocalDate.parse(effectiveDate == null ? "" : effectiveDate.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ApiException(400, "Invalid effectiveDate (expected YYYY-MM-DD): " + effectiveDate);
+        }
+        if (effective.isBefore(LocalDate.now(KAMPALA))) {
+            throw new ApiException(400, "effectiveDate cannot be in the past");
+        }
+        lease.setNoticeGivenAt(Instant.now());
+        lease.setNoticeEffectiveDate(effective);
+        lease.setUpdatedAt(Instant.now());
+        leaseRepository.save(lease);
+
+        auditService.success("RENT_LEASE_NOTICE_GIVEN", "rent_lease", leaseId,
+                Map.of("propertyId", propertyId, "effectiveDate", effective.toString(), "by", actor));
+        return toResponse(lease);
+    }
+
+    /**
+     * Terminates a lease: status → TERMINATED, the tenant is deactivated (which frees
+     * the unit) and unpaid cycles that have not started yet are waived.
+     */
+    @Transactional
+    public RentDtos.LeaseResponse terminateLease(
+            String propertyId, String leaseId, String reason, String actor) {
+        RentLease lease = requireLeaseForProperty(propertyId, leaseId);
+        if (lease.getStatus() == RentLeaseStatus.TERMINATED) {
+            throw new ApiException(409, "Lease is already terminated");
+        }
+        LocalDate today = LocalDate.now(KAMPALA);
+
+        lease.setStatus(RentLeaseStatus.TERMINATED);
+        lease.setUpdatedAt(Instant.now());
+        leaseRepository.save(lease);
+
+        RentTenant tenant = lease.getTenant();
+        tenant.setActive(false);
+        tenantRepository.save(tenant);
+
+        int waived = 0;
+        for (RentCharge c : chargeRepository.findByLease_IdOrderByDueDateAsc(leaseId)) {
+            boolean notStarted = c.getPeriodStart() != null && c.getPeriodStart().isAfter(today);
+            if (notStarted && c.getStatus() == RentChargeStatus.UNPAID && c.getPaidAmount() == 0) {
+                c.setStatus(RentChargeStatus.WAIVED);
+                c.setNotes("Waived: lease terminated");
+                c.setUpdatedAt(Instant.now());
+                chargeRepository.save(c);
+                waived++;
+            }
+        }
+
+        log.info("[Lease] Terminated lease {} (tenant {}, waivedFutureCharges={})",
+                leaseId, tenant.getId(), waived);
+        auditService.success("RENT_LEASE_TERMINATED", "rent_lease", leaseId,
+                Map.of("propertyId", propertyId, "tenantId", tenant.getId(),
+                       "reason", reason != null ? reason.trim() : "", "by", actor));
+        return toResponse(lease);
+    }
+
+    private RentLease requireLeaseForProperty(String propertyId, String leaseId) {
+        RentLease lease = leaseRepository.findByIdWithDetails(leaseId)
+                .orElseThrow(() -> new ApiException(404, "Lease not found"));
+        if (!lease.getUnit().getProperty().getId().equals(propertyId)) {
+            throw new ApiException(403, "Lease does not belong to this property");
+        }
+        return lease;
+    }
+
     // ── Queries ───────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -329,6 +494,7 @@ public class LeaseService {
     @Transactional(readOnly = true)
     public List<RentDtos.CoveredPeriod> coveredPeriodsForTenant(String tenantId) {
         return chargeRepository.findByTenant_IdOrderByDueDateDesc(tenantId).stream()
+                .filter(c -> "RENT".equals(c.getChargeType())) // utility / other charges don't cover rent days
                 .filter(c -> c.getStatus() == RentChargeStatus.PAID
                         || c.getStatus() == RentChargeStatus.WAIVED)
                 .map(c -> {
@@ -360,7 +526,10 @@ public class LeaseService {
                 lease.getLeaseEnd(),
                 lease.getStatus().name(),
                 monthNo,
-                daysLeft);
+                daysLeft,
+                lease.getNoticeGivenAt(),
+                lease.getNoticeEffectiveDate(),
+                lease.getRenewedFromLeaseId());
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

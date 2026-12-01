@@ -227,7 +227,11 @@ public final class RentDtos {
             /** Default grace period in days. Null = no change. */
             Integer gracePeriodDays,
             /** Days after due date before overdue. Null = no change. */
-            Integer overdueAfterDays
+            Integer overdueAfterDays,
+            /** Pause / resume the public viewing-fee flow. Null = no change. */
+            Boolean viewingsPaused,
+            /** Viewing fee in whole UGX. 0 = platform default (5000). Null = no change. */
+            @Min(0) Long viewingFeeUgx
     ) {}
 
     /** Update a tenant's contact info or lease end date. */
@@ -280,7 +284,11 @@ public final class RentDtos {
             String qrCodeUrl,   // full /rent/pay/:qrToken URL for printing
             int unitCount,
             int activeTenantsCount,
-            Instant createdAt
+            Instant createdAt,
+            /** True when the public viewing-fee flow is paused. */
+            boolean viewingsPaused,
+            /** Viewing fee in whole UGX. */
+            long viewingFeeUgx
     ) {
         public static PropertyResponse from(RentProperty p, String baseUrl) {
             int units = p.getUnits() != null ? p.getUnits().size() : 0;
@@ -295,7 +303,8 @@ public final class RentDtos {
                     p.getGracePeriodDays(), p.getOverdueAfterDays(),
                     p.getQrToken(),
                     baseUrl + "/rent/pay/" + p.getQrToken(),
-                    units, (int) active, p.getCreatedAt());
+                    units, (int) active, p.getCreatedAt(),
+                    p.isViewingsPaused(), p.getViewingFeeUgx());
         }
     }
 
@@ -400,7 +409,12 @@ public final class RentDtos {
             String status,
             String notes,
             List<PaymentSummary> payments,
-            Instant createdAt
+            Instant createdAt,
+            /** RENT | DEPOSIT | UTILITY | OTHER */
+            String chargeType,
+            String label,
+            Instant lastContactedAt,
+            String collectionsNote
     ) {
         public static ChargeResponse from(RentCharge c) {
             List<PaymentSummary> pmts = c.getPayments() != null
@@ -421,7 +435,11 @@ public final class RentDtos {
                     c.getStatus().name(),
                     c.getNotes(),
                     pmts,
-                    c.getCreatedAt());
+                    c.getCreatedAt(),
+                    c.getChargeType(),
+                    c.getLabel(),
+                    c.getLastContactedAt(),
+                    c.getCollectionsNote());
         }
     }
 
@@ -698,7 +716,9 @@ public final class RentDtos {
             String priority,
             String status,
             java.time.Instant submittedAt,
-            java.time.Instant resolvedAt
+            java.time.Instant resolvedAt,
+            String assigneeName,
+            int boardOrder
     ) {
         public static MaintenanceRequest from(RentMaintenanceRequest r) {
             return new MaintenanceRequest(
@@ -714,7 +734,9 @@ public final class RentDtos {
                 r.getPriority(),
                 r.getStatus(),
                 r.getSubmittedAt(),
-                r.getResolvedAt()
+                r.getResolvedAt(),
+                r.getAssigneeName(),
+                r.getBoardOrder()
             );
         }
     }
@@ -728,8 +750,26 @@ public final class RentDtos {
             String priority
     ) {}
 
+    /**
+     * Updates a maintenance request's status. The kanban fields are optional —
+     * null means "no change".
+     */
     public record UpdateMaintenanceStatusRequest(
-            String status
+            String status,
+            /** LOW | NORMAL | HIGH | URGENT */
+            String priority,
+            @Size(max = 255) String assigneeName,
+            Integer boardOrder
+    ) {}
+
+    /** PATCH body for a maintenance card: every field optional, null = no change. */
+    public record UpdateMaintenanceRequest(
+            String status,
+            /** LOW | NORMAL | HIGH | URGENT */
+            String priority,
+            /** Blank string clears the assignee. */
+            @Size(max = 255) String assigneeName,
+            Integer boardOrder
     ) {}
 
     // ── Manual payment recording ─────────────────────────────────────────────
@@ -775,6 +815,262 @@ public final class RentDtos {
             /** Which month of the lease (1-based, 0 if not yet started). */
             int monthNumber,
             /** Calendar days remaining on the full lease (negative if expired). */
-            long leaseDaysRemaining
+            long leaseDaysRemaining,
+            java.time.Instant noticeGivenAt,
+            java.time.LocalDate noticeEffectiveDate,
+            /** Lease this one was renewed from (null if not a renewal). */
+            String renewedFromLeaseId
+    ) {}
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // RENT OPS (reports, lifecycle, collections, deposits, pipeline, checklists)
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // ── Lease lifecycle requests ─────────────────────────────────────────────
+
+    public record RenewLeaseRequest(
+            @Min(1) int termMonths
+    ) {}
+
+    public record GiveNoticeRequest(
+            /** ISO date "YYYY-MM-DD" the notice takes effect (intended move-out). */
+            @NotBlank String effectiveDate
+    ) {}
+
+    public record TerminateLeaseRequest(
+            @Size(max = 1000) String reason
+    ) {}
+
+    // ── Collections ──────────────────────────────────────────────────────────
+
+    public record CollectionsTouchRequest(
+            @Size(max = 2000) String note
+    ) {}
+
+    /** One overdue charge in the collections worklist. */
+    public record CollectionItem(
+            Long chargeId,
+            String propertyId,
+            String propertyName,
+            String unitId,
+            String unitNumber,
+            String tenantId,
+            String tenantName,
+            String tenantPhone,
+            long amount,
+            long paidAmount,
+            long outstandingAmount,
+            String currency,
+            String periodLabel,
+            String chargeType,
+            String label,
+            LocalDate dueDate,
+            long daysPastDue,
+            String status,
+            Instant lastContactedAt,
+            String collectionsNote
+    ) {
+        public static CollectionItem from(RentCharge c, long daysPastDue) {
+            RentUnit u = c.getUnit();
+            RentProperty p = u.getProperty();
+            return new CollectionItem(
+                    c.getId(), p.getId(), p.getName(), u.getId(), u.getUnitNumber(),
+                    c.getTenant().getId(), c.getTenant().getName(), c.getTenant().getPhone(),
+                    c.getAmount(), c.getPaidAmount(), c.getOutstandingAmount(),
+                    c.getCurrency(), c.getPeriodLabel(), c.getChargeType(), c.getLabel(),
+                    c.getDueDate(), daysPastDue, c.getStatus().name(),
+                    c.getLastContactedAt(), c.getCollectionsNote());
+        }
+    }
+
+    // ── Reports / statement ──────────────────────────────────────────────────
+
+    /** Portfolio (or single-property) aggregates. */
+    public record ReportsResponse(
+            /** Null for a portfolio-wide report. */
+            String propertyId,
+            int propertyCount,
+            /** Property currency, or "MIXED" when a portfolio spans several currencies. */
+            String currency,
+            /** Occupied units / total units × 100, one decimal. */
+            double occupancyPct,
+            long totalUnits,
+            long occupiedUnits,
+            long vacantUnits,
+            long activeLeases,
+            /** Completed payments received in the current calendar month. */
+            long collectedThisMonth,
+            /** Outstanding balance on charges past their due date. */
+            long overdueAmount,
+            /** Open charges (UNPAID / PARTIAL / OVERDUE), due or not. */
+            long unpaidCount,
+            /** Open charges past their due date. */
+            long overdueCount,
+            /** Deposit ledger balance: RECEIVED − DEDUCTION − REFUND. */
+            long depositsHeld,
+            /** Outstanding overdue amount by days past due: keys 0_30, 31_60, 61_plus. */
+            java.util.Map<String, Long> agingBuckets
+    ) {}
+
+    /** One line of a monthly statement (a charge or a payment). */
+    public record StatementRow(
+            LocalDate date,
+            /** CHARGE | PAYMENT */
+            String type,
+            String unitNumber,
+            String tenantName,
+            String description,
+            /** Amount charged (CHARGE rows). */
+            long debit,
+            /** Amount paid (PAYMENT rows). */
+            long credit,
+            String reference,
+            String status,
+            Long chargeId
+    ) {}
+
+    public record StatementResponse(
+            String propertyId,
+            String propertyName,
+            String period,
+            String currency,
+            Instant generatedAt,
+            long totalCharged,
+            long totalPaid,
+            /** totalCharged − totalPaid for the period. */
+            long balance,
+            List<StatementRow> rows
+    ) {}
+
+    // ── Deposit ledger ───────────────────────────────────────────────────────
+
+    public record DepositLedgerRequest(
+            /** RECEIVED | DEDUCTION | REFUND */
+            @NotBlank String entryType,
+            @Min(1) long amount,
+            @Size(max = 1000) String note,
+            /** Optional — defaults to the unit's active lease. */
+            String leaseId
+    ) {}
+
+    public record DepositLedgerEntryResponse(
+            String id,
+            String leaseId,
+            String propertyId,
+            String unitId,
+            String tenantId,
+            String entryType,
+            long amount,
+            String note,
+            Instant createdAt,
+            String createdBy
+    ) {
+        public static DepositLedgerEntryResponse from(com.scanny.entity.RentDepositLedgerEntry e) {
+            return new DepositLedgerEntryResponse(
+                    e.getId(), e.getLeaseId(), e.getPropertyId(), e.getUnitId(), e.getTenantId(),
+                    e.getEntryType(), e.getAmount(), e.getNote(), e.getCreatedAt(), e.getCreatedBy());
+        }
+    }
+
+    public record DepositLedgerResponse(
+            String propertyId,
+            String unitId,
+            /** Currently held: RECEIVED − DEDUCTION − REFUND. */
+            long depositHeld,
+            List<DepositLedgerEntryResponse> entries
+    ) {}
+
+    // ── Vacancy pipeline ─────────────────────────────────────────────────────
+
+    public record CreateViewingLeadRequest(
+            @NotBlank @Size(max = 32) String phone,
+            @Size(max = 255) String name,
+            String unitId,
+            /** Defaults to INTERESTED. */
+            String status,
+            @Size(max = 2000) String notes
+    ) {}
+
+    public record UpdateViewingLeadRequest(
+            /** INTERESTED | SCHEDULED | APPLIED | ACCEPTED | REJECTED | PAID_VIEW */
+            String status,
+            @Size(max = 2000) String notes,
+            /** Blank string clears the unit. */
+            String unitId,
+            @Size(max = 255) String name
+    ) {}
+
+    public record ViewingLeadResponse(
+            String id,
+            String propertyId,
+            String unitId,
+            String phone,
+            String name,
+            String status,
+            String notes,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        public static ViewingLeadResponse from(com.scanny.entity.RentViewingLead l) {
+            return new ViewingLeadResponse(
+                    l.getId(), l.getPropertyId(), l.getUnitId(), l.getPhone(), l.getName(),
+                    l.getStatus(), l.getNotes(), l.getCreatedAt(), l.getUpdatedAt());
+        }
+    }
+
+    // ── Other charges ────────────────────────────────────────────────────────
+
+    public record AdhocChargeRequest(
+            @NotBlank String tenantId,
+            @NotBlank String unitId,
+            @Min(1) long amount,
+            /** UTILITY | OTHER | DEPOSIT */
+            @NotBlank String chargeType,
+            @Size(max = 255) String label,
+            /** ISO date, defaults to today. */
+            String dueDate
+    ) {}
+
+    // ── Access management ────────────────────────────────────────────────────
+
+    public record RevokeAccessRequest(
+            @NotBlank @Email String email
+    ) {}
+
+    public record UpdateAccessRequest(
+            @NotBlank @Email String email,
+            /** OWNER | MANAGER | OWNER_MANAGER — null = no change. */
+            String role,
+            /** false revokes the account's access — null/true = keep. */
+            Boolean active
+    ) {}
+
+    // ── Move-in / move-out checklist ─────────────────────────────────────────
+
+    public record UpdateChecklistItemRequest(
+            @jakarta.validation.constraints.NotNull Boolean done
+    ) {}
+
+    public record ChecklistItemResponse(
+            String id,
+            String label,
+            boolean done,
+            int sortOrder
+    ) {
+        public static ChecklistItemResponse from(com.scanny.entity.RentChecklistItem i) {
+            return new ChecklistItemResponse(i.getId(), i.getLabel(), i.isDone(), i.getSortOrder());
+        }
+    }
+
+    public record ChecklistResponse(
+            String id,
+            /** MOVE_IN | MOVE_OUT */
+            String type,
+            String leaseId,
+            String propertyId,
+            String unitId,
+            int doneCount,
+            int totalCount,
+            List<ChecklistItemResponse> items
     ) {}
 }

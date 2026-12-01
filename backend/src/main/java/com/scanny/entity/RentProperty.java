@@ -127,6 +127,16 @@ public class RentProperty {
     @Column(name = "min_payment_amount", nullable = false)
     private long minPaymentAmount = 0;
 
+    // ── Vacancy / viewings ────────────────────────────────────────────────────
+
+    /** When true, the public viewing-fee payment flow is disabled for this property. */
+    @Column(name = "viewings_paused", nullable = false)
+    private boolean viewingsPaused = false;
+
+    /** Fee (whole UGX) a prospective tenant pays to view vacant units. 0 = platform default (5000). */
+    @Column(name = "viewing_fee_ugx", nullable = false)
+    private long viewingFeeUgx = 5000;
+
     /** Property-level QR token — tenants scan → pick unit → pay. */
     @Column(name = "qr_token", nullable = false, unique = true, length = 128)
     private String qrToken;
@@ -181,6 +191,12 @@ public class RentProperty {
 
     public long getMinPaymentAmount()            { return minPaymentAmount; }
     public void setMinPaymentAmount(long m)      { this.minPaymentAmount = Math.max(0, m); }
+
+    public boolean isViewingsPaused()            { return viewingsPaused; }
+    public void setViewingsPaused(boolean p)     { this.viewingsPaused = p; }
+
+    public long getViewingFeeUgx()               { return viewingFeeUgx; }
+    public void setViewingFeeUgx(long f)         { this.viewingFeeUgx = Math.max(0, f); }
 
     public String getQrToken()                   { return qrToken; }
     public void setQrToken(String t)             { this.qrToken = t; }

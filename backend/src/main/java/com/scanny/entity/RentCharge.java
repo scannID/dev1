@@ -68,6 +68,21 @@ public class RentCharge {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    /** RENT | DEPOSIT | UTILITY | OTHER. Rent cycle charges are always RENT. */
+    @Column(name = "charge_type", nullable = false, length = 16)
+    private String chargeType = "RENT";
+
+    /** Human label for non-rent charges, e.g. "Water bill – Nov". */
+    @Column(name = "label", length = 255)
+    private String label;
+
+    /** Last time a manager chased this charge (collections workflow). */
+    @Column(name = "last_contacted_at")
+    private Instant lastContactedAt;
+
+    @Column(name = "collections_note", columnDefinition = "TEXT")
+    private String collectionsNote;
+
     @OneToMany(mappedBy = "charge", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("createdAt DESC")
     private List<RentPayment> payments = new ArrayList<>();
@@ -126,6 +141,18 @@ public class RentCharge {
 
     public String getNotes()                     { return notes; }
     public void setNotes(String n)               { this.notes = n; }
+
+    public String getChargeType()                { return chargeType != null ? chargeType : "RENT"; }
+    public void setChargeType(String t)          { this.chargeType = (t != null && !t.isBlank()) ? t.toUpperCase() : "RENT"; }
+
+    public String getLabel()                     { return label; }
+    public void setLabel(String l)               { this.label = l; }
+
+    public Instant getLastContactedAt()          { return lastContactedAt; }
+    public void setLastContactedAt(Instant t)    { this.lastContactedAt = t; }
+
+    public String getCollectionsNote()           { return collectionsNote; }
+    public void setCollectionsNote(String n)     { this.collectionsNote = n; }
 
     public List<RentPayment> getPayments()       { return payments; }
     public void setPayments(List<RentPayment> p) { this.payments = p; }

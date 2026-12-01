@@ -6,9 +6,8 @@ import com.scanny.dto.PaymentDtos;
 import com.scanny.entity.PaymentIntent;
 import com.scanny.entity.QuickPaymentCode;
 import com.scanny.entity.QuickPaymentTransaction;
-import com.scanny.service.RentPaymentService;
-import com.scanny.model.enums.PaymentStatus;
 import com.scanny.model.enums.TransactionStatus;
+import com.scanny.payment.PaymentCompletionHandler;
 import com.scanny.payment.PaymentContext;
 import com.scanny.payment.PaymentIntentStatus;
 import com.scanny.payment.config.PaymentProperties;
@@ -21,11 +20,10 @@ import com.scanny.repository.QuickPaymentTransactionRepository;
 import com.scanny.service.FeeService;
 import com.scanny.service.OrderService;
 import com.scanny.service.OutboxService;
-import com.scanny.service.PromotionService;
 import com.scanny.service.TableService;
-import com.scanny.service.TicketPurchaseService;
 import com.scanny.entity.Order;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,8 +31,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,23 +44,11 @@ public class PaymentIntentService {
     private final QuickPaymentTransactionRepository quickPaymentTransactionRepository;
     private final QuickPaymentCodeRepository quickPaymentCodeRepository;
     private final ObjectMapper objectMapper;
-    private final TicketPurchaseService ticketPurchaseService;
     private final OutboxService outboxService;
     private final FeeService feeService;
     private final PaymentProperties paymentProperties;
     private final TableService tableService;
-
-    /** Lazy to avoid circular dependency: PromotionService → PaymentGatewayService → here */
-    @Autowired @Lazy
-    private PromotionService promotionService;
-
-    /** Lazy to avoid circular dependency: RentPaymentService → PaymentGatewayService → here */
-    @Autowired @Lazy
-    private RentPaymentService rentPaymentService;
-
-    /** Lazy to avoid circular dependency: PropertyViewPaymentService → PaymentGatewayService → here */
-    @Autowired @Lazy
-    private com.scanny.service.PropertyViewPaymentService propertyViewPaymentService;
+    private final Map<PaymentContext, PaymentCompletionHandler> completionHandlers;
 
     public PaymentIntentService(
             PaymentIntentRepository paymentIntentRepository,
@@ -72,21 +56,25 @@ public class PaymentIntentService {
             QuickPaymentTransactionRepository quickPaymentTransactionRepository,
             QuickPaymentCodeRepository quickPaymentCodeRepository,
             ObjectMapper objectMapper,
-            TicketPurchaseService ticketPurchaseService,
             OutboxService outboxService,
             FeeService feeService,
             PaymentProperties paymentProperties,
-            TableService tableService) {
+            TableService tableService,
+            List<PaymentCompletionHandler> completionHandlers) {
         this.paymentIntentRepository = paymentIntentRepository;
         this.orderService = orderService;
         this.quickPaymentTransactionRepository = quickPaymentTransactionRepository;
         this.quickPaymentCodeRepository = quickPaymentCodeRepository;
         this.objectMapper = objectMapper;
-        this.ticketPurchaseService = ticketPurchaseService;
         this.outboxService = outboxService;
         this.feeService = feeService;
         this.paymentProperties = paymentProperties;
         this.tableService = tableService;
+        Map<PaymentContext, PaymentCompletionHandler> byContext = new EnumMap<>(PaymentContext.class);
+        for (PaymentCompletionHandler handler : completionHandlers) {
+            byContext.put(handler.context(), handler);
+        }
+        this.completionHandlers = Map.copyOf(byContext);
     }
 
     @Transactional
@@ -273,30 +261,25 @@ public class PaymentIntentService {
     }
 
     private void onPaid(PaymentIntent intent) {
-        switch (intent.getContext()) {
-            case ORDER -> orderService.confirmPaymentFromGateway(intent.getReferenceId(), PaymentStatus.Paid);
-            case ORDER_SPLIT -> tableService.confirmSplitFromGateway(intent.getReferenceId());
-            case QUICK_PAY -> completeQuickPay(intent.getReferenceId(), TransactionStatus.Completed, null);
-            case TICKET -> ticketPurchaseService.confirmPurchaseFromPayment(
-                intent.getReferenceId(),
-                intent.getId()
-            );
-            case EVENT_PROMOTION -> promotionService.handlePaymentPaid(intent.getId());
-            case RENT -> rentPaymentService.completePayment(intent.getReferenceId());
-            case PROPERTY_VIEW -> propertyViewPaymentService.completePayment(intent.getReferenceId());
-            default -> logger.warn("No side-effect handler for payment context {}", intent.getContext());
+        if (intent.getContext() == PaymentContext.QUICK_PAY) {
+            completeQuickPay(intent.getReferenceId(), TransactionStatus.Completed, null);
+            return;
         }
+        PaymentCompletionHandler handler = completionHandlers.get(intent.getContext());
+        if (handler == null) {
+            logger.warn("No side-effect handler for payment context {}", intent.getContext());
+            return;
+        }
+        handler.onPaid(intent);
     }
 
     private void onFailed(PaymentIntent intent, String failureReason) {
         if (intent.getContext() == PaymentContext.QUICK_PAY) {
             completeQuickPay(intent.getReferenceId(), TransactionStatus.Failed, failureReason);
         }
-        if (intent.getContext() == PaymentContext.RENT) {
-            rentPaymentService.failPayment(intent.getReferenceId(), failureReason);
-        }
-        if (intent.getContext() == PaymentContext.PROPERTY_VIEW) {
-            propertyViewPaymentService.failPayment(intent.getReferenceId(), failureReason);
+        PaymentCompletionHandler handler = completionHandlers.get(intent.getContext());
+        if (handler != null) {
+            handler.onFailed(intent, failureReason);
         }
     }
 
