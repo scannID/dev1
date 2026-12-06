@@ -240,6 +240,14 @@
   line-height: 1.3;
 }
 
+.vus-security-note {
+  margin: 3px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--vus-muted, #6b7280);
+  max-width: 220px;
+}
+
 .vus-price-block {
   display: flex;
   flex-direction: column;

@@ -2,6 +2,7 @@ package com.scanny.service;
 
 import com.scanny.dto.RentDtos;
 import com.scanny.entity.RentCharge;
+import com.scanny.entity.RentDepositLedgerEntry;
 import com.scanny.entity.RentLease;
 import com.scanny.entity.RentPayment;
 import com.scanny.entity.RentProperty;
@@ -13,6 +14,7 @@ import com.scanny.model.enums.RentLeaseStatus;
 import com.scanny.model.enums.RentPaymentMethod;
 import com.scanny.model.enums.RentPaymentStatus;
 import com.scanny.repository.RentChargeRepository;
+import com.scanny.repository.RentDepositLedgerRepository;
 import com.scanny.repository.RentLeaseRepository;
 import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentTenantRepository;
@@ -62,7 +64,9 @@ public class LeaseService {
     private final RentPaymentRepository paymentRepository;
     private final RentUnitRepository unitRepository;
     private final RentTenantRepository tenantRepository;
+    private final RentDepositLedgerRepository depositLedgerRepository;
     private final AuditService auditService;
+    private final LeaseReminderService leaseReminderService;
 
     public LeaseService(
             RentLeaseRepository leaseRepository,
@@ -70,13 +74,17 @@ public class LeaseService {
             RentPaymentRepository paymentRepository,
             RentUnitRepository unitRepository,
             RentTenantRepository tenantRepository,
-            AuditService auditService) {
+            RentDepositLedgerRepository depositLedgerRepository,
+            AuditService auditService,
+            LeaseReminderService leaseReminderService) {
         this.leaseRepository = leaseRepository;
         this.chargeRepository = chargeRepository;
         this.paymentRepository = paymentRepository;
         this.unitRepository = unitRepository;
         this.tenantRepository = tenantRepository;
+        this.depositLedgerRepository = depositLedgerRepository;
         this.auditService = auditService;
+        this.leaseReminderService = leaseReminderService;
     }
 
     // ── Create lease ──────────────────────────────────────────────────────────
@@ -132,6 +140,9 @@ public class LeaseService {
         lease.setTermMonths(termMonths);
         lease.setLeaseEnd(leaseEnd);
         lease.setSecurityDepositReceived(securityDepositReceived);
+        // Deposit is accounted separately from rent prepaid (typically 1× monthly rent).
+        long depositAmount = securityDepositReceived ? Math.max(0, unit.getMonthlyAmount()) : 0L;
+        lease.setDepositAmountSnapshot(depositAmount);
         lease.setPrepaidMonths(prepaidMonths);
         lease.setCreatedAt(Instant.now());
         lease.setCreatedBy(createdBy);
@@ -153,10 +164,31 @@ public class LeaseService {
             markPrepaidPaid(lease, created, prepaidMonths, createdBy);
         }
 
-        log.info("[Lease] Created lease {} for tenant {} in unit {} — status={} activation={} end={} prepaid={} deposit={}",
+        if (depositAmount > 0) {
+            recordSecurityDepositReceived(lease, property, depositAmount, createdBy);
+        }
+
+        log.info("[Lease] Created lease {} for tenant {} in unit {} — status={} activation={} end={} prepaid={} deposit={} depositAmount={}",
                 lease.getId(), tenant.getId(), unit.getId(),
-                lease.getStatus(), activationDate, leaseEnd, prepaidMonths, securityDepositReceived);
+                lease.getStatus(), activationDate, leaseEnd, prepaidMonths, securityDepositReceived, depositAmount);
         return lease;
+    }
+
+    /** Posts a RECEIVED ledger row so refunds/deductions have a real balance to draw from. */
+    private void recordSecurityDepositReceived(
+            RentLease lease, RentProperty property, long amount, String createdBy) {
+        RentDepositLedgerEntry entry = new RentDepositLedgerEntry();
+        entry.setId(UUID.randomUUID().toString());
+        entry.setLeaseId(lease.getId());
+        entry.setPropertyId(property.getId());
+        entry.setUnitId(lease.getUnit().getId());
+        entry.setTenantId(lease.getTenant().getId());
+        entry.setEntryType("RECEIVED");
+        entry.setAmount(amount);
+        entry.setNote("Security deposit recorded at assignment");
+        entry.setCreatedAt(Instant.now());
+        entry.setCreatedBy(createdBy != null ? createdBy : "system");
+        depositLedgerRepository.save(entry);
     }
 
     /** Backward-compatible overload used by tests / callers without prepaid. */
@@ -194,7 +226,9 @@ public class LeaseService {
             if (!prepaidCycle && cycleStart.isAfter(upToDate)) break;
 
             LocalDate dueDate = lease.cycleDueDate(n);
-            String periodLabel = toPeriodLabel(dueDate);
+            // Period label = calendar month the rent covers (cycle start), not due date.
+            // Due date is usually next month and was hiding prepaid cash from the current book.
+            String periodLabel = toPeriodLabel(cycleStart);
 
             boolean exists = chargeRepository.existsByTenant_IdAndPeriodLabel(
                     lease.getTenant().getId(), periodLabel);
@@ -232,7 +266,7 @@ public class LeaseService {
             RentLease lease, List<RentCharge> newlyCreated, int prepaidMonths, String createdBy) {
         int marked = 0;
         for (int n = 1; n <= prepaidMonths; n++) {
-            String periodLabel = toPeriodLabel(lease.cycleDueDate(n));
+            String periodLabel = toPeriodLabel(lease.cycleStart(n));
             RentCharge charge = chargeRepository
                     .findByTenant_IdAndPeriodLabel(lease.getTenant().getId(), periodLabel)
                     .orElse(null);
@@ -376,6 +410,10 @@ public class LeaseService {
         next.setLeaseEnd(RentLease.clampedDatePlusMonths(start, termMonths));
         next.setStatus(RentLeaseStatus.ACTIVE);
         next.setSecurityDepositReceived(old.isSecurityDepositReceived());
+        // Carry the recorded deposit figure; do not post another RECEIVED (already on unit ledger).
+        next.setDepositAmountSnapshot(old.getDepositAmountSnapshot() > 0
+                ? old.getDepositAmountSnapshot()
+                : (old.isSecurityDepositReceived() ? next.getMonthlyAmountSnapshot() : 0L));
         next.setRenewedFromLeaseId(old.getId());
         next.setCreatedAt(Instant.now());
         next.setCreatedBy(actor);
@@ -398,7 +436,7 @@ public class LeaseService {
     /** Records that notice to vacate was given; the lease stays ACTIVE until terminated. */
     @Transactional
     public RentDtos.LeaseResponse giveNotice(
-            String propertyId, String leaseId, String effectiveDate, String actor) {
+            String propertyId, String leaseId, String effectiveDate, String reason, String actor) {
         RentLease lease = requireLeaseForProperty(propertyId, leaseId);
         if (lease.getStatus() != RentLeaseStatus.ACTIVE) {
             throw new ApiException(409, "Notice can only be given on an ACTIVE lease (status is "
@@ -413,10 +451,22 @@ public class LeaseService {
         if (effective.isBefore(LocalDate.now(KAMPALA))) {
             throw new ApiException(400, "effectiveDate cannot be in the past");
         }
+        String noticeReason = reason == null ? "" : reason.trim();
+        if (noticeReason.isBlank()) {
+            throw new ApiException(400, "A reason is required when giving notice to vacate");
+        }
+        if (noticeReason.length() > 1000) {
+            throw new ApiException(400, "Reason must be at most 1000 characters");
+        }
         lease.setNoticeGivenAt(Instant.now());
         lease.setNoticeEffectiveDate(effective);
+        lease.setNoticeReason(noticeReason);
         lease.setUpdatedAt(Instant.now());
         leaseRepository.save(lease);
+
+        // The tenant must be told: queue the SMS / WhatsApp message (channels are configurable).
+        // The notice is also returned in the tenant's own pay context, so they see it in-app.
+        leaseReminderService.queueNoticeGiven(lease);
 
         auditService.success("RENT_LEASE_NOTICE_GIVEN", "rent_lease", leaseId,
                 Map.of("propertyId", propertyId, "effectiveDate", effective.toString(), "by", actor));
@@ -529,6 +579,7 @@ public class LeaseService {
                 daysLeft,
                 lease.getNoticeGivenAt(),
                 lease.getNoticeEffectiveDate(),
+                lease.getNoticeReason(),
                 lease.getRenewedFromLeaseId());
     }
 

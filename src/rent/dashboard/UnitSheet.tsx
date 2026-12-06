@@ -117,66 +117,66 @@ export function UnitSheet({
   const statusColor = depositStatusColor(status)
 
   return (
-    <ModalShell title={`Unit ${unit.unitNumber}`} subtitle={unit.floor || 'No floor'} onClose={onClose} width={760}>
-      {err && <p className="scanny-error" style={{ marginBottom: 12, fontSize: 13 }}>{err}</p>}
-      {flash && <p className="scanny-hint scanny-hint-ok" style={{ marginBottom: 12 }}>{flash}</p>}
+    <ModalShell title={`Unit ${unit.unitNumber}`} subtitle={unit.floor || 'No floor'} onClose={onClose} width={780} padding={28}>
+      {err && <p className="scanny-error" style={{ marginBottom: 14, fontSize: 13 }}>{err}</p>}
+      {flash && <p className="scanny-hint scanny-hint-ok" style={{ marginBottom: 14 }}>{flash}</p>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28, alignItems: 'start' }}>
         {/* Left column */}
-        <div style={{ display: 'grid', gap: 16 }}>
-          <section>
+        <div style={{ display: 'grid', gap: 22 }}>
+          <section style={{ padding: '4px 2px 2px' }}>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Unit</p>
-            <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 14px', fontSize: 13 }}>
+            <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 18px', fontSize: 13 }}>
               <div>
                 <p style={{ margin: 0, fontSize: 11, color: 'var(--muted-foreground)' }}>Monthly rent</p>
-                <p style={{ margin: '2px 0 0', fontWeight: 700 }}>{money(unit.monthlyAmount, currency)}</p>
+                <p style={{ margin: '4px 0 0', fontWeight: 700 }}>{money(unit.monthlyAmount, currency)}</p>
               </div>
               <div>
                 <p style={{ margin: 0, fontSize: 11, color: 'var(--muted-foreground)' }}>Floor</p>
-                <p style={{ margin: '2px 0 0', fontWeight: 600 }}>{unit.floor || '—'}</p>
+                <p style={{ margin: '4px 0 0', fontWeight: 600 }}>{unit.floor || '—'}</p>
               </div>
               {(unit.bedrooms != null || unit.bathrooms != null) && (
                 <>
                   <div>
                     <p style={{ margin: 0, fontSize: 11, color: 'var(--muted-foreground)' }}>Bedrooms</p>
-                    <p style={{ margin: '2px 0 0', fontWeight: 600 }}>{unit.bedrooms ?? '—'}</p>
+                    <p style={{ margin: '4px 0 0', fontWeight: 600 }}>{unit.bedrooms ?? '—'}</p>
                   </div>
                   <div>
                     <p style={{ margin: 0, fontSize: 11, color: 'var(--muted-foreground)' }}>Bathrooms</p>
-                    <p style={{ margin: '2px 0 0', fontWeight: 600 }}>{unit.bathrooms ?? '—'}</p>
+                    <p style={{ margin: '4px 0 0', fontWeight: 600 }}>{unit.bathrooms ?? '—'}</p>
                   </div>
                 </>
               )}
             </div>
             {unit.amenities && (
-              <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
+              <p style={{ margin: '14px 0 0', fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.5 }}>
                 {unit.amenities.replace(/\[SECURITY_DEPOSIT_REQUIRED\]/g, '').replace(/,\s*,/g, ',').replace(/^,\s*|,\s*$/g, '').trim() || '—'}
               </p>
             )}
           </section>
 
-          <section style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+          <section style={{ borderTop: '1px solid var(--border)', paddingTop: 20, paddingInline: 2 }}>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Tenant</p>
             {tenant ? (
-              <div style={{ marginTop: 6 }}>
+              <div style={{ marginTop: 12 }}>
                 <p style={{ margin: 0, fontWeight: 700, fontSize: 15 }}>{tenant.name}</p>
-                <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>{tenant.phone}</p>
-                {tenant.email && <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>{tenant.email}</p>}
-                <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 12, color: 'var(--muted-foreground)', flexWrap: 'wrap' }}>
+                <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>{tenant.phone}</p>
+                {tenant.email && <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>{tenant.email}</p>}
+                <div style={{ display: 'flex', gap: 18, marginTop: 12, fontSize: 12, color: 'var(--muted-foreground)', flexWrap: 'wrap' }}>
                   {tenant.moveInDate && <span>Move-in {tenant.moveInDate.slice(0, 10)}</span>}
                   {tenant.leaseEnd && <span>Lease ends {tenant.leaseEnd.slice(0, 10)}</span>}
                 </div>
-                <button type="button" disabled={busy} onClick={removeTenant} style={{ ...btnSecondaryStyle, marginTop: 10, color: 'var(--destructive)', borderColor: 'var(--destructive)', padding: '6px 12px' }}>
+                <button type="button" disabled={busy} onClick={removeTenant} style={{ ...btnSecondaryStyle, marginTop: 14, color: 'var(--destructive)', borderColor: 'var(--destructive)', padding: '8px 14px' }}>
                   Remove tenant
                 </button>
               </div>
             ) : (
-              <div style={{ marginTop: 6 }}>
+              <div style={{ marginTop: 12 }}>
                 <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>Vacant</p>
                 <button
                   type="button"
                   onClick={() => onRequestAddTenant(unit)}
-                  style={{ ...btnSecondaryStyle, marginTop: 8, padding: '6px 12px' }}
+                  style={{ ...btnSecondaryStyle, marginTop: 12, padding: '8px 14px' }}
                 >
                   Add tenant
                 </button>
@@ -184,38 +184,38 @@ export function UnitSheet({
             )}
           </section>
 
-          <section style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+          <section style={{ borderTop: '1px solid var(--border)', paddingTop: 20, paddingInline: 2 }}>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Current charge</p>
             {currentCharge ? (
-              <div style={{ marginTop: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <div style={{ marginTop: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                   <StatusBadge status={currentCharge.status} />
                   <span style={{ fontSize: 13 }}>{money(currentCharge.amount, currency)}</span>
                 </div>
                 {currentCharge.outstandingAmount > 0 && currentCharge.status !== 'PAID' && (
-                  <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--destructive)' }}>
+                  <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--destructive)' }}>
                     Outstanding {money(currentCharge.outstandingAmount, currency)}
                   </p>
                 )}
-                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
                   Due {currentCharge.dueDate.slice(0, 10)} · {periodDisplay(currentCharge.periodLabel)}
                 </p>
               </div>
             ) : (
-              <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>
+              <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
                 {tenant ? 'Charge will appear automatically for this cycle.' : 'No charge this period.'}
               </p>
             )}
-            <p style={{ margin: '10px 0 0', fontSize: 11, color: 'var(--muted-foreground)', lineHeight: 1.4 }}>
+            <p style={{ margin: '14px 0 0', fontSize: 11, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
               Utility bills are set in property Config — they apply to all occupied units.
             </p>
           </section>
         </div>
 
         {/* Right column */}
-        <div style={{ display: 'grid', gap: 16 }}>
-          <section>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ display: 'grid', gap: 22 }}>
+          <section style={{ padding: '4px 2px 2px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Security deposit
               </p>
@@ -226,34 +226,34 @@ export function UnitSheet({
                 background: `${statusColor}18`,
                 border: `1px solid ${statusColor}33`,
                 borderRadius: 5,
-                padding: '2px 7px',
+                padding: '3px 9px',
               }}>
                 {ledgerLoading ? '…' : depositStatusLabel(status)}
               </span>
             </div>
-            <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', fontSize: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 16px', fontSize: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
                 <span style={{ color: 'var(--muted-foreground)' }}>Held</span>
                 <span style={{ fontWeight: 700 }}>{money(ledger?.depositHeld ?? 0, currency)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
                 <span style={{ color: 'var(--muted-foreground)' }}>Received</span>
                 <span style={{ fontWeight: 700 }}>{money(ledger?.depositReceived ?? 0, currency)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
                 <span style={{ color: 'var(--muted-foreground)' }}>Refunded</span>
                 <span style={{ fontWeight: 700 }}>{money(ledger?.depositRefunded ?? 0, currency)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
                 <span style={{ color: 'var(--muted-foreground)' }}>Deducted</span>
                 <span style={{ fontWeight: 700 }}>{money(ledger?.depositDeducted ?? 0, currency)}</span>
               </div>
             </div>
             {(ledger?.entries?.length ?? 0) > 0 && (
-              <div style={{ marginTop: 10, maxHeight: 168, overflowY: 'auto', borderTop: '1px solid var(--border)', paddingTop: 8, display: 'grid', gap: 8 }}>
+              <div style={{ marginTop: 14, maxHeight: 168, overflowY: 'auto', borderTop: '1px solid var(--border)', paddingTop: 12, display: 'grid', gap: 10 }}>
                 {ledger!.entries.map((e) => (
-                  <div key={e.id} style={{ display: 'grid', gap: 2, fontSize: 11 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div key={e.id} style={{ display: 'grid', gap: 3, fontSize: 11 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
                       <span style={{ color: 'var(--muted-foreground)', fontWeight: 600 }}>
                         {entryTypeLabel(e.entryType)}
                         {e.createdAt
@@ -263,7 +263,7 @@ export function UnitSheet({
                       <span style={{ fontWeight: 700 }}>{money(e.amount, currency)}</span>
                     </div>
                     {e.note?.trim() && (
-                      <p style={{ margin: 0, color: 'var(--muted-foreground)', lineHeight: 1.35 }}>
+                      <p style={{ margin: 0, color: 'var(--muted-foreground)', lineHeight: 1.4 }}>
                         {e.note.trim()}
                       </p>
                     )}
@@ -277,42 +277,44 @@ export function UnitSheet({
               </div>
             )}
             {(ledger?.depositHeld ?? 0) > 0 && (
-              <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                <button type="button" disabled={busy} onClick={() => void refundDeposit(true)} style={{ ...btnPrimaryStyle, padding: '6px 12px', fontSize: 12 }}>
+              <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+                <button type="button" disabled={busy} onClick={() => void refundDeposit(true)} style={{ ...btnPrimaryStyle, padding: '8px 14px', fontSize: 12 }}>
                   Mark refunded
                 </button>
-                <button type="button" disabled={busy} onClick={() => void refundDeposit(false)} style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: 12 }}>
+                <button type="button" disabled={busy} onClick={() => void refundDeposit(false)} style={{ ...btnSecondaryStyle, padding: '8px 14px', fontSize: 12 }}>
                   Partial refund
                 </button>
               </div>
             )}
             {status === 'REFUNDED' && (
-              <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--muted-foreground)' }}>
+              <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
                 Tenant pay page shows this refund with date and note.
               </p>
             )}
             {status === 'NONE' && !ledgerLoading && (
-              <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--muted-foreground)' }}>
+              <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
                 Posted automatically when a tenant is assigned with deposit paid.
               </p>
             )}
           </section>
 
           {unit.qrCodeUrl && (
-            <section style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+            <section style={{ borderTop: '1px solid var(--border)', paddingTop: 20, paddingInline: 2 }}>
               <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Unit QR
               </p>
-              <p style={{ margin: '6px 0 10px', fontSize: 12, color: 'var(--muted-foreground)' }}>
+              <p style={{ margin: '10px 0 14px', fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
                 Tenant scans to view activity and pay rent.
               </p>
-              <QRCodePanel
-                url={unit.qrCodeUrl}
-                label={`Unit ${unit.unitNumber}`}
-                sublabel={tenant?.name ?? 'Door sticker'}
-                defaultExpanded
-                size={140}
-              />
+              <div style={{ padding: '16px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--muted)' }}>
+                <QRCodePanel
+                  url={unit.qrCodeUrl}
+                  label={`Unit ${unit.unitNumber}`}
+                  sublabel={tenant?.name ?? 'Door sticker'}
+                  defaultExpanded
+                  size={148}
+                />
+              </div>
             </section>
           )}
         </div>

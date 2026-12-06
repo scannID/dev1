@@ -2,7 +2,7 @@
 import { quickPaymentsApi } from '../api/services'
 import type { QuickPaymentCode } from '../api/types'
 import { LoadingSpinner, InlineSpinner } from '../components/LoadingSpinner'
-import { KodteMark } from '../customer/KodteMark'
+import { KoddlyMark } from '../customer/KoddlyMark'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { MoMoPhoneInput } from '../components/MoMoPhoneInput'
 import '../components/MoMoPhoneInput.css'
@@ -81,7 +81,7 @@ export default function QuickPayCustomer({ qrToken }: Props) {
     return (
       <div className="scanny-page">
         <div className="scanny-loading-page" style={{ display: 'grid', gap: 22, placeItems: 'center' }}>
-          <KodteMark size={52} />
+          <KoddlyMark size={52} />
           <LoadingSpinner label="Loading payment…" />
         </div>
       </div>

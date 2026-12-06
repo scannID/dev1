@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import QRCodeStyling from 'qr-code-styling'
+import { useEffect, useState } from 'react'
+import { merchantQrDataUrl } from '../../merchant/qr'
 import { rewriteLocalScanUrl } from '../../lib/scanBase'
 
 export function QRCodePanel({
@@ -17,75 +17,33 @@ export function QRCodePanel({
 }) {
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
-  const qrCodeRef = useRef<QRCodeStyling | null>(null)
 
   const scanUrl = rewriteLocalScanUrl(url)
 
   useEffect(() => {
+    let cancelled = false
+
     if (!scanUrl) {
       setDataUrl(null)
       setGenError('No QR URL')
       return
     }
-    
-    try {
-      setGenError(null)
-      
-      // Create Instagram-style QR code with rounded dots
-      const qrCode = new QRCodeStyling({
-        width: Math.max(size, 400),
-        height: Math.max(size, 400),
-        data: scanUrl,
-        margin: 10,
-        qrOptions: {
-          errorCorrectionLevel: 'M',
-        },
-        dotsOptions: {
-          type: 'rounded',
-          color: '#18211f', // Match restaurant QR dark ink
-        },
-        cornersSquareOptions: {
-          type: 'extra-rounded',
-          color: '#18211f',
-        },
-        cornersDotOptions: {
-          type: 'dot',
-          color: '#18211f',
-        },
-        backgroundOptions: {
-          color: '#ffffff',
-        },
-        imageOptions: {
-          crossOrigin: 'anonymous',
-          margin: 10,
-          imageSize: 0.3,
-        },
-        image: '/koddlylogo3.png',
+
+    setDataUrl(null)
+    setGenError(null)
+
+    // Same proven path as restaurant QR — never hangs waiting on qr-code-styling + logo.
+    const renderSize = Math.max(size, 280)
+    merchantQrDataUrl(scanUrl, '/koddlylogo3.png', renderSize)
+      .then((image) => {
+        if (!cancelled) setDataUrl(image)
       })
-      
-      qrCodeRef.current = qrCode
-      
-      // Generate data URL for printing and display
-      qrCode.getRawData('png').then((blob) => {
-        if (blob) {
-          const reader = new FileReader()
-          reader.onload = () => {
-            setDataUrl(reader.result as string)
-          }
-          // Convert Buffer to Blob if needed (in browser, getRawData returns Blob)
-          const blobData = blob instanceof Blob ? blob : new Blob([new Uint8Array(blob)])
-          reader.readAsDataURL(blobData)
-        }
-      }).catch(() => {
-        setGenError('Could not generate QR image')
+      .catch(() => {
+        if (!cancelled) setGenError('Could not generate QR image')
       })
-      
-    } catch {
-      setGenError('Could not generate QR image')
-    }
-    
+
     return () => {
-      qrCodeRef.current = null
+      cancelled = true
     }
   }, [scanUrl, size])
 
@@ -101,7 +59,6 @@ export function QRCodePanel({
 
   return (
     <div>
-      {/* QR image */}
       {dataUrl ? (
         <img
           src={dataUrl}
@@ -122,20 +79,19 @@ export function QRCodePanel({
         </p>
       )}
 
-      {/* Buttons below QR */}
       {dataUrl && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14, paddingInline: 2 }}>
           <button
             type="button"
             onClick={handlePrint}
-            style={{ fontSize: 11, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', cursor: 'pointer', color: 'var(--foreground)' }}
+            style={{ fontSize: 12, padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card)', cursor: 'pointer', color: 'var(--foreground)' }}
           >
             Print
           </button>
           <a
             href={dataUrl}
             download={`${label.replace(/\s+/g, '-')}.png`}
-            style={{ fontSize: 11, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', textDecoration: 'none', color: 'var(--foreground)', textAlign: 'center' }}
+            style={{ fontSize: 12, padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card)', textDecoration: 'none', color: 'var(--foreground)', textAlign: 'center' }}
           >
             Download PNG
           </a>

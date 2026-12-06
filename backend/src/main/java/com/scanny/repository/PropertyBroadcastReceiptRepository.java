@@ -28,6 +28,19 @@ public interface PropertyBroadcastReceiptRepository extends JpaRepository<Proper
     List<PropertyBroadcastReceipt> findByTenantIdOrderBySentAtDesc(@Param("tenantId") String tenantId);
 
     /**
+     * Unread broadcasts for a tenant inbox (vanish after read).
+     */
+    @Query("""
+        SELECT pbr FROM PropertyBroadcastReceipt pbr
+        JOIN FETCH pbr.broadcast pb
+        JOIN FETCH pb.property
+        WHERE pbr.tenant.id = :tenantId
+          AND pbr.readAt IS NULL
+        ORDER BY pbr.sentAt DESC
+        """)
+    List<PropertyBroadcastReceipt> findUnreadByTenantIdOrderBySentAtDesc(@Param("tenantId") String tenantId);
+
+    /**
      * Count unread broadcasts for a tenant.
      */
     @Query("""

@@ -1160,7 +1160,7 @@ export default function App({
                   <div>
                     <span>Published items</span>
                     <strong>{availableItems}</strong>
-                    <Sparkline data={catalogTrend} color="#8b5cf6" />
+                    <Sparkline data={catalogTrend} color="#0ea5e9" />
                   </div>
                   <div>
                     <span>Paid sales</span>

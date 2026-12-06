@@ -163,12 +163,7 @@ export function EventsNearbyPanel({
 
   return (
     <div className="cm-track-overlay en-overlay" role="dialog" aria-modal="true" aria-label="What's happening nearby">
-      <button
-        type="button"
-        className="cm-track-backdrop"
-        aria-label="Close events panel"
-        onClick={onClose}
-      />
+      <div className="cm-track-backdrop" aria-hidden="true" />
 
       <div className="cm-track-sheet en-sheet">
         {/* Header */}

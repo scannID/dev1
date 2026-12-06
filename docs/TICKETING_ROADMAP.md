@@ -1,6 +1,6 @@
 ﻿# Ticketing System Roadmap
 
-> Current state, missing features, and implementation plan for the Kodte ticketing system.
+> Current state, missing features, and implementation plan for the Koddly ticketing system.
 
 ---
 

@@ -60,6 +60,10 @@ export interface PropertyAccessEntry {
   accountEmail: string
   role: PropertyAccessRole
   grantedAt: string
+  /** Section permissions (what they can see). Empty/missing → role defaults. */
+  permissions?: string[]
+  /** Present on invite response — whether Keycloak emailed password setup. */
+  inviteEmailSent?: boolean | null
 }
 
 export interface PropertyAccountingSummary {
@@ -320,6 +324,8 @@ export interface PortfolioEntry {
   overdueCount: number
   totalCollectedThisMonth: number
   currency: string
+  /** Section permissions for this property (what they can see). */
+  permissions?: string[]
 }
 
 export interface UnitDashboardRow {
@@ -800,6 +806,8 @@ export interface UpdateAccessRequest {
   role?: string
   /** false revokes the member's access. */
   active?: boolean
+  /** When set, replaces section permissions (what they can see). */
+  permissions?: string[]
 }
 
 export interface ChecklistItem {

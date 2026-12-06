@@ -119,6 +119,118 @@ export function DatePicker({
 }
 
 /**
+ * MonthPicker — shadcn Calendar inside a Popover, for choosing a whole month.
+ * Mirrors a controlled <input type="month">:
+ *   value    — "YYYY-MM" or ""
+ *   onChange — called with "YYYY-MM"
+ *   max      — "YYYY-MM" — later months are not selectable
+ * The selected month is highlighted as a range; use the month/year dropdowns
+ * to navigate, then click any day to confirm.
+ */
+interface MonthPickerProps {
+  value?: string
+  onChange?: (value: string) => void
+  min?: string
+  max?: string
+  placeholder?: string
+  disabled?: boolean
+  className?: string
+  triggerClassName?: string
+  id?: string
+  "aria-label"?: string
+}
+
+function periodToDate(period: string | undefined): Date | undefined {
+  if (!period || !/^\d{4}-\d{2}$/.test(period)) return undefined
+  const [y, m] = period.split("-").map(Number)
+  return new Date(y, m - 1, 1)
+}
+
+function dateToPeriod(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+}
+
+export function MonthPicker({
+  value,
+  onChange,
+  min,
+  max,
+  placeholder = "Pick a month",
+  disabled = false,
+  className,
+  triggerClassName,
+  id,
+  "aria-label": ariaLabel,
+}: MonthPickerProps) {
+  const [open, setOpen] = React.useState(false)
+
+  const selected = periodToDate(value)
+  const minMonth = periodToDate(min)
+  const maxMonth = periodToDate(max)
+  const [visibleMonth, setVisibleMonth] = React.useState<Date>(
+    selected ?? maxMonth ?? new Date(),
+  )
+
+  React.useEffect(() => {
+    if (open) setVisibleMonth(selected ?? maxMonth ?? new Date())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  function pick(month: Date) {
+    if (minMonth && month < minMonth) return
+    if (maxMonth && month > maxMonth) return
+    onChange?.(dateToPeriod(month))
+    setOpen(false)
+  }
+
+  const range = selected
+    ? {
+        from: selected,
+        to: new Date(selected.getFullYear(), selected.getMonth() + 1, 0),
+      }
+    : undefined
+
+  const displayLabel = selected ? format(selected, "MMMM yyyy") : placeholder
+
+  return (
+    <Popover open={open} onOpenChange={disabled ? undefined : setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          aria-label={ariaLabel ?? placeholder}
+          className={cn(
+            "w-full justify-start text-left font-normal",
+            !selected && "text-muted-foreground",
+            triggerClassName,
+          )}
+        >
+          <CalendarIcon className="mr-2 size-4 shrink-0 opacity-60" />
+          {displayLabel}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className={cn("w-auto p-0", className)} align="start">
+        <Calendar
+          mode="range"
+          selected={range}
+          month={visibleMonth}
+          onMonthChange={setVisibleMonth}
+          onDayClick={(day) => pick(new Date(day.getFullYear(), day.getMonth(), 1))}
+          startMonth={minMonth ?? new Date(2020, 0, 1)}
+          endMonth={maxMonth ?? new Date(new Date().getFullYear() + 5, 11, 1)}
+          disabled={(day) =>
+            !!maxMonth && day > new Date(maxMonth.getFullYear(), maxMonth.getMonth() + 1, 0)
+          }
+          captionLayout="dropdown"
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
  * DateTimePicker — adds a time input below the calendar.
  * Returns an ISO datetime-local string "YYYY-MM-DDTHH:MM".
  */

@@ -786,11 +786,137 @@ form :where(input, select, textarea)[aria-invalid="true"] {
   }
 }
 
-@media (max-width: 720px) {
-  .admin-sidebar:not(.sidebar-collapsed) {
-    width: 200px;
+/* Mobile-only controls are hidden on desktop */
+.admin-mobile-toggle,
+.admin-mobile-close,
+.admin-mobile-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Sidebar becomes an off-canvas drawer */
+  .admin-sidebar,
+  .admin-sidebar.sidebar-collapsed {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 100;
+    width: 280px;
+    max-width: 85vw;
+    height: 100dvh;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translateX(-100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s ease;
+    overscroll-behavior: contain;
   }
-  .admin-metric-grid {
+
+  .admin-sidebar.mobile-open {
+    transform: translateX(0);
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.18);
+  }
+
+  .admin-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(2px);
+  }
+
+  .admin-sidebar-collapse-btn {
+    display: none;
+  }
+
+  .admin-mobile-close,
+  .admin-mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--foreground);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .admin-mobile-close {
+    margin-left: auto;
+  }
+
+  /* Bigger tap targets inside the drawer */
+  .admin-nav button {
+    min-height: 44px;
+  }
+
+  body.mobile-nav-open {
+    overflow: hidden;
+  }
+
+  /* Topbar: compact, title truncates */
+  .admin-topbar {
+    height: 56px;
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .admin-topbar-left {
+    flex: 1;
+  }
+
+  .admin-topbar-left .eyebrow {
+    display: none;
+  }
+
+  .admin-topbar-left h2 {
+    font-size: 17px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .admin-topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .admin-page {
+    padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+    gap: 16px;
+  }
+
+  .admin-metric-grid,
+  .admin-metric-grid.cols-3,
+  .admin-metric-grid.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-card-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Wide tables scroll sideways inside their card instead of stretching the page */
+  .admin-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-page,
+  .admin-card {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .admin-metric-grid,
+  .admin-metric-grid.cols-3,
+  .admin-metric-grid.cols-2 {
     grid-template-columns: 1fr;
   }
 }
@@ -826,31 +952,229 @@ form :where(input, select, textarea)[aria-invalid="true"] {
 }
 
 /* ── Login page ──────────────────────────── */
-.admin-login {
-  position: relative;
-  min-height: 100svh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #efe6d2;
-  padding: 24px;
+html:has(.admin-login),
+body:has(.admin-login),
+#admin-root:has(.admin-login) {
+  height: 100%;
+  max-height: 100svh;
   overflow: hidden;
 }
 
-.admin-login-card {
+.admin-login {
+  --login-ink: oklch(0.22 0.03 155);
+  --login-mist: oklch(0.96 0.01 145);
+  --login-panel: oklch(0.995 0.004 100);
+  --login-line: oklch(0.88 0.015 145);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+  width: 100%;
+  height: 100svh;
+  max-height: 100svh;
+  overflow: hidden;
+  background: var(--login-mist);
+  color: var(--login-ink);
+  font-family: 'Outfit Variable', Outfit, ui-sans-serif, system-ui, sans-serif;
+}
+
+.admin-login *,
+.admin-login *::before,
+.admin-login *::after {
+  box-sizing: border-box;
+}
+
+.admin-login-stage {
   position: relative;
-  z-index: 3;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(28px, 5vh, 56px) clamp(28px, 4.5vw, 64px);
+  padding-bottom: clamp(72px, 12vh, 110px);
+  overflow: hidden;
+  color: oklch(0.97 0.01 100);
+  background:
+    linear-gradient(160deg, oklch(0.28 0.05 155) 0%, oklch(0.2 0.04 160) 48%, oklch(0.16 0.03 150) 100%);
+}
+
+.admin-login-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.admin-login-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(48px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.admin-login-orb--a {
+  width: min(55vw, 520px);
+  height: min(55vw, 520px);
+  top: -18%;
+  left: -10%;
+  background: radial-gradient(circle, oklch(0.55 0.14 150) 0%, transparent 68%);
+  animation: adminLoginOrbA 18s ease-in-out infinite;
+}
+
+.admin-login-orb--b {
+  width: min(48vw, 460px);
+  height: min(48vw, 460px);
+  right: -12%;
+  bottom: -20%;
+  background: radial-gradient(circle, oklch(0.72 0.12 85) 0%, transparent 70%);
+  opacity: 0.28;
+  animation: adminLoginOrbB 22s ease-in-out infinite;
+}
+
+.admin-login-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(oklch(1 0 0 / 6%) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 6%) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 70% at 30% 70%, #000 20%, transparent 75%);
+  opacity: 0.55;
+}
+
+.admin-login-sheen {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(115deg, transparent 35%, oklch(1 0 0 / 8%) 50%, transparent 65%);
+  background-size: 220% 100%;
+  animation: adminLoginSheen 10s ease-in-out infinite;
+}
+
+.admin-login-stage-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2vh, 20px);
+  max-width: 34rem;
+  animation: adminLoginRise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-login-mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-login-logo {
+  width: clamp(36px, 4.5vh, 44px);
+  height: clamp(36px, 4.5vh, 44px);
+  object-fit: contain;
+  display: block;
+  opacity: 0.95;
+}
+
+.admin-login-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 560;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: oklch(0.9 0.02 100 / 0.72);
+}
+
+.admin-login-brand-title {
+  margin: 0;
+  font-size: clamp(2.75rem, 7.5vw, 5.25rem);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  color: oklch(0.99 0.01 100);
+}
+
+.admin-login-lede {
+  margin: 0;
+  max-width: 34ch;
+  font-size: clamp(0.75rem, 1.15vw, 0.875rem);
+  font-weight: 420;
+  line-height: 1.4;
+  color: oklch(0.9 0.015 100 / 0.72);
+}
+
+.admin-login-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(20px, 4vh, 40px) clamp(20px, 3.5vw, 48px);
+  background: var(--login-panel);
+  border-left: 1px solid var(--login-line);
+  overflow: hidden;
+}
+
+.admin-login-panel-inner {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 400px;
-  padding: 32px;
-  background: oklch(1 0 0 / 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid oklch(1 0 0 / 0.6);
-  border-radius: 16px;
-  box-shadow: 0 24px 64px oklch(0 0 0 / 8%);
+  max-width: 380px;
+  animation: adminLoginRise 800ms 80ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-login-access-box {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2.2vh, 20px);
+  padding: clamp(18px, 2.8vh, 26px);
+  border: 1px solid #e86a17;
+  border-radius: 14px;
+  background: color-mix(in srgb, #e86a17 4%, var(--login-panel, #fff));
+  box-shadow: none;
+}
+
+.admin-login-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body:has(.admin-login) .cookie-consent {
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+body:has(.admin-login) .cookie-consent-panel {
+  max-width: 720px;
+  padding: 10px 14px;
+  gap: 12px;
+  border-radius: 12px;
+}
+
+body:has(.admin-login) .cookie-consent-text {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+body:has(.admin-login) .cookie-consent-btn {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.admin-login-panel-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 560;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: oklch(0.48 0.03 150);
+}
+
+.admin-login-panel-eyebrow svg {
+  opacity: 0.8;
 }
 
 /* Stripe-style fluid mesh gradient (matches merchant landing) */
@@ -1012,61 +1336,20 @@ form :where(input, select, textarea)[aria-invalid="true"] {
   height: 100%;
 }
 
-.admin-login-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 24px;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--border);
-}
-
-.admin-login-logo {
-  width: 40px;
-  height: 40px;
-  object-fit: contain;
-  background: transparent;
-  padding: 0;
-  border-radius: 0;
-  display: block;
-}
-
-.admin-login-name {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--foreground);
-  line-height: 1.2;
-}
-
-.admin-login-tag {
-  margin: 2px 0 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
-
-.admin-login-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .admin-login-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--foreground);
+  font-size: clamp(1.35rem, 2.4vw, 1.65rem);
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  color: var(--login-ink);
+  line-height: 1.15;
 }
 
 .admin-login-sub {
-  margin: -8px 0 0;
-  font-size: 14px;
-  color: var(--muted-foreground);
+  margin: 0;
+  font-size: 0.925rem;
   line-height: 1.5;
+  color: oklch(0.48 0.02 150);
 }
 
 .admin-login-error {
@@ -1076,23 +1359,136 @@ form :where(input, select, textarea)[aria-invalid="true"] {
   color: var(--destructive);
   background: oklch(from var(--destructive) l c h / 8%);
   border: 1px solid oklch(from var(--destructive) l c h / 20%);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .admin-login-btn {
-  height: 42px;
+  height: 46px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 560;
   gap: 8px;
+  border-radius: 12px;
+  transition: transform 180ms ease, background 180ms ease;
+}
+
+.admin-login-btn:not(:disabled):hover {
+  transform: translateY(-1px);
 }
 
 .admin-login-foot {
-  margin: 24px 0 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+  margin: 4px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--login-line);
   font-size: 11px;
-  color: var(--muted-foreground);
+  line-height: 1.4;
+  color: oklch(0.55 0.015 150);
   text-align: center;
+}
+
+@keyframes adminLoginRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes adminLoginOrbA {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(8%, 10%) scale(1.08);
+  }
+}
+
+@keyframes adminLoginOrbB {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-10%, -8%) scale(1.12);
+  }
+}
+
+@keyframes adminLoginSheen {
+  0%,
+  100% {
+    background-position: 120% 0;
+  }
+  50% {
+    background-position: -20% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-login-orb,
+  .admin-login-sheen,
+  .admin-login-stage-inner,
+  .admin-login-panel-inner {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-login {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 0.46fr) minmax(0, 0.54fr);
+  }
+
+  .admin-login-stage {
+    align-items: center;
+    padding: clamp(20px, 4vh, 32px) clamp(20px, 5vw, 36px);
+  }
+
+  .admin-login-stage-inner {
+    max-width: none;
+  }
+
+  .admin-login-brand-title {
+    font-size: clamp(2.4rem, 12vw, 3.5rem);
+  }
+
+  .admin-login-lede {
+    max-width: 34ch;
+  }
+
+  .admin-login-panel {
+    align-items: flex-start;
+    border-left: none;
+    border-top: 1px solid var(--login-line);
+    padding-top: clamp(22px, 4vh, 32px);
+  }
+
+  .admin-login-panel-inner {
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+
+@media (max-height: 700px) {
+  .admin-login-stage,
+  .admin-login-panel {
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .admin-login-brand-title {
+    font-size: clamp(2.1rem, 6vh, 3.2rem);
+  }
+
+  .admin-login-lede {
+    font-size: 0.9rem;
+  }
+
+  .admin-login-btn {
+    height: 42px;
+  }
 }
 
 /* ── Dark mode toggle button ─────────────── */

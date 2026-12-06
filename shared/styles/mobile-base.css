@@ -1,0 +1,87 @@
+/* ═══════════════════════════════════════════════════════════════
+   SHARED MOBILE BASELINE — loaded by the merchant app and the
+   admin console. App-specific layouts (drawers, grids) live in
+   each app's own CSS; this file only holds rules that are safe
+   everywhere.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Never let one wide element create sideways page scroll.
+   `clip` (unlike `hidden`) does not create a scroll container,
+   so sticky headers and sidebars keep working. */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Remove the ~300ms tap delay and double-tap-to-zoom on controls */
+a,
+button,
+[role="button"],
+input,
+select,
+textarea,
+label,
+summary {
+  touch-action: manipulation;
+}
+
+@media (max-width: 768px) {
+  /* iOS Safari zooms the page when focusing an input below 16px */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Long names / emails / IDs wrap instead of pushing the layout wide */
+  h1,
+  h2,
+  h3,
+  h4,
+  p {
+    overflow-wrap: break-word;
+  }
+
+  /* Tables scroll sideways inside their own container */
+  [data-slot="table-container"] {
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  /* Tall dialogs scroll instead of running off the bottom of the phone */
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"] {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+}
+
+/* ── Phones: collapse rigid inline multi-column grids ─────────────
+   Many dashboard pages and dialogs set `gridTemplateColumns` inline
+   (e.g. '1fr 1fr'), which media queries can't reach. Scoped to the
+   dashboard areas and dialogs so ticket visuals, tile grids and
+   public pages are left alone. */
+@media (max-width: 640px) {
+  :is(.page-content, .admin-page, .rent-main-content, [data-slot="dialog-content"], [data-slot="sheet-content"])
+    :is(
+      [style*="grid-template-columns: 1fr 1fr"],
+      [style*="grid-template-columns: 2fr 1fr"]
+    ) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  :is(.page-content, .admin-page, .rent-main-content, [data-slot="dialog-content"], [data-slot="sheet-content"])
+    :is(
+      [style*="grid-template-columns: repeat(3,"],
+      [style*="grid-template-columns: repeat(4,"]
+    ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

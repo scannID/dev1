@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       whose rent is due in exactly 3 days (if still UNPAID / PARTIAL).</li>
  *   <li><b>Overdue chasers:</b> writes notification rows for tenants who are
  *       1, 3, or 7 days past their due date and still haven't fully paid.</li>
+ *   <li><b>Lease-end reminders:</b> delegated to {@link LeaseReminderService} — SMS / WhatsApp
+ *       messages 30, 14, 7 and 1 day(s) before a lease ends.</li>
  * </ol>
  *
  * <p>Runs at 08:00 every morning in {@code Africa/Kampala}.
@@ -57,6 +59,7 @@ public class RentReminderScheduler {
     private final RentChargeRepository chargeRepository;
     private final RentNotificationRepository notificationRepository;
     private final NotificationSender notificationSender;
+    private final LeaseReminderService leaseReminderService;
 
     @Value("${scanny.customer-url:https://scanny.app}")
     private String customerUrl;
@@ -64,10 +67,12 @@ public class RentReminderScheduler {
     public RentReminderScheduler(
             RentChargeRepository chargeRepository,
             RentNotificationRepository notificationRepository,
-            NotificationSender notificationSender) {
+            NotificationSender notificationSender,
+            LeaseReminderService leaseReminderService) {
         this.chargeRepository = chargeRepository;
         this.notificationRepository = notificationRepository;
         this.notificationSender = notificationSender;
+        this.leaseReminderService = leaseReminderService;
     }
 
     /**
@@ -83,9 +88,10 @@ public class RentReminderScheduler {
         int overdueMarked   = markOverdueCharges(today);
         int upcomingsCreated = createUpcomingReminders(today);
         int chasersCreated   = createOverdueChasers(today);
+        int leaseReminders   = leaseReminderService.queueLeaseEndReminders(today);
 
-        log.info("[Rent] Daily jobs done — overdueMarked={}, upcomingNotifications={}, overdueChasers={}",
-                overdueMarked, upcomingsCreated, chasersCreated);
+        log.info("[Rent] Daily jobs done — overdueMarked={}, upcomingNotifications={}, overdueChasers={}, leaseEndReminders={}",
+                overdueMarked, upcomingsCreated, chasersCreated, leaseReminders);
     }
 
     // ── Job 1: Mark overdue ───────────────────────────────────────────────────

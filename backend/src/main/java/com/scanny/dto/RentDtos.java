@@ -86,17 +86,22 @@ public final class RentDtos {
             @Min(0) Long minPaymentAmount
     ) {}
 
-    /** Grant / invite staff access to a property (restaurant-style invite). */
+    /** Grant / invite staff access to a property (admin-console style: pick what they can see). */
     public record GrantAccessRequest(
             /** Email of the account to grant access to. */
             @NotBlank @Email String email,
             /** Display name for the invite / Keycloak profile. */
             @Size(max = 255) String displayName,
             /**
-             * OWNER | OWNER_MANAGER | MANAGER | COLLECTOR | CARETAKER | VIEWER
-             * Inviteable staff defaults to MANAGER.
+             * Optional legacy role. When omitted, derived from {@code permissions}
+             * (VIEW_STAFF / VIEW_CONFIG → MANAGER, VIEW_RENT → COLLECTOR, etc.).
              */
-            @NotBlank String role
+            String role,
+            /**
+             * Section permissions (RentPermission names) — what sidebar items they can see.
+             * Same pattern as admin invite permissions.
+             */
+            java.util.List<String> permissions
     ) {}
 
     /** Add a unit to a property. */
@@ -324,15 +329,51 @@ public final class RentDtos {
             String accountName,
             String accountEmail,
             String role,
-            Instant grantedAt
+            Instant grantedAt,
+            java.util.List<String> permissions,
+            /** True when Keycloak emailed password setup; null on list responses. */
+            Boolean inviteEmailSent
     ) {
         public static PropertyAccessResponse from(RentPropertyAccess a) {
+            return from(a, null);
+        }
+
+        public static PropertyAccessResponse from(RentPropertyAccess a, Boolean inviteEmailSent) {
+            java.util.List<String> perms = effectivePermissions(a);
             return new PropertyAccessResponse(
                     a.getAccount().getId(),
                     a.getAccount().getName(),
                     a.getAccount().getEmail(),
                     a.getRole().name(),
-                    a.getGrantedAt());
+                    a.getGrantedAt(),
+                    perms,
+                    inviteEmailSent);
+        }
+
+        /** Stored permissions, or role defaults for legacy rows. */
+        public static java.util.List<String> effectivePermissions(RentPropertyAccess a) {
+            if (a.getPermissions() != null && !a.getPermissions().isEmpty()) {
+                return a.getPermissions().stream().sorted().toList();
+            }
+            return defaultPermissionsForRole(a.getRole());
+        }
+
+        public static java.util.List<String> defaultPermissionsForRole(PropertyAccessRole role) {
+            return switch (role) {
+                case OWNER_MANAGER, MANAGER -> java.util.List.of(
+                        "VIEW_OVERVIEW", "VIEW_PROPERTIES", "VIEW_TENANTS", "VIEW_RENT",
+                        "VIEW_QUERIES", "VIEW_LEASES", "VIEW_REPORTS", "VIEW_ACCOUNTING",
+                        "VIEW_STAFF", "VIEW_COLLECTIONS", "VIEW_CONFIG");
+                case OWNER -> java.util.List.of(
+                        "VIEW_OVERVIEW", "VIEW_PROPERTIES", "VIEW_REPORTS", "VIEW_ACCOUNTING");
+                case COLLECTOR -> java.util.List.of(
+                        "VIEW_OVERVIEW", "VIEW_PROPERTIES", "VIEW_RENT",
+                        "VIEW_ACCOUNTING", "VIEW_COLLECTIONS");
+                case CARETAKER -> java.util.List.of(
+                        "VIEW_OVERVIEW", "VIEW_PROPERTIES", "VIEW_QUERIES");
+                case VIEWER -> java.util.List.of(
+                        "VIEW_OVERVIEW", "VIEW_PROPERTIES", "VIEW_REPORTS", "VIEW_ACCOUNTING");
+            };
         }
     }
 
@@ -737,7 +778,9 @@ public final class RentDtos {
             int occupiedUnits,
             int overdueCount,
             long totalCollectedThisMonth,
-            String currency
+            String currency,
+            /** Section permissions for this property (what they can see). */
+            java.util.List<String> permissions
     ) {}
 
     // ── Maintenance ───────────────────────────────────────────────────────────
@@ -1182,7 +1225,9 @@ public final class RentDtos {
             /** OWNER | OWNER_MANAGER | MANAGER | COLLECTOR | CARETAKER | VIEWER — null = no change. */
             String role,
             /** false revokes the account's access — null/true = keep. */
-            Boolean active
+            Boolean active,
+            /** When non-null, replaces the granted section permissions. */
+            java.util.List<String> permissions
     ) {}
 
     // ── Simple property accounting ───────────────────────────────────────────

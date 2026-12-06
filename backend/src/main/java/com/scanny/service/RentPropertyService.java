@@ -10,6 +10,7 @@ import com.scanny.entity.RentUnit;
 import com.scanny.exception.ApiException;
 import com.scanny.model.enums.PropertyAccessRole;
 import com.scanny.model.enums.RentChargeStatus;
+import com.scanny.model.enums.RentPermission;
 import com.scanny.repository.RentChargeRepository;
 import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentPropertyAccessRepository;
@@ -24,9 +25,11 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -335,6 +338,30 @@ public class RentPropertyService {
             );
         }
 
+        // Cash collected this calendar month (paidAt) — same basis as PropertyView / admin.
+        java.time.ZoneId zone = java.time.ZoneId.of("Africa/Kampala");
+        YearMonth thisYm = YearMonth.now(zone);
+        Instant collectedFrom = thisYm.atDay(1).atStartOfDay(zone).toInstant();
+        Instant collectedTo = thisYm.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
+        List<String> propertyIds = summaries.stream()
+                .map(com.scanny.repository.projection.PortfolioSummaryProjection::getPropertyId)
+                .toList();
+        Map<String, Long> collectedByProperty = propertyIds.isEmpty()
+                ? Map.of()
+                : paymentRepository.sumCollectedGroupedByPropertyIdsBetween(
+                                propertyIds, collectedFrom, collectedTo)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                r -> (String) r[0],
+                                r -> ((Number) r[1]).longValue()));
+
+        Map<String, List<String>> permsByProperty = accessRepository.findByAccount_Id(account.getId())
+                .stream()
+                .collect(Collectors.toMap(
+                        a -> a.getProperty().getId(),
+                        RentDtos.PropertyAccessResponse::effectivePermissions,
+                        (a, b) -> a));
+
         return filtered.map(s -> new RentDtos.PortfolioEntry(
                 s.getPropertyId(),
                 s.getPropertyName(),
@@ -343,8 +370,11 @@ public class RentPropertyService {
                 (int) s.getTotalUnits(),
                 occupancy.getOrDefault(s.getPropertyId(), 0L).intValue(),
                 0,     // overdueCount — not included in portfolio for perf; shown in the full dashboard
-                0L,    // totalCollectedThisMonth — fetched on demand in the full dashboard
-                s.getCurrency()
+                collectedByProperty.getOrDefault(s.getPropertyId(), 0L),
+                s.getCurrency(),
+                permsByProperty.getOrDefault(
+                        s.getPropertyId(),
+                        RentDtos.PropertyAccessResponse.defaultPermissionsForRole(s.getRole()))
         )).toList();
     }
     
@@ -369,33 +399,64 @@ public class RentPropertyService {
         RentProperty property = requireProperty(propertyId);
         requireManagerAccess(requestingAccount, property);
 
-        PropertyAccessRole role = parseRole(req.role());
+        Set<String> permissions = validatePermissions(req.permissions());
+        PropertyAccessRole role = (req.role() != null && !req.role().isBlank())
+                ? parseRole(req.role())
+                : roleFromPermissions(permissions);
         String email = req.email().trim().toLowerCase(Locale.ROOT);
         String displayName = req.displayName() != null && !req.displayName().isBlank()
                 ? req.displayName().trim()
                 : email;
 
+        // Invite via Keycloak email (VERIFY_EMAIL + UPDATE_PASSWORD) — same as admin accounts.
+        var invite = keycloakAdminService.inviteRentManagerUser(email, displayName);
+        RentAccount target = resolveInviteAccount(email, displayName, invite.userId());
+
+        grantAccess(target, property, role, requestingAccount, permissions);
+        auditService.success("RENT_ACCESS_GRANTED", "rent_property_access", propertyId,
+                Map.of("grantedTo", email, "role", role.name(), "permissions", permissions,
+                       "by", requestingAccount.getEmail()));
+
+        return accessRepository.findByAccount_IdAndProperty_Id(target.getId(), propertyId)
+                .map(a -> RentDtos.PropertyAccessResponse.from(a, true))
+                .orElseGet(() -> new RentDtos.PropertyAccessResponse(
+                        target.getId(), target.getName(), target.getEmail(), role.name(), Instant.now(),
+                        permissions.stream().sorted().toList(),
+                        true));
+    }
+
+    /**
+     * Prefer the Keycloak-linked rent account when one exists, otherwise the email
+     * stub — never stamp a Keycloak UUID that is already owned by another row
+     * (that unique violation was returning HTTP 409 on invite).
+     */
+    private RentAccount resolveInviteAccount(String email, String displayName, UUID keycloakUserId) {
+        var byKc = accountService.findByKeycloakUserId(keycloakUserId);
+        if (byKc.isPresent()) {
+            RentAccount linked = byKc.get();
+            if (linked.getName() == null || linked.getName().isBlank() || linked.getName().equals(linked.getEmail())) {
+                linked.setName(displayName);
+            }
+            // Keep email in sync when the Keycloak user was invited under this address.
+            if (linked.getEmail() == null || linked.getEmail().isBlank()) {
+                linked.setEmail(email);
+            }
+            return accountService.save(linked);
+        }
+
         RentAccount target = accountService.findOrCreateByEmail(email);
         if (target.getName() == null || target.getName().isBlank() || target.getName().equals(email)) {
             target.setName(displayName);
         }
-
-        // Invite / ensure Keycloak login (RENT_MANAGER), same pattern as restaurant staff.
-        UUID keycloakUserId = keycloakAdminService.createOrInviteRentManagerUser(email, displayName);
         if (target.getKeycloakUserId() == null) {
             target.setKeycloakUserId(keycloakUserId);
+        } else if (!target.getKeycloakUserId().equals(keycloakUserId)) {
+            // Already linked to a different Keycloak principal — still grant property access.
+            org.slf4j.LoggerFactory.getLogger(RentPropertyService.class).warn(
+                    "RentAccount {} already linked to Keycloak {}; invite Keycloak {} not stamped",
+                    email, target.getKeycloakUserId(), keycloakUserId);
         }
-        accountService.save(target);
-
-        grantAccess(target, property, role, requestingAccount);
-        auditService.success("RENT_ACCESS_GRANTED", "rent_property_access", propertyId,
-                Map.of("grantedTo", email, "role", role.name(),
-                       "by", requestingAccount.getEmail()));
-
-        return accessRepository.findByAccount_IdAndProperty_Id(target.getId(), propertyId)
-                .map(RentDtos.PropertyAccessResponse::from)
-                .orElseGet(() -> new RentDtos.PropertyAccessResponse(
-                        target.getId(), target.getName(), target.getEmail(), role.name(), Instant.now()));
+        return accountService.save(target);
     }
 
     /**
@@ -438,17 +499,35 @@ public class RentPropertyService {
             return RentDtos.PropertyAccessResponse.from(target);
         }
 
+        if (req.permissions() != null) {
+            Set<String> permissions = validatePermissions(req.permissions());
+            if (target.getPermissions() == null) {
+                target.setPermissions(new HashSet<>());
+            } else {
+                target.getPermissions().clear();
+            }
+            target.getPermissions().addAll(permissions);
+            if (req.role() == null || req.role().isBlank()) {
+                PropertyAccessRole derived = roleFromPermissions(permissions);
+                boolean derivedManages = derived == PropertyAccessRole.MANAGER
+                        || derived == PropertyAccessRole.OWNER_MANAGER;
+                if (target.canManage() && !derivedManages) {
+                    guardLastManager(propertyId, target);
+                }
+                target.setRole(derived);
+            }
+        }
         if (req.role() != null && !req.role().isBlank()) {
             PropertyAccessRole newRole = parseRole(req.role());
             if (target.canManage() && newRole == PropertyAccessRole.OWNER) {
                 guardLastManager(propertyId, target);
             }
             target.setRole(newRole);
-            accessRepository.save(target);
-            auditService.success("RENT_ACCESS_UPDATED", "rent_property_access", propertyId,
-                    Map.of("account", target.getAccount().getEmail(), "role", newRole.name(),
-                           "by", requestingAccount.getEmail()));
         }
+        accessRepository.save(target);
+        auditService.success("RENT_ACCESS_UPDATED", "rent_property_access", propertyId,
+                Map.of("account", target.getAccount().getEmail(), "role", target.getRole().name(),
+                       "by", requestingAccount.getEmail()));
         return RentDtos.PropertyAccessResponse.from(target);
     }
 
@@ -477,20 +556,71 @@ public class RentPropertyService {
             RentProperty property,
             PropertyAccessRole role,
             RentAccount grantedBy) {
+        grantAccess(account, property, role, grantedBy,
+                new HashSet<>(RentDtos.PropertyAccessResponse.defaultPermissionsForRole(role)));
+    }
+
+    private void grantAccess(
+            RentAccount account,
+            RentProperty property,
+            PropertyAccessRole role,
+            RentAccount grantedBy,
+            Set<String> permissions) {
 
         accessRepository.findByAccount_IdAndProperty_Id(account.getId(), property.getId())
                 .ifPresentOrElse(existing -> {
                     existing.setRole(role);
+                    // Mutate the managed ElementCollection in place — replacing the Set
+                    // reference can hit a unique (access_id, permission) conflict on H2.
+                    if (existing.getPermissions() == null) {
+                        existing.setPermissions(new HashSet<>());
+                    } else {
+                        existing.getPermissions().clear();
+                    }
+                    existing.getPermissions().addAll(permissions);
                     accessRepository.save(existing);
                 }, () -> {
                     RentPropertyAccess access = new RentPropertyAccess();
                     access.setAccount(account);
                     access.setProperty(property);
                     access.setRole(role);
+                    access.setPermissions(new HashSet<>(permissions));
                     access.setGrantedAt(Instant.now());
                     access.setGrantedBy(grantedBy);
                     accessRepository.save(access);
                 });
+    }
+
+    private Set<String> validatePermissions(List<String> raw) {
+        Set<String> valid = new HashSet<>();
+        if (raw == null) return valid;
+        for (String p : raw) {
+            if (p == null || p.isBlank()) continue;
+            try {
+                valid.add(RentPermission.valueOf(p.trim().toUpperCase(Locale.ROOT)).name());
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(400, "Unknown permission: " + p);
+            }
+        }
+        return valid;
+    }
+
+    /** Derive ops role from selected section permissions (for canManage / write gates). */
+    private PropertyAccessRole roleFromPermissions(Set<String> permissions) {
+        if (permissions.contains(RentPermission.VIEW_STAFF.name())
+                || permissions.contains(RentPermission.VIEW_CONFIG.name())
+                || permissions.contains(RentPermission.VIEW_TENANTS.name())
+                || permissions.contains(RentPermission.VIEW_LEASES.name())) {
+            return PropertyAccessRole.MANAGER;
+        }
+        if (permissions.contains(RentPermission.VIEW_RENT.name())
+                || permissions.contains(RentPermission.VIEW_COLLECTIONS.name())) {
+            return PropertyAccessRole.COLLECTOR;
+        }
+        if (permissions.contains(RentPermission.VIEW_QUERIES.name())) {
+            return PropertyAccessRole.CARETAKER;
+        }
+        return PropertyAccessRole.VIEWER;
     }
 
     @Transactional(readOnly = true)
@@ -878,7 +1008,9 @@ public class RentPropertyService {
         try {
             return PropertyAccessRole.valueOf(role.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new ApiException(400, "Invalid role: " + role + ". Must be OWNER, MANAGER, or OWNER_MANAGER");
+            throw new ApiException(400,
+                    "Invalid role: " + role
+                            + ". Must be OWNER, OWNER_MANAGER, MANAGER, COLLECTOR, CARETAKER, or VIEWER");
         }
     }
 }

@@ -9,7 +9,7 @@ import { EmptyState, errMsg, fmtDate, ModalShell, PageHeader, PropertySelect, Se
 
 const STATUSES: { key: string; label: string; color: string }[] = [
   { key: 'INTERESTED', label: 'Interested', color: '#2563eb' },
-  { key: 'PAID_VIEW', label: 'Paid view', color: '#7c3aed' },
+  { key: 'PAID_VIEW', label: 'Paid view', color: '#0ea5e9' },
   { key: 'SCHEDULED', label: 'Scheduled', color: '#d97706' },
   { key: 'APPLIED', label: 'Applied', color: '#0891b2' },
   { key: 'ACCEPTED', label: 'Accepted', color: '#059669' },

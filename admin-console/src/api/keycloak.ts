@@ -52,9 +52,14 @@ export function hasAdminSession() {
 }
 
 export function logoutAdmin(redirectUri: string) {
-  adminKeycloak.clearToken()
-  window.location.replace(redirectUri)
-  return Promise.resolve()
+  // End the Keycloak SSO session server-side (clears the session cookie) so the
+  // next "Sign in" / "Restart login" starts from a clean session instead of
+  // silently re-using the old one.
+  return adminKeycloak.logout({ redirectUri }).catch(() => {
+    // Fallback: Keycloak unreachable — at least clear the local token and navigate.
+    adminKeycloak.clearToken()
+    window.location.replace(redirectUri)
+  })
 }
 
 export { ADMIN_CLIENT_ID }

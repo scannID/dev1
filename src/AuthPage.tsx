@@ -452,7 +452,7 @@ export default function AuthPage({ onBack, onSuccess }: AuthPageProps) {
         {/* Register Form */}
         {view === 'register' && (
           <form onSubmit={handleRegister} style={{ display: 'grid', gap: 18 }} noValidate>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
               <label style={{ display: 'grid', gap: 8 }}>
                 <span style={{ color: C.text, fontSize: 13, fontWeight: 600 }}>Business name *</span>
                 <input
@@ -531,7 +531,7 @@ export default function AuthPage({ onBack, onSuccess }: AuthPageProps) {
               />
             </label>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
               <label style={{ display: 'grid', gap: 8 }}>
                 <span style={{ color: C.text, fontSize: 13, fontWeight: 600 }}>Payment type *</span>
                 <select

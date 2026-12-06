@@ -3,7 +3,7 @@ import jsQR from 'jsqr'
 import { ApiError } from '../api/client'
 import { publicTicketsApi } from '../api/services'
 import type { EventTicketTrackingMetrics, GateRedeemedAttendee, Ticket } from '../api/types'
-import { KodteMark } from '../customer/KodteMark'
+import { KoddlyMark } from '../customer/KoddlyMark'
 import { usePageMeta } from '../hooks/usePageMeta'
 import './GateScan.css'
 
@@ -845,7 +845,7 @@ export default function GateScanPage({
         <header className="gate-topbar">
           <div className="gate-brand">
             <div className="gate-brand-logo" aria-hidden>
-              <KodteMark size={22} />
+              <KoddlyMark size={22} />
             </div>
             <div className="gate-brand-text">
               <span className="gate-brand-name">Koddly</span>
@@ -855,7 +855,7 @@ export default function GateScanPage({
       ) : (
         <div className="gate-floating-brand" aria-hidden>
           <span className="gate-floating-logo">
-            <KodteMark size={30} />
+            <KoddlyMark size={30} />
           </span>
           <span className="gate-floating-name">Koddly</span>
         </div>
@@ -891,7 +891,7 @@ export default function GateScanPage({
               <img className="gate-event-hero-image" src={eventImageUrl} alt="" />
             ) : (
               <div className="gate-event-hero-fallback" aria-hidden>
-                <KodteMark size={28} />
+                <KoddlyMark size={28} />
               </div>
             )}
             <div className="gate-event-hero-overlay">

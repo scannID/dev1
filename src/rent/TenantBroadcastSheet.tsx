@@ -5,9 +5,11 @@ import { CenteredDanceLoader } from './dashboard/opsShared'
 import type { TenantBroadcastMessage } from './types'
 
 interface TenantBroadcastSheetProps {
+  /** Pay QR token (not raw tenant id). */
   token: string
   isOpen: boolean
   onClose: () => void
+  onUnreadChange?: (count: number) => void
 }
 
 function PriorityIcon({ priority }: { priority: 'INFO' | 'IMPORTANT' | 'URGENT' }) {
@@ -16,7 +18,7 @@ function PriorityIcon({ priority }: { priority: 'INFO' | 'IMPORTANT' | 'URGENT' 
   return <Info size={18} style={{ color: '#3b82f6' }} />
 }
 
-export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcastSheetProps) {
+export function TenantBroadcastSheet({ token, isOpen, onClose, onUnreadChange }: TenantBroadcastSheetProps) {
   const [broadcasts, setBroadcasts] = useState<TenantBroadcastMessage[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +31,9 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
       setError(null)
       try {
         const data = await tenantBroadcastApi.listBroadcasts(token)
-        setBroadcasts((data.broadcasts ?? []) as TenantBroadcastMessage[])
+        const list = data.broadcasts ?? []
+        setBroadcasts(list)
+        onUnreadChange?.(data.unreadCount ?? list.length)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load messages')
       } finally {
@@ -38,17 +42,27 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
     }
 
     void load()
-  }, [token, isOpen])
+  }, [token, isOpen, onUnreadChange])
 
-  async function markAsRead(id: string, readAt: string | null) {
-    if (readAt) return // Already read
+  async function markAsRead(id: string) {
+    // Optimistic vanish — same idea as acknowledging a notice
+    setBroadcasts((prev) => {
+      const next = prev.filter((b) => b.id !== id)
+      onUnreadChange?.(next.length)
+      return next
+    })
     try {
       await tenantBroadcastApi.markRead(token, id)
-      setBroadcasts((prev) =>
-        prev.map((b) => (b.id === id ? { ...b, readAt: new Date().toISOString() } : b))
-      )
     } catch {
-      // Silent fail - not critical
+      // Reload on failure so the message can reappear
+      try {
+        const data = await tenantBroadcastApi.listBroadcasts(token)
+        const list = data.broadcasts ?? []
+        setBroadcasts(list)
+        onUnreadChange?.(data.unreadCount ?? list.length)
+      } catch {
+        /* keep optimistic state */
+      }
     }
   }
 
@@ -56,7 +70,6 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
 
   return (
     <>
-      {/* Backdrop */}
       <div
         onClick={onClose}
         style={{
@@ -68,7 +81,6 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
         }}
       />
 
-      {/* Sheet */}
       <div
         style={{
           position: 'fixed',
@@ -86,7 +98,6 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
           animation: 'slideUp 0.3s ease-out',
         }}
       >
-        {/* Header */}
         <div
           style={{
             display: 'flex',
@@ -111,7 +122,7 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
                   color: 'var(--muted-foreground)',
                 }}
               >
-                {broadcasts.filter((b) => !b.readAt).length} unread
+                {broadcasts.length}
               </span>
             )}
           </div>
@@ -132,7 +143,6 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
           </button>
         </div>
 
-        {/* Content */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
           {loading ? (
             <CenteredDanceLoader label="Loading messages..." size={80} />
@@ -152,30 +162,37 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
           ) : broadcasts.length === 0 ? (
             <div style={{ padding: 40, textAlign: 'center' }}>
               <Megaphone size={48} style={{ color: 'var(--muted-foreground)', marginBottom: 12 }} />
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--muted-foreground)' }}>No announcements yet</p>
+              <p style={{ margin: 0, fontSize: 14, color: 'var(--muted-foreground)' }}>All caught up</p>
               <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
-                You'll see updates from your property manager here
+                Read announcements disappear from your inbox
               </p>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {broadcasts.map((b) => (
-                <div
+                <button
                   key={b.id}
-                  onClick={() => void markAsRead(b.id, b.readAt)}
+                  type="button"
+                  onClick={() => void markAsRead(b.id)}
                   style={{
                     padding: 16,
-                    border: `1.5px solid ${b.readAt ? 'var(--border)' : 'var(--primary)'}`,
+                    border: '1.5px solid var(--primary)',
                     borderRadius: 12,
-                    background: b.readAt ? 'var(--card)' : 'var(--muted)',
+                    background: 'var(--muted)',
                     cursor: 'pointer',
                     transition: 'all 0.2s',
+                    textAlign: 'left',
+                    fontFamily: 'inherit',
+                    color: 'inherit',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
                     <PriorityIcon priority={b.priority} />
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        {b.title && (
+                          <span style={{ fontSize: 13, fontWeight: 700 }}>{b.title}</span>
+                        )}
                         <span
                           style={{
                             fontSize: 11,
@@ -186,29 +203,21 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
                               b.priority === 'URGENT'
                                 ? 'color-mix(in srgb, #dc2626 16%, transparent)'
                                 : b.priority === 'IMPORTANT'
-                                ? 'color-mix(in srgb, #d97706 18%, transparent)'
-                                : 'color-mix(in srgb, #2563eb 16%, transparent)',
+                                  ? 'color-mix(in srgb, #d97706 18%, transparent)'
+                                  : 'color-mix(in srgb, #2563eb 16%, transparent)',
                             color:
                               b.priority === 'URGENT'
                                 ? '#dc2626'
                                 : b.priority === 'IMPORTANT'
-                                ? '#d97706'
-                                : '#2563eb',
+                                  ? '#d97706'
+                                  : '#2563eb',
                           }}
                         >
                           {b.priority}
                         </span>
-                        {!b.readAt && (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: 'var(--primary)',
-                            }}
-                          >
-                            New
-                          </span>
-                        )}
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)' }}>
+                          Tap to dismiss
+                        </span>
                       </div>
                       <p
                         style={{
@@ -237,7 +246,7 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
                       </div>
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -246,21 +255,12 @@ export function TenantBroadcastSheet({ token, isOpen, onClose }: TenantBroadcast
 
       <style>{`
         @keyframes fadeIn {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
+          from { opacity: 0; }
+          to { opacity: 1; }
         }
-
         @keyframes slideUp {
-          from {
-            transform: translateY(100%);
-          }
-          to {
-            transform: translateY(0);
-          }
+          from { transform: translateY(100%); }
+          to { transform: translateY(0); }
         }
       `}</style>
     </>

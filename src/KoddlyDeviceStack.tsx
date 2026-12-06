@@ -1,8 +1,8 @@
-import { KodtePhoneDemo } from './KodtePhoneDemo'
-import { KodteTabletDemo } from './KodteTabletDemo'
+import { KoddlyPhoneDemo } from './KoddlyPhoneDemo'
+import { KoddlyTabletDemo } from './KoddlyTabletDemo'
 
 /** Hero composition: merchant tablet with customer iPhone overlapping on top. */
-export function KodteDeviceStack() {
+export function KoddlyDeviceStack() {
   return (
     <div
       className="scanny-device-stack"
@@ -70,10 +70,10 @@ export function KodteDeviceStack() {
         }
       `}</style>
 
-      <KodteTabletDemo />
+      <KoddlyTabletDemo />
 
       <div className="scanny-phone-layer" aria-hidden={false}>
-        <KodtePhoneDemo />
+        <KoddlyPhoneDemo />
       </div>
     </div>
   )

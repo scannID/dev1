@@ -19,3 +19,19 @@
 .rent-side-nav svg.lucide {
   stroke-width: 1.15 !important;
 }
+
+@keyframes scanny-live-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.scanny-live-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: oklch(0.55 0.18 30);
+  color: #fff;
+  animation: scanny-live-blink 1.2s ease-in-out infinite;
+}

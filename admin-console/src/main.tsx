@@ -2,11 +2,11 @@ import { StrictMode, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import './admin-index.css'
 import './admin.css'
+import '@shared/styles/mobile-base.css'
 import AdminLogin from './AdminLogin'
 import AdminApp from './AdminApp'
 import adminKeycloak, { hasAdminSession, logoutAdmin } from './api/keycloak'
 import { DanceLoader } from './components/DanceLoader'
-import { WaveLoader } from './components/WaveLoader'
 import { CookieConsent } from './components/CookieConsent'
 
 // Isolated session key — only this app sets/reads this key
@@ -47,11 +47,7 @@ function AuthBootScreen({ mode }: { mode: 'boot' | 'redirecting' }) {
         fontFamily: 'Outfit, ui-sans-serif, system-ui, sans-serif',
       }}
     >
-      {mode === 'redirecting' ? (
-        <WaveLoader label="Signing you out…" />
-      ) : (
-        <DanceLoader label="Opening admin console…" />
-      )}
+      <DanceLoader label={mode === 'redirecting' ? 'Signing you out…' : 'Opening admin console…'} />
     </div>
   )
 }

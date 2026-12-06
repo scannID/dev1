@@ -189,7 +189,7 @@ export function SalesPage({
               { label: 'Completed', key: 'Completed' as const, color: '#10b981' },
               { label: 'Pending', key: 'Pending' as const, color: '#f59e0b' },
               { label: 'Preparing', key: 'Preparing' as const, color: '#3b82f6' },
-              { label: 'Ready', key: 'Ready' as const, color: '#8b5cf6' },
+              { label: 'Ready', key: 'Ready' as const, color: '#0ea5e9' },
               { label: 'Cancelled', key: 'Cancelled' as const, color: '#ef4444' },
             ].map(({ label, key, color }) => {
               const count = d.statusBreakdown[key]

@@ -225,7 +225,8 @@ function LeaseActionModal({
         onDone(next, `Lease renewed for ${months} month${months === 1 ? '' : 's'} — ends ${fmtDate(next.leaseEnd)}.`)
       } else if (kind === 'notice') {
         if (!effectiveDate) { setError('Choose the date the notice takes effect'); setBusy(false); return }
-        const next = await rentDashboardApi.giveNotice(row.propertyId, lease.id, effectiveDate)
+        if (!reason.trim()) { setError('Add a reason the tenant must vacate'); setBusy(false); return }
+        const next = await rentDashboardApi.giveNotice(row.propertyId, lease.id, effectiveDate, reason.trim())
         onDone(next, `Notice recorded — effective ${fmtDate(next.noticeEffectiveDate)}.`)
       } else {
         const next = await rentDashboardApi.terminateLease(row.propertyId, lease.id, reason.trim() || undefined)
@@ -252,11 +253,30 @@ function LeaseActionModal({
           </label>
         )}
         {kind === 'notice' && (
-          <label style={{ display: 'grid', gap: 6 }}>
-            <span style={fieldLabelStyle}>Notice effective date</span>
-            <input className="scanny-input" type="date" min={plusDays(0)} value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} style={fieldInputStyle} disabled={busy} />
-            <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>The intended move-out date.</span>
-          </label>
+          <>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span style={fieldLabelStyle}>Notice effective date</span>
+              <input className="scanny-input" type="date" min={plusDays(0)} value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} style={fieldInputStyle} disabled={busy} />
+              <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
+                Intended move-out date. The tenant sees this in their inbox and is messaged about it.
+              </span>
+            </label>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span style={fieldLabelStyle}>Reason</span>
+              <textarea
+                className="scanny-input"
+                rows={3}
+                maxLength={1000}
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Why the tenant must vacate"
+                style={{ ...fieldInputStyle, resize: 'vertical' }}
+                disabled={busy}
+                autoFocus
+              />
+            </label>
+          </>
         )}
         {kind === 'terminate' && (
           <>

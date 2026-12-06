@@ -20,7 +20,7 @@ export function OrderTrackingPanel({
 
   return (
     <div className="cm-track-overlay" role="dialog" aria-modal="true" aria-label="Order tracking">
-      <button type="button" className="cm-track-backdrop" aria-label="Close tracking" onClick={onClose} />
+      <div className="cm-track-backdrop" aria-hidden="true" />
       <div className="cm-track-sheet">
         <div className="cm-track-sheet-header">
           <div>

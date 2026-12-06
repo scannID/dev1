@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { Toaster } from '@/components/ui/sonner'
 import { BarChart3, Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileText, Home, Landmark, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, MessageCircleQuestion, Minimize2, Moon, Plus, Search, Shield, SlidersHorizontal, Sun, Users, Wallet, X } from 'lucide-react'
 import { rentDashboardApi } from './api'
 import { logoutRentManager } from '../keycloak'
@@ -46,8 +47,9 @@ import {
   StaffRolesTab,
 } from './dashboard'
 import './dashboard/RentDashboard.css'
+import { canSeeTab, unionPermissionsFromPortfolio, type RentSidebarTab } from './dashboard/rentRoleCatalog'
 
-type SidebarTab = 'overview' | 'units' | 'tenants' | 'rent' | 'maintenance' | 'leases' | 'reports' | 'accounting' | 'staff' | 'collections' | 'config'
+type SidebarTab = RentSidebarTab
 
 function MiniSparkline({
   values,
@@ -535,7 +537,18 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     ? portfolio.map((p) => ({ id: p.propertyId, name: p.propertyName }))
     : tabDashboards.map((pd) => ({ id: pd.property.id, name: pd.property.name })))
 
-  const navItems: { key: SidebarTab; label: string; icon: typeof LayoutGrid | null; badge?: number }[] = [
+  // What this login can see — union of granted section permissions (admin-style).
+  const myPerms = useMemo(
+    () =>
+      unionPermissionsFromPortfolio(
+        portfolio.length > 0
+          ? portfolio
+          : [{ role: 'OWNER_MANAGER', permissions: undefined }],
+      ),
+    [portfolio],
+  )
+
+  const allNavItems: { key: SidebarTab; label: string; icon: typeof LayoutGrid | null; badge?: number }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutGrid },
     { key: 'units', label: 'Properties', icon: Building2, badge: portfolio.length },
     { key: 'tenants', label: 'Tenants', icon: Users },
@@ -548,6 +561,17 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     { key: 'collections', label: 'Collections', icon: AlertTriangle },
     { key: 'config', label: 'Config', icon: SlidersHorizontal },
   ]
+  const navItems = allNavItems.filter((item) => canSeeTab(myPerms, item.key))
+
+  useEffect(() => {
+    if (canSeeTab(myPerms, sidebarTab)) return
+    const order: SidebarTab[] = [
+      'overview', 'units', 'tenants', 'rent', 'maintenance', 'leases',
+      'reports', 'accounting', 'staff', 'collections', 'config',
+    ]
+    const fallback = order.find((tab) => canSeeTab(myPerms, tab))
+    if (fallback) setSidebarTab(fallback)
+  }, [myPerms, sidebarTab])
 
   // ── Sidebar ──────────────────────────────────────────────────────────────
 
@@ -2172,14 +2196,8 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     const overdue = rentRows.filter((r) => rentStatus(r) === 'OVERDUE').length
     const unpaid = rentRows.filter((r) => rentStatus(r) === 'UNPAID').length
     const partial = rentRows.filter((r) => rentStatus(r) === 'PARTIAL').length
-    const collected = rentRows.reduce((s, r) => {
-      const charge = r.currentCharge
-      if (charge) {
-        if (charge.status === 'PAID' || charge.status === 'WAIVED') return s + (charge.paidAmount || charge.amount || 0)
-        return s + (charge.paidAmount || 0)
-      }
-      return s + (r.unit.monthlyAmount || 0)
-    }, 0)
+    // Cash received in bookPeriod (paidAt) — same as PropertyView / admin collected.
+    const collected = tabDashboards.reduce((s, pd) => s + (pd.totalCollectedThisPeriod || 0), 0)
     const cur = dashboard?.property.currency ?? tabDashboards[0]?.property.currency ?? 'UGX'
     const period = (() => {
       try {
@@ -2328,6 +2346,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <div style={{ display: 'flex', minHeight: '100svh', background: 'var(--background)' }}>
+      <Toaster />
       {!isMobile && (
         <aside style={{ width: sidebarCollapsed ? 64 : 240, flexShrink: 0, background: 'var(--sidebar)', borderRight: '1px solid var(--sidebar-border)', position: 'sticky', top: 0, height: '100svh', transition: 'width 0.22s cubic-bezier(0.4, 0, 0.2, 1)', overflow: 'hidden' }}>
           {sidebarContent}

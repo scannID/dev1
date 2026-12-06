@@ -128,7 +128,7 @@ function StatusPill({ status }: { status: OrderRow['status'] }) {
   )
 }
 
-export function KodteTabletDemo() {
+export function KoddlyTabletDemo() {
   const [orders, setOrders] = useState<OrderRow[]>(baseOrders)
   const [openCount, setOpenCount] = useState(3)
   const [showToast, setShowToast] = useState(false)
@@ -274,7 +274,7 @@ export function KodteTabletDemo() {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 14, padding: '0 4px' }}>
                 <img
-                  src="/kodte-icon.svg"
+                  src="/koddly-icon.svg"
                   alt="Koddly"
                   style={{
                     width: 28,

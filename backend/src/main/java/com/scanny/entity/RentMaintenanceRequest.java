@@ -13,7 +13,7 @@ import java.time.Instant;
  * A maintenance or repair request submitted by a tenant or recorded by a manager.
  *
  * <h3>Status lifecycle</h3>
- * {@code OPEN} → {@code IN_PROGRESS} → {@code RESOLVED} → {@code CLOSED}
+ * {@code OPEN} → {@code IN_PROGRESS} → {@code RESOLVED}. Setting {@code CLOSED} deletes the row.
  *
  * <h3>Priority values</h3>
  * {@code LOW}, {@code NORMAL}, {@code HIGH}, {@code URGENT}
@@ -33,6 +33,16 @@ public class RentMaintenanceRequest {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "unit_id")
     private RentUnit unit;
+
+    /**
+     * Tenancy that filed this request (nullable for legacy rows).
+     * Tenant-facing lists filter on this so a reassigned unit QR does not
+     * inherit the previous tenant's open tickets. Display name/phone below
+     * remain denormalized so manager history survives deactivation.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tenant_id")
+    private RentTenant tenant;
 
     /**
      * Display name of the submitting tenant.
@@ -66,6 +76,10 @@ public class RentMaintenanceRequest {
     @Column(name = "assignee_name", length = 255)
     private String assigneeName;
 
+    /** Phone for the assigned person — shown to the tenant. */
+    @Column(name = "assignee_phone", length = 32)
+    private String assigneePhone;
+
     /** Position of the card within its kanban column (lower = higher up). */
     @Column(name = "board_order", nullable = false)
     private int boardOrder = 0;
@@ -94,6 +108,9 @@ public class RentMaintenanceRequest {
     public RentUnit getUnit()                           { return unit; }
     public void setUnit(RentUnit unit)                  { this.unit = unit; }
 
+    public RentTenant getTenant()                       { return tenant; }
+    public void setTenant(RentTenant tenant)            { this.tenant = tenant; }
+
     public String getTenantName()                       { return tenantName; }
     public void setTenantName(String tenantName)        { this.tenantName = tenantName; }
 
@@ -114,6 +131,9 @@ public class RentMaintenanceRequest {
 
     public String getAssigneeName()                     { return assigneeName; }
     public void setAssigneeName(String assigneeName)    { this.assigneeName = assigneeName; }
+
+    public String getAssigneePhone()                    { return assigneePhone; }
+    public void setAssigneePhone(String assigneePhone)  { this.assigneePhone = assigneePhone; }
 
     public int getBoardOrder()                          { return boardOrder; }
     public void setBoardOrder(int boardOrder)           { this.boardOrder = boardOrder; }

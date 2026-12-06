@@ -158,37 +158,6 @@ export const marketingPages: Record<MarketingSlug, MarketingPage> = {
     ),
   },
 
-  pricing: {
-    eyebrow: 'Product',
-    title: 'Simple, transparent pricing',
-    lead: 'Start free while you set up. Scale when your venue is ready — no surprise hardware fees.',
-    showCta: true,
-    body: (
-      <>
-        <SimpleTable
-          headers={['Plan', 'Best for', 'Includes']}
-          rows={[
-            ['Starter', 'Trying Koddly with one location', 'QR ordering, catalog, live dashboard, core payment tracking'],
-            ['Growth', 'Busy restaurants, cafés, and hotels', 'Everything in Starter plus priority support and advanced ops views'],
-            ['Enterprise', 'Groups and multi-site operators', 'Custom onboarding, dedicated support, and volume arrangements'],
-          ]}
-        />
-        <Section title="What we do not charge for">
-          <Bullets
-            items={[
-              'Customer app downloads — guests use the browser',
-              'Per-table hardware lock-in',
-              'Hidden setup kits you do not need',
-            ]}
-          />
-        </Section>
-        <Section title="Talk to us">
-          Need a quote for multiple sites? Reach out via Contact and we will tailor Growth or Enterprise to your operation.
-        </Section>
-      </>
-    ),
-  },
-
   about: {
     eyebrow: 'Company',
     title: 'About Koddly',

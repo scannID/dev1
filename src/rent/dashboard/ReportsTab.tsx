@@ -4,7 +4,8 @@ import { rentDashboardApi } from '../api'
 import { CenteredDanceLoader } from './opsShared'
 import type { ReportsResponse } from '../types'
 import { currentPeriod, money } from './format'
-import { btnPrimaryStyle, btnSecondaryStyle, fieldInputStyle, fieldLabelStyle } from './styles'
+import { MonthPicker } from '../../components/ui/date-picker'
+import { btnPrimaryStyle, btnSecondaryStyle, fieldLabelStyle } from './styles'
 import { downloadStatementCsv, printStatement } from './statementExport'
 import { EmptyState, errMsg, PageHeader, PropertySelect, type PropertyOption } from './opsShared'
 
@@ -64,7 +65,6 @@ export function ReportsTab({ properties }: { properties: PropertyOption[] }) {
         { label: 'Collected (month)', value: money(report.collectedThisMonth, cur), sub: `${report.activeLeases} active leases`, color: '#059669' },
         { label: 'Overdue', value: money(report.overdueAmount, cur), sub: `${report.overdueCount} overdue · ${report.unpaidCount} open`, color: '#dc2626' },
         { label: 'Vacant', value: String(report.vacantUnits), sub: `${report.propertyCount} ${report.propertyCount === 1 ? 'property' : 'properties'}`, color: '#d97706' },
-        { label: 'Deposits held', value: money(report.depositsHeld, cur), sub: 'Received − deductions − refunds', color: '#2563eb' },
       ]
     : []
 
@@ -143,13 +143,12 @@ export function ReportsTab({ properties }: { properties: PropertyOption[] }) {
               </p>
               <label style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
                 <span style={fieldLabelStyle}>Period</span>
-                <input
-                  className="scanny-input"
-                  type="month"
+                <MonthPicker
                   value={period}
                   max={currentPeriod()}
-                  onChange={(e) => setPeriod(e.target.value || currentPeriod())}
-                  style={fieldInputStyle}
+                  onChange={(v) => setPeriod(v || currentPeriod())}
+                  placeholder="Select period"
+                  aria-label="Statement period"
                 />
               </label>
               {!statementPropertyId && (

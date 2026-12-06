@@ -75,11 +75,23 @@ export default defineConfig({
   server: {
     host: true, // Listen on all network interfaces
     port: 5173,
+    // Pre-transform the landing/portal entry so first browser open isn't cold.
+    warmup: {
+      clientFiles: [
+        './src/main.tsx',
+        './src/LandingPage.tsx',
+        './src/App.tsx',
+        './src/index.css',
+      ],
+    },
     // Same-origin passthrough so an HTTPS page never has to call the plain-HTTP
     // backend directly (browsers block that as mixed content).
     proxy: {
       '/api': { target: backendTarget, changeOrigin: true },
       '/ws': { target: backendTarget, ws: true, changeOrigin: true },
     },
+  },
+  optimizeDeps: {
+    include: ['react', 'react-dom', 'react-dom/client', 'keycloak-js'],
   },
 })

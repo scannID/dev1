@@ -512,7 +512,7 @@ export default function EventsDiscoveryPage() {
   const recentTickets = loadRecentTickets()
 
   return (
-    <div className="kodte-page">
+    <div className="koddly-page">
       <style>{STYLES}</style>
 
       {/* ============================================================
@@ -955,7 +955,7 @@ const STYLES = `
    DESIGN TOKENS
    --------------------------------------------------------------------- */
 
-.kodte-page {
+.koddly-page {
   --ink: #26201a;
   --ink-soft: #6b5e4e;
 
@@ -1000,34 +1000,34 @@ const STYLES = `
    RESET
    --------------------------------------------------------------------- */
 
-.kodte-page *,
-.kodte-page *::before,
-.kodte-page *::after {
+.koddly-page *,
+.koddly-page *::before,
+.koddly-page *::after {
   box-sizing: border-box;
 }
 
-.kodte-page h1,
-.kodte-page h2,
-.kodte-page h3 {
+.koddly-page h1,
+.koddly-page h2,
+.koddly-page h3 {
   font-family: 'Bebas Neue', sans-serif;
   letter-spacing: 0.5px;
   line-height: 1;
   margin: 0;
 }
 
-.kodte-page a {
+.koddly-page a {
   text-decoration: none;
   color: inherit;
 }
 
-.kodte-page button {
+.koddly-page button {
   font-family: inherit;
   cursor: pointer;
   border: none;
   background: none;
 }
 
-.kodte-page img {
+.koddly-page img {
   display: block;
   max-width: 100%;
 }
@@ -1037,7 +1037,7 @@ const STYLES = `
    HERO
    --------------------------------------------------------------------- */
 
-.kodte-page .hero {
+.koddly-page .hero {
   position: relative;
 
   min-height: 560px;
@@ -1065,7 +1065,7 @@ const STYLES = `
   padding-bottom: 60px;
 }
 
-.kodte-page .hero::after {
+.koddly-page .hero::after {
   content: "";
 
   position: absolute;
@@ -1087,7 +1087,7 @@ const STYLES = `
    NAV
    --------------------------------------------------------------------- */
 
-.kodte-page .nav-row {
+.koddly-page .nav-row {
   display: flex;
 
   align-items: center;
@@ -1105,7 +1105,7 @@ const STYLES = `
   z-index: 3;
 }
 
-.kodte-page .logo {
+.koddly-page .logo {
   display: flex;
 
   align-items: center;
@@ -1113,7 +1113,7 @@ const STYLES = `
   gap: 10px;
 }
 
-.kodte-page .logo-icon {
+.koddly-page .logo-icon {
   width: 32px;
 
   height: 32px;
@@ -1125,7 +1125,7 @@ const STYLES = `
   flex-shrink: 0;
 }
 
-.kodte-page .logo-word {
+.koddly-page .logo-word {
   font-family: 'Outfit', sans-serif;
 
   font-size: 26px;
@@ -1137,11 +1137,11 @@ const STYLES = `
   text-transform: lowercase;
 }
 
-.kodte-page .logo-word span {
+.koddly-page .logo-word span {
   color: var(--amber);
 }
 
-.kodte-page .nav-actions {
+.koddly-page .nav-actions {
   display: flex;
 
   gap: 12px;
@@ -1154,7 +1154,7 @@ const STYLES = `
    BUTTONS
    --------------------------------------------------------------------- */
 
-.kodte-page .btn {
+.koddly-page .btn {
   display: inline-flex;
 
   align-items: center;
@@ -1182,11 +1182,11 @@ const STYLES = `
   white-space: nowrap;
 }
 
-.kodte-page .btn:hover {
+.koddly-page .btn:hover {
   transform: translateY(-1px);
 }
 
-.kodte-page .btn-outline {
+.koddly-page .btn-outline {
   background: rgba(255,255,255,0.08);
 
   border-color: rgba(255,255,255,0.35);
@@ -1196,39 +1196,39 @@ const STYLES = `
   backdrop-filter: blur(6px);
 }
 
-.kodte-page .btn-outline:hover {
+.koddly-page .btn-outline:hover {
   background: rgba(255,255,255,0.16);
 }
 
-.kodte-page .upload-icon {
+.koddly-page .upload-icon {
   flex-shrink: 0;
 }
 
-.kodte-page .btn-solid {
+.koddly-page .btn-solid {
   background: var(--blue);
 
   color: #fff;
 }
 
-.kodte-page .btn-solid:hover {
+.koddly-page .btn-solid:hover {
   background: var(--blue-deep);
 
   box-shadow:
     0 8px 20px rgba(27,95,224,0.25);
 }
 
-.kodte-page .btn-ghost-white {
+.koddly-page .btn-ghost-white {
   background: #fff;
 
   color: var(--ink);
 }
 
-.kodte-page .btn-ghost-white:hover {
+.koddly-page .btn-ghost-white:hover {
   box-shadow:
     0 8px 20px rgba(0,0,0,0.15);
 }
 
-.kodte-page .btn-light {
+.koddly-page .btn-light {
   background: var(--white);
 
   border-color: var(--line);
@@ -1239,13 +1239,13 @@ const STYLES = `
     0 2px 6px rgba(38,32,26,0.025);
 }
 
-.kodte-page .btn-light:hover {
+.koddly-page .btn-light:hover {
   background: #fbf5e9;
 
   border-color: var(--line-strong);
 }
 
-.kodte-page .btn-sm {
+.koddly-page .btn-sm {
   padding: 8px 14px;
 
   font-size: 12.5px;
@@ -1258,7 +1258,7 @@ const STYLES = `
    HERO STAGE
    --------------------------------------------------------------------- */
 
-.kodte-page .hero-stage {
+.koddly-page .hero-stage {
   max-width: 1240px;
 
   margin: 70px auto 0;
@@ -1270,13 +1270,13 @@ const STYLES = `
   z-index: 3;
 }
 
-.kodte-page .hero-copy {
+.koddly-page .hero-copy {
   max-width: 600px;
 
   margin-bottom: 34px;
 }
 
-.kodte-page .eyebrow {
+.koddly-page .eyebrow {
   display: inline-flex;
 
   align-items: center;
@@ -1296,7 +1296,7 @@ const STYLES = `
   margin-bottom: 14px;
 }
 
-.kodte-page .eyebrow::before {
+.koddly-page .eyebrow::before {
   content: "";
 
   width: 22px;
@@ -1308,13 +1308,13 @@ const STYLES = `
   display: inline-block;
 }
 
-.kodte-page .hero-copy h1 {
+.koddly-page .hero-copy h1 {
   font-size: 56px;
 
   margin: 0 0 14px;
 }
 
-.kodte-page .hero-copy p {
+.koddly-page .hero-copy p {
   font-size: 16px;
 
   color: rgba(255,255,255,0.78);
@@ -1333,7 +1333,7 @@ const STYLES = `
    SEARCH
    --------------------------------------------------------------------- */
 
-.kodte-page .search-bar {
+.koddly-page .search-bar {
   background: rgba(255,255,255,0.94);
 
   border-radius: 14px;
@@ -1350,13 +1350,13 @@ const STYLES = `
     0 10px 30px rgba(0,0,0,0.12);
 }
 
-.kodte-page .search-field {
+.koddly-page .search-field {
   flex: 1;
 
   padding: 10px 18px;
 }
 
-.kodte-page .search-field .label {
+.koddly-page .search-field .label {
   font-weight: 700;
 
   font-size: 13px;
@@ -1366,7 +1366,7 @@ const STYLES = `
   margin-bottom: 4px;
 }
 
-.kodte-page .search-input {
+.koddly-page .search-input {
   width: 100%;
 
   border: none;
@@ -1384,13 +1384,13 @@ const STYLES = `
   color: var(--ink);
 }
 
-.kodte-page .search-input::placeholder {
+.koddly-page .search-input::placeholder {
   color: var(--ink-soft);
 
   font-weight: 400;
 }
 
-.kodte-page .search-go {
+.koddly-page .search-go {
   background: var(--blue);
 
   color: #fff;
@@ -1418,13 +1418,13 @@ const STYLES = `
     transform .15s ease;
 }
 
-.kodte-page .search-go:hover {
+.koddly-page .search-go:hover {
   background: var(--blue-deep);
 
   transform: translateY(-1px);
 }
 
-.kodte-page .search-go span {
+.koddly-page .search-go span {
   font-size: 18px;
 
   line-height: 1;
@@ -1435,7 +1435,7 @@ const STYLES = `
    SECTIONS
    --------------------------------------------------------------------- */
 
-.kodte-page .section {
+.koddly-page .section {
   max-width: 1240px;
 
   margin: 0 auto;
@@ -1445,7 +1445,7 @@ const STYLES = `
     10px;
 }
 
-.kodte-page .section-rule {
+.koddly-page .section-rule {
   width: 100%;
 
   height: 1px;
@@ -1462,7 +1462,7 @@ const STYLES = `
   margin-bottom: 48px;
 }
 
-.kodte-page .section-head {
+.koddly-page .section-head {
   display: flex;
 
   align-items: flex-end;
@@ -1476,7 +1476,7 @@ const STYLES = `
   flex-wrap: wrap;
 }
 
-.kodte-page .section-kicker {
+.koddly-page .section-kicker {
   font-size: 11px;
 
   font-weight: 800;
@@ -1490,13 +1490,13 @@ const STYLES = `
   margin-bottom: 8px;
 }
 
-.kodte-page .section-head h2 {
+.koddly-page .section-head h2 {
   font-size: 38px;
 
   color: var(--ink);
 }
 
-.kodte-page .section-head p {
+.koddly-page .section-head p {
   color: var(--ink-soft);
 
   font-size: 14px;
@@ -1511,7 +1511,7 @@ const STYLES = `
    TRENDING GRID
    --------------------------------------------------------------------- */
 
-.kodte-page .trending-grid {
+.koddly-page .trending-grid {
   display: grid;
 
   grid-template-columns:
@@ -1536,13 +1536,13 @@ const STYLES = `
    ticket rather than laid over the top of it.
    --------------------------------------------------------------------- */
 
-.kodte-page .carousel {
+.koddly-page .carousel {
   position: relative;
 
   min-height: 420px;
 }
 
-.kodte-page .carousel-frame {
+.koddly-page .carousel-frame {
   position: relative;
 
   height: 100%;
@@ -1558,7 +1558,7 @@ const STYLES = `
   background: #111;
 }
 
-.kodte-page .carousel-empty {
+.koddly-page .carousel-empty {
   border-radius: 20px;
 
   background: var(--white);
@@ -1566,7 +1566,7 @@ const STYLES = `
   border: 1px solid var(--line);
 }
 
-.kodte-page .carousel-track {
+.koddly-page .carousel-track {
   display: flex;
 
   height: 100%;
@@ -1576,7 +1576,7 @@ const STYLES = `
     cubic-bezier(.65,0,.35,1);
 }
 
-.kodte-page .slide {
+.koddly-page .slide {
   min-width: 100%;
 
   position: relative;
@@ -1594,7 +1594,7 @@ const STYLES = `
   min-height: 420px;
 }
 
-.kodte-page .slide-bg {
+.koddly-page .slide-bg {
   position: absolute;
 
   inset: 0;
@@ -1602,7 +1602,7 @@ const STYLES = `
   z-index: 0;
 }
 
-.kodte-page .slide-bg::after {
+.koddly-page .slide-bg::after {
   content: "";
 
   position: absolute;
@@ -1617,7 +1617,7 @@ const STYLES = `
     );
 }
 
-.kodte-page .slide-tag {
+.koddly-page .slide-tag {
   position: absolute;
 
   top: 24px;
@@ -1647,7 +1647,7 @@ const STYLES = `
   gap: 6px;
 }
 
-.kodte-page .slide-tag-dot {
+.koddly-page .slide-tag-dot {
   width: 7px;
 
   height: 7px;
@@ -1659,7 +1659,7 @@ const STYLES = `
   display: block;
 }
 
-.kodte-page .slide-content {
+.koddly-page .slide-content {
   position: relative;
 
   z-index: 2;
@@ -1667,7 +1667,7 @@ const STYLES = `
   padding-right: 140px;
 }
 
-.kodte-page .slide-content .cat {
+.koddly-page .slide-content .cat {
   font-size: 13px;
 
   font-weight: 700;
@@ -1681,7 +1681,7 @@ const STYLES = `
   margin-bottom: 10px;
 }
 
-.kodte-page .slide-content h3 {
+.koddly-page .slide-content h3 {
   font-size: 34px;
 
   margin: 0 0 10px;
@@ -1689,7 +1689,7 @@ const STYLES = `
   max-width: 80%;
 }
 
-.kodte-page .slide-meta {
+.koddly-page .slide-meta {
   display: flex;
 
   gap: 18px;
@@ -1703,7 +1703,7 @@ const STYLES = `
   flex-wrap: wrap;
 }
 
-.kodte-page .slide-meta span {
+.koddly-page .slide-meta span {
   display: flex;
 
   align-items: center;
@@ -1711,11 +1711,11 @@ const STYLES = `
   gap: 6px;
 }
 
-.kodte-page .meta-icon {
+.koddly-page .meta-icon {
   opacity: 0.75;
 }
 
-.kodte-page .slide-loc {
+.koddly-page .slide-loc {
   font-size: 14px;
 
   color: #8FB6FF;
@@ -1731,11 +1731,11 @@ const STYLES = `
   gap: 6px;
 }
 
-.kodte-page .slide-loc svg {
+.koddly-page .slide-loc svg {
   flex-shrink: 0;
 }
 
-.kodte-page .slide-actions {
+.koddly-page .slide-actions {
   display: flex;
 
   align-items: center;
@@ -1745,7 +1745,7 @@ const STYLES = `
   flex-wrap: wrap;
 }
 
-.kodte-page .ticket-stub {
+.koddly-page .ticket-stub {
   position: absolute;
 
   right: 20px;
@@ -1775,7 +1775,7 @@ const STYLES = `
     0 2px 6px rgba(0,0,0,0.18);
 }
 
-.kodte-page .ticket-stub-qr {
+.koddly-page .ticket-stub-qr {
   width: 110px;
 
   height: 110px;
@@ -1787,8 +1787,8 @@ const STYLES = `
   background: #fff;
 }
 
-.kodte-page .ticket-stub-qr canvas,
-.kodte-page .ticket-stub-qr img {
+.koddly-page .ticket-stub-qr canvas,
+.koddly-page .ticket-stub-qr img {
   width: 110px !important;
 
   height: 110px !important;
@@ -1796,7 +1796,7 @@ const STYLES = `
   display: block;
 }
 
-.kodte-page .ticket-stub-label {
+.koddly-page .ticket-stub-label {
   font-size: 9px;
 
   font-weight: 800;
@@ -1815,7 +1815,7 @@ const STYLES = `
    CAROUSEL CONTROLS
    --------------------------------------------------------------------- */
 
-.kodte-page .carousel-dots {
+.koddly-page .carousel-dots {
   position: absolute;
 
   bottom: 34px;
@@ -1829,7 +1829,7 @@ const STYLES = `
   gap: 8px;
 }
 
-.kodte-page .dot {
+.koddly-page .dot {
   width: 8px;
 
   height: 8px;
@@ -1843,13 +1843,13 @@ const STYLES = `
   padding: 0;
 }
 
-.kodte-page .dot.active {
+.koddly-page .dot.active {
   width: 24px;
 
   background: #fff;
 }
 
-.kodte-page .carousel-arrows {
+.koddly-page .carousel-arrows {
   position: absolute;
 
   top: 50%;
@@ -1869,7 +1869,7 @@ const STYLES = `
   z-index: 3;
 }
 
-.kodte-page .arrow {
+.koddly-page .arrow {
   width: 38px;
 
   height: 38px;
@@ -1899,7 +1899,7 @@ const STYLES = `
     transform .15s ease;
 }
 
-.kodte-page .arrow:hover {
+.koddly-page .arrow:hover {
   background: rgba(255,255,255,0.3);
 
   transform: scale(1.05);
@@ -1910,7 +1910,7 @@ const STYLES = `
    LIST CARDS
    --------------------------------------------------------------------- */
 
-.kodte-page .list-col {
+.koddly-page .list-col {
   display: flex;
 
   flex-direction: column;
@@ -1918,7 +1918,7 @@ const STYLES = `
   gap: 16px;
 }
 
-.kodte-page .list-card {
+.koddly-page .list-card {
   position: relative;
 
   background: var(--white);
@@ -1943,7 +1943,7 @@ const STYLES = `
     border-color .18s ease;
 }
 
-.kodte-page .list-card:hover {
+.koddly-page .list-card:hover {
   transform: translateY(-2px);
 
   border-color: var(--line-strong);
@@ -1951,7 +1951,7 @@ const STYLES = `
   box-shadow: var(--card-shadow);
 }
 
-.kodte-page .list-thumb {
+.koddly-page .list-thumb {
   width: 120px;
 
   min-height: 140px;
@@ -1965,7 +1965,7 @@ const STYLES = `
   overflow: hidden;
 }
 
-.kodte-page .list-thumb img {
+.koddly-page .list-thumb img {
   width: 100%;
 
   height: 100%;
@@ -1977,7 +1977,7 @@ const STYLES = `
   inset: 0;
 }
 
-.kodte-page .list-thumb .num {
+.koddly-page .list-thumb .num {
   position: absolute;
 
   top: 6px;
@@ -1999,14 +1999,14 @@ const STYLES = `
   z-index: 1;
 }
 
-.kodte-page .list-body {
+.koddly-page .list-body {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.kodte-page .list-date {
+.koddly-page .list-date {
   display: flex;
 
   align-items: center;
@@ -2024,15 +2024,15 @@ const STYLES = `
   flex-wrap: wrap;
 }
 
-.kodte-page .date-divider {
+.koddly-page .date-divider {
   opacity: 0.4;
 }
 
-.kodte-page .list-date .time {
+.koddly-page .list-date .time {
   color: var(--blue);
 }
 
-.kodte-page .list-body h4 {
+.koddly-page .list-body h4 {
   font-size: 15px;
 
   font-weight: 800;
@@ -2044,7 +2044,7 @@ const STYLES = `
   font-family: 'Outfit', sans-serif;
 }
 
-.kodte-page .list-loc {
+.koddly-page .list-loc {
   font-size: 12px;
 
   color: var(--blue);
@@ -2054,7 +2054,7 @@ const STYLES = `
   margin-bottom: 5px;
 }
 
-.kodte-page .list-desc {
+.koddly-page .list-desc {
   font-size: 12px;
 
   color: var(--ink-soft);
@@ -2072,7 +2072,7 @@ const STYLES = `
   overflow: hidden;
 }
 
-.kodte-page .list-actions {
+.koddly-page .list-actions {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2081,7 +2081,7 @@ const STYLES = `
   justify-content: space-between;
 }
 
-.kodte-page .list-qr-wrap {
+.koddly-page .list-qr-wrap {
   width: 128px;
   height: 128px;
   flex-shrink: 0;
@@ -2093,8 +2093,8 @@ const STYLES = `
   margin-left: auto;
 }
 
-.kodte-page .list-qr-wrap canvas,
-.kodte-page .list-qr-wrap img {
+.koddly-page .list-qr-wrap canvas,
+.koddly-page .list-qr-wrap img {
   width: 120px !important;
   height: 120px !important;
   display: block;
@@ -2105,7 +2105,7 @@ const STYLES = `
    QR
    --------------------------------------------------------------------- */
 
-.kodte-page .qr-mini {
+.koddly-page .qr-mini {
   width: 72px !important;
   height: 72px !important;
   border-radius: 8px;
@@ -2113,8 +2113,8 @@ const STYLES = `
   flex-shrink: 0;
 }
 
-.kodte-page .qr-mini canvas,
-.kodte-page .qr-mini img {
+.koddly-page .qr-mini canvas,
+.koddly-page .qr-mini img {
   width: 72px !important;
   height: 72px !important;
   display: block;
@@ -2125,13 +2125,13 @@ const STYLES = `
    EMPTY STATES
    --------------------------------------------------------------------- */
 
-.kodte-page .empty-state {
+.koddly-page .empty-state {
   text-align: center;
 
   color: var(--ink-soft);
 }
 
-.kodte-page .empty-state-mark {
+.koddly-page .empty-state-mark {
   width: 42px;
 
   height: 42px;
@@ -2153,7 +2153,7 @@ const STYLES = `
   color: var(--ink);
 }
 
-.kodte-page .empty-state p {
+.koddly-page .empty-state p {
   margin: 0 0 4px;
 
   color: var(--ink);
@@ -2161,11 +2161,11 @@ const STYLES = `
   font-weight: 700;
 }
 
-.kodte-page .empty-state span {
+.koddly-page .empty-state span {
   font-size: 13px;
 }
 
-.kodte-page .empty-list {
+.koddly-page .empty-list {
   padding: 30px;
 
   background: var(--white);
@@ -2177,7 +2177,7 @@ const STYLES = `
   color: var(--ink-soft);
 }
 
-.kodte-page .empty-list p {
+.koddly-page .empty-list p {
   margin: 0 0 8px;
 
   color: var(--ink);
@@ -2185,7 +2185,7 @@ const STYLES = `
   font-weight: 700;
 }
 
-.kodte-page .empty-list a {
+.koddly-page .empty-list a {
   color: var(--blue);
 
   font-weight: 600;
@@ -2198,7 +2198,7 @@ const STYLES = `
    CATEGORY CHIPS
    --------------------------------------------------------------------- */
 
-.kodte-page .filter-row {
+.koddly-page .filter-row {
   display: flex;
 
   gap: 9px;
@@ -2208,7 +2208,7 @@ const STYLES = `
   margin: 26px 0 34px;
 }
 
-.kodte-page .chip {
+.koddly-page .chip {
   padding: 9px 16px;
 
   border-radius: 999px;
@@ -2227,7 +2227,7 @@ const STYLES = `
     all .15s ease;
 }
 
-.kodte-page .chip.active {
+.koddly-page .chip.active {
   background: var(--ink);
 
   border-color: var(--ink);
@@ -2235,7 +2235,7 @@ const STYLES = `
   color: var(--white);
 }
 
-.kodte-page .chip:hover:not(.active) {
+.koddly-page .chip:hover:not(.active) {
   border-color: var(--line-strong);
 
   color: var(--ink);
@@ -2248,7 +2248,7 @@ const STYLES = `
    EXPLORE GRID
    --------------------------------------------------------------------- */
 
-.kodte-page .explore-grid {
+.koddly-page .explore-grid {
   display: grid;
 
   grid-template-columns:
@@ -2257,7 +2257,7 @@ const STYLES = `
   gap: 22px;
 }
 
-.kodte-page .grid-card {
+.koddly-page .grid-card {
   position: relative;
 
   background: var(--white);
@@ -2280,7 +2280,7 @@ const STYLES = `
     border-color .18s ease;
 }
 
-.kodte-page .grid-card:hover {
+.koddly-page .grid-card:hover {
   transform: translateY(-3px);
 
   border-color: var(--line-strong);
@@ -2288,7 +2288,7 @@ const STYLES = `
   box-shadow: var(--card-shadow);
 }
 
-.kodte-page .grid-thumb {
+.koddly-page .grid-thumb {
   height: 180px;
 
   position: relative;
@@ -2296,7 +2296,7 @@ const STYLES = `
   overflow: hidden;
 }
 
-.kodte-page .grid-thumb img {
+.koddly-page .grid-thumb img {
   width: 100%;
 
   height: 100%;
@@ -2308,7 +2308,7 @@ const STYLES = `
   inset: 0;
 }
 
-.kodte-page .grid-thumb::after {
+.koddly-page .grid-thumb::after {
   content: "";
 
   position: absolute;
@@ -2325,7 +2325,7 @@ const STYLES = `
     );
 }
 
-.kodte-page .grid-thumb .date-badge {
+.koddly-page .grid-thumb .date-badge {
   position: absolute;
 
   top: 12px;
@@ -2346,7 +2346,7 @@ const STYLES = `
     0 4px 10px rgba(38,32,26,0.12);
 }
 
-.kodte-page .date-badge .d {
+.koddly-page .date-badge .d {
   font-family: 'Bebas Neue';
 
   font-size: 18px;
@@ -2356,7 +2356,7 @@ const STYLES = `
   color: var(--ink);
 }
 
-.kodte-page .date-badge .m {
+.koddly-page .date-badge .m {
   font-size: 9px;
 
   font-weight: 800;
@@ -2366,7 +2366,7 @@ const STYLES = `
   color: var(--ink-soft);
 }
 
-.kodte-page .grid-body {
+.koddly-page .grid-body {
   padding: 18px;
 
   display: flex;
@@ -2378,7 +2378,7 @@ const STYLES = `
   flex: 1;
 }
 
-.kodte-page .grid-loc {
+.koddly-page .grid-loc {
   display: flex;
 
   align-items: center;
@@ -2392,7 +2392,7 @@ const STYLES = `
   font-weight: 600;
 }
 
-.kodte-page .grid-body h4 {
+.koddly-page .grid-body h4 {
   font-size: 18px;
 
   margin: 0;
@@ -2406,7 +2406,7 @@ const STYLES = `
   color: var(--ink);
 }
 
-.kodte-page .grid-time {
+.koddly-page .grid-time {
   display: flex;
 
   align-items: center;
@@ -2420,7 +2420,7 @@ const STYLES = `
   font-weight: 600;
 }
 
-.kodte-page .grid-desc {
+.koddly-page .grid-desc {
   font-size: 12.5px;
 
   color: var(--ink-soft);
@@ -2436,7 +2436,7 @@ const STYLES = `
   overflow: hidden;
 }
 
-.kodte-page .grid-foot {
+.koddly-page .grid-foot {
   margin-top: auto;
 
   display: flex;
@@ -2452,7 +2452,7 @@ const STYLES = `
   border-top: 1px dashed var(--line);
 }
 
-.kodte-page .grid-qr-inline {
+.koddly-page .grid-qr-inline {
   width: 140px;
   height: 140px;
   flex-shrink: 0;
@@ -2462,8 +2462,8 @@ const STYLES = `
   border: 1px solid var(--line);
 }
 
-.kodte-page .grid-qr-inline canvas,
-.kodte-page .grid-qr-inline img {
+.koddly-page .grid-qr-inline canvas,
+.koddly-page .grid-qr-inline img {
   width: 140px !important;
   height: 140px !important;
   display: block;
@@ -2474,7 +2474,7 @@ const STYLES = `
    FOOTER
    --------------------------------------------------------------------- */
 
-.kodte-page footer {
+.koddly-page footer {
   margin-top: 80px;
 
   padding:
@@ -2486,7 +2486,7 @@ const STYLES = `
   font-size: 12.5px;
 }
 
-.kodte-page .footer-rule {
+.koddly-page .footer-rule {
   max-width: 1192px;
 
   height: 1px;
@@ -2504,7 +2504,7 @@ const STYLES = `
     );
 }
 
-.kodte-page .footer-inner {
+.koddly-page .footer-inner {
   max-width: 1192px;
 
   margin: 0 auto;
@@ -2518,7 +2518,7 @@ const STYLES = `
   gap: 20px;
 }
 
-.kodte-page .footer-brand {
+.koddly-page .footer-brand {
   font-size: 18px;
 
   font-weight: 800;
@@ -2528,7 +2528,7 @@ const STYLES = `
   letter-spacing: -0.02em;
 }
 
-.kodte-page .footer-brand span {
+.koddly-page .footer-brand span {
   color: var(--amber);
 }
 
@@ -2538,20 +2538,20 @@ const STYLES = `
    --------------------------------------------------------------------- */
 
 @media (max-width: 980px) {
-  .kodte-page .trending-grid {
+  .koddly-page .trending-grid {
     grid-template-columns: 1fr;
   }
 
-  .kodte-page .explore-grid {
+  .koddly-page .explore-grid {
     grid-template-columns:
       repeat(2, 1fr);
   }
 
-  .kodte-page .hero-copy h1 {
+  .koddly-page .hero-copy h1 {
     font-size: 46px;
   }
 
-  .kodte-page .nav-row {
+  .koddly-page .nav-row {
     flex-wrap: wrap;
 
     gap: 12px;
@@ -2560,19 +2560,19 @@ const STYLES = `
 
 
 @media (max-width: 640px) {
-  .kodte-page .hero {
+  .koddly-page .hero {
     min-height: 600px;
 
     padding-bottom: 45px;
   }
 
-  .kodte-page .nav-row {
+  .koddly-page .nav-row {
     padding-left: 18px;
 
     padding-right: 18px;
   }
 
-  .kodte-page .hero-stage {
+  .koddly-page .hero-stage {
     margin-top: 58px;
 
     padding-left: 18px;
@@ -2580,15 +2580,15 @@ const STYLES = `
     padding-right: 18px;
   }
 
-  .kodte-page .hero-copy h1 {
+  .koddly-page .hero-copy h1 {
     font-size: 40px;
   }
 
-  .kodte-page .hero-copy p {
+  .koddly-page .hero-copy p {
     font-size: 14px;
   }
 
-  .kodte-page .search-bar {
+  .koddly-page .search-bar {
     flex-direction: column;
 
     align-items: stretch;
@@ -2596,13 +2596,13 @@ const STYLES = `
     padding: 8px;
   }
 
-  .kodte-page .search-field {
+  .koddly-page .search-field {
     padding:
       10px 12px
       12px;
   }
 
-  .kodte-page .search-go {
+  .koddly-page .search-go {
     justify-content: center;
 
     margin: 0;
@@ -2610,35 +2610,35 @@ const STYLES = `
     width: 100%;
   }
 
-  .kodte-page .section {
+  .koddly-page .section {
     padding:
       52px 18px
       8px;
   }
 
-  .kodte-page .section-rule {
+  .koddly-page .section-rule {
     margin-bottom: 36px;
   }
 
-  .kodte-page .section-head h2 {
+  .koddly-page .section-head h2 {
     font-size: 32px;
   }
 
-  .kodte-page .desktop-break {
+  .koddly-page .desktop-break {
     display: none;
   }
 
-  .kodte-page .trending-grid {
+  .koddly-page .trending-grid {
     gap: 18px;
   }
 
-  .kodte-page .carousel,
-  .kodte-page .carousel-frame,
-  .kodte-page .slide {
+  .koddly-page .carousel,
+  .koddly-page .carousel-frame,
+  .koddly-page .slide {
     min-height: 520px;
   }
 
-  .kodte-page .carousel-frame {
+  .koddly-page .carousel-frame {
     clip-path: polygon(
       0 0,
       100% 0,
@@ -2648,58 +2648,58 @@ const STYLES = `
     );
   }
 
-  .kodte-page .ticket-stub {
+  .koddly-page .ticket-stub {
     display: none;
   }
 
-  .kodte-page .slide-content {
+  .koddly-page .slide-content {
     padding-right: 24px;
   }
 
-  .kodte-page .slide {
+  .koddly-page .slide {
     padding: 24px;
   }
 
-  .kodte-page .slide-content h3 {
+  .koddly-page .slide-content h3 {
     font-size: 38px;
 
     max-width: 95%;
   }
 
-  .kodte-page .list-card {
+  .koddly-page .list-card {
     padding: 11px;
 
     gap: 11px;
   }
 
-  .kodte-page .list-thumb {
+  .koddly-page .list-thumb {
     width: 76px;
 
     height: 76px;
   }
 
-  .kodte-page .list-qr-badge {
+  .koddly-page .list-qr-badge {
     left: 60px;
   }
 
-  .kodte-page .explore-grid {
+  .koddly-page .explore-grid {
     grid-template-columns: 1fr;
 
     gap: 16px;
   }
 
-  .kodte-page .filter-row {
+  .koddly-page .filter-row {
     margin-top: 20px;
   }
 
-  .kodte-page .chip {
+  .koddly-page .chip {
     font-size: 12px;
 
     padding:
       8px 13px;
   }
 
-  .kodte-page .footer-inner {
+  .koddly-page .footer-inner {
     flex-direction: column;
 
     align-items: flex-start;
@@ -2711,11 +2711,11 @@ const STYLES = `
    RECENT TICKETS
    ----------------------------------------------------------------- */
 
-.kodte-page .recent-section {
+.koddly-page .recent-section {
   padding: 60px 0 40px;
 }
 
-.kodte-page .recent-scroll {
+.koddly-page .recent-scroll {
   display: flex;
   gap: 14px;
   overflow-x: auto;
@@ -2724,9 +2724,9 @@ const STYLES = `
   margin: 0 auto;
   scrollbar-width: none;
 }
-.kodte-page .recent-scroll::-webkit-scrollbar { display: none; }
+.koddly-page .recent-scroll::-webkit-scrollbar { display: none; }
 
-.kodte-page .recent-card {
+.koddly-page .recent-card {
   flex-shrink: 0;
   width: 200px;
   background: var(--white);
@@ -2741,11 +2741,11 @@ const STYLES = `
   box-shadow: var(--soft-shadow);
   transition: transform .15s ease, box-shadow .15s ease;
 }
-.kodte-page .recent-card:hover {
+.koddly-page .recent-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--card-shadow);
 }
-.kodte-page .recent-card-type {
+.koddly-page .recent-card-type {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .07em;
@@ -2753,21 +2753,21 @@ const STYLES = `
   color: var(--blue);
   margin-bottom: 2px;
 }
-.kodte-page .recent-card-name {
+.koddly-page .recent-card-name {
   font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
 }
-.kodte-page .recent-card-holder {
+.koddly-page .recent-card-holder {
   font-size: 12px;
   color: var(--ink-soft);
 }
-.kodte-page .recent-card-date {
+.koddly-page .recent-card-date {
   font-size: 11px;
   color: var(--ink-soft);
   margin-top: 2px;
 }
-.kodte-page .recent-card-cta {
+.koddly-page .recent-card-cta {
   font-size: 11px;
   font-weight: 600;
   color: var(--blue);

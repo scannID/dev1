@@ -26,7 +26,7 @@
  *  /b/:id, /kitchen/*       Internal/merchant routes — no social sharing.
  *  /track/:number           Payment tracking — noindex by design.
  *  Marketing slugs          Static content — static OG in index.html covers
- *  (/pricing, /about…)      these. Per-slug titles are client-side only.
+ *  (/about, /contact…)      these. Per-slug titles are client-side only.
  *
  * ── HOW TO TEST ─────────────────────────────────────────────────────────────
  *  # Ticket page:
@@ -88,7 +88,7 @@ async function apiFetch(path) {
     const timer = setTimeout(() => ac.abort(), API_TIMEOUT)
     const res = await fetch(url, {
       signal: ac.signal,
-      headers: { Accept: 'application/json', 'User-Agent': 'kodte-og-server/1.0' },
+      headers: { Accept: 'application/json', 'User-Agent': 'koddly-og-server/1.0' },
     })
     clearTimeout(timer)
     if (!res.ok) return null
@@ -135,7 +135,7 @@ function buildOgShell({ title, description, imageUrl, canonicalUrl, extraMeta = 
 
   <!-- Open Graph -->
   <meta property="og:type"        content="website" />
-  <meta property="og:site_name"   content="Kodte" />
+  <meta property="og:site_name"   content="Koddly" />
   <meta property="og:url"         content="${safeCanonical}" />
   <meta property="og:title"       content="${safeTitle}" />
   <meta property="og:description" content="${safeDescription}" />

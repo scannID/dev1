@@ -2,7 +2,7 @@
 
 ## Trust model
 
-Kodte separates three access levels:
+Koddly separates three access levels:
 
 - Customers use intentionally public menu, order-placement, QR, and selected ticket/device flows.
 - Merchants authenticate with Keycloak and require the `MERCHANT` realm role.
@@ -18,7 +18,7 @@ Authorization must be enforced in the backend, not only by hiding UI controls. R
 
 Never:
 
-- store passwords in Kodte tables;
+- store passwords in Koddly tables;
 - put client secrets in `VITE_*` variables;
 - commit `.env` files or production credentials;
 - log access tokens, passwords, PINs, or full payment credentials;

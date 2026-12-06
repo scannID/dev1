@@ -183,7 +183,7 @@ export function CatalogPage({
         <div>
           <span>Categories</span>
           <strong>{categories.length}</strong>
-          <Sparkline data={Array.from({ length: 7 }, () => categories.length)} color="#8b5cf6" />
+          <Sparkline data={Array.from({ length: 7 }, () => categories.length)} color="#0ea5e9" />
         </div>
       </section>
 

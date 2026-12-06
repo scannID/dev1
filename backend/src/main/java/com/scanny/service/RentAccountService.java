@@ -207,6 +207,12 @@ public class RentAccountService {
         });
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Optional<RentAccount> findByKeycloakUserId(UUID keycloakUserId) {
+        if (keycloakUserId == null) return java.util.Optional.empty();
+        return accountRepository.findByKeycloakUserId(keycloakUserId);
+    }
+
     @Transactional
     public RentAccount save(RentAccount account) {
         return accountRepository.save(account);

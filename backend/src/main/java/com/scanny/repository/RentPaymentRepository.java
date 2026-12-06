@@ -77,6 +77,36 @@ public interface RentPaymentRepository extends JpaRepository<RentPayment, Long> 
             @Param("from") Instant from,
             @Param("to") Instant to);
 
+    /** Completed payments in [from, to) for bucketing by paidAt calendar month. */
+    @Query("""
+        SELECT p FROM RentPayment p
+        JOIN FETCH p.charge c
+        JOIN FETCH c.unit u
+        WHERE u.property.id IN :propertyIds
+          AND p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+          AND p.paidAt IS NOT NULL
+          AND p.paidAt >= :from
+          AND p.paidAt < :to
+        """)
+    List<RentPayment> findCompletedByPropertyIdsAndPaidAtBetween(
+            @Param("propertyIds") java.util.Collection<String> propertyIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    /** All completed payments for currently active tenants (assignment + later rent). */
+    @Query("""
+        SELECT COALESCE(SUM(p.amount), 0)
+        FROM RentPayment p
+        JOIN p.charge c
+        JOIN c.tenant t
+        JOIN c.unit u
+        WHERE u.property.id IN :propertyIds
+          AND t.active = true
+          AND p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+        """)
+    long sumCollectedForActiveTenantsByPropertyIds(
+            @Param("propertyIds") java.util.Collection<String> propertyIds);
+
     /** Completed payments for a property received in [from, to) — monthly statement. */
     @Query("""
         SELECT p FROM RentPayment p
@@ -104,6 +134,20 @@ public interface RentPaymentRepository extends JpaRepository<RentPayment, Long> 
         """)
     long sumCollectedAllPropertiesForPeriod(@Param("periodLabel") String periodLabel);
 
+    /**
+     * Platform-wide cash collected in [from, to) by paidAt.
+     * Matches property-dashboard "Collected" (prepaid N months count when money arrived).
+     */
+    @Query("""
+        SELECT COALESCE(SUM(p.amount), 0)
+        FROM RentPayment p
+        WHERE p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+          AND p.paidAt IS NOT NULL
+          AND p.paidAt >= :from
+          AND p.paidAt < :to
+        """)
+    long sumCollectedBetween(@Param("from") Instant from, @Param("to") Instant to);
+
     /** Platform-wide total rent collected all time. */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM RentPayment p WHERE p.status = 'Completed'")
     long sumCollectedAllTime();
@@ -122,6 +166,24 @@ public interface RentPaymentRepository extends JpaRepository<RentPayment, Long> 
         ORDER BY SUM(p.amount) DESC
         """)
     List<Object[]> sumCollectedPerProperty();
+
+    /** Cash collected per property in [from, to) by paidAt. */
+    @Query("""
+        SELECT u.property.id, COALESCE(SUM(p.amount), 0)
+        FROM RentPayment p
+        JOIN p.charge c
+        JOIN c.unit u
+        WHERE u.property.id IN :propertyIds
+          AND p.status = com.scanny.model.enums.RentPaymentStatus.Completed
+          AND p.paidAt IS NOT NULL
+          AND p.paidAt >= :from
+          AND p.paidAt < :to
+        GROUP BY u.property.id
+        """)
+    List<Object[]> sumCollectedGroupedByPropertyIdsBetween(
+            @Param("propertyIds") java.util.Collection<String> propertyIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
     /** Completed rent payment timestamps for admin analytics series. */
     @Query("""

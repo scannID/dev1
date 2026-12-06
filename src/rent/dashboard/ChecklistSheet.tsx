@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { rentDashboardApi } from '../api'
-import { CenteredDanceLoader } from './opsShared'
+import { CenteredDanceLoader, ModalShell } from './opsShared'
 import type { Checklist } from '../types'
 import { errMsg } from './opsShared'
 
 type ChecklistType = 'MOVE_IN' | 'MOVE_OUT'
 
-/** Side sheet with the move-in / move-out checklist for one lease. */
+/** Modal with the move-in / move-out checklist for one lease. */
 export function ChecklistSheet({
   propertyId,
   leaseId,
@@ -59,27 +59,8 @@ export function ChecklistSheet({
   const items = [...(checklist?.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)
 
   return (
-    <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 1300, background: 'rgba(0,0,0,0.35)' }} />
-      <div
-        role="dialog"
-        aria-label="Lease checklist"
-        style={{
-          position: 'fixed', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 400, zIndex: 1301,
-          background: 'var(--card)', boxShadow: '-12px 0 40px rgba(0,0,0,0.15)', overflowY: 'auto',
-          padding: '20px 22px 40px', fontFamily: 'inherit',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Checklist</h2>
-            <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>{title}</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}>
-            <X size={20} />
-          </button>
-        </div>
-
+    // Centered modal — closes only via the X button, not by tapping outside.
+    <ModalShell title="Checklist" subtitle={title} onClose={onClose} width={440}>
         <div style={{ display: 'flex', gap: 0, borderRadius: 9, border: '1.5px solid var(--border)', overflow: 'hidden', marginBottom: 16 }}>
           {(['MOVE_IN', 'MOVE_OUT'] as const).map((t) => (
             <button
@@ -139,7 +120,6 @@ export function ChecklistSheet({
             </div>
           </div>
         ) : null}
-      </div>
-    </>
+    </ModalShell>
   )
 }

@@ -54,6 +54,9 @@ function Ensure-Client($clientId, $port, $lanIp) {
     $full.implicitFlowEnabled = $false
     $full.redirectUris = @($redirectUris)
     $full.webOrigins = @($webOrigins)
+    # Allow keycloak.logout({ redirectUri }) to return to the app after ending the SSO session.
+    if (-not $full.attributes) { $full | Add-Member -NotePropertyName attributes -NotePropertyValue ([pscustomobject]@{}) -Force }
+    $full.attributes | Add-Member -NotePropertyName 'post.logout.redirect.uris' -NotePropertyValue '+' -Force
     $body = $full | ConvertTo-Json -Depth 10
     Invoke-RestMethod -Method Put -Uri "$kc/admin/realms/$realm/clients/$id" -Headers $H -ContentType 'application/json' -Body $body | Out-Null
     Write-Output "Client $clientId updated (merge)"

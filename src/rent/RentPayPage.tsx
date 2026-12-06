@@ -3,10 +3,14 @@ import {
   Home,
   CreditCard,
   Receipt,
-  Wrench,
+  MessageCircleQuestion,
+  Inbox,
   ChevronRight,
   ArrowLeft,
   Building2,
+  Phone,
+  UserRound,
+  Megaphone,
 } from "lucide-react";
 import { rentPublicApi } from "./api";
 import type {
@@ -15,128 +19,13 @@ import type {
   InitiateRentPaymentResponse,
   PaymentSummary,
   MaintenanceRequest,
+  TenantBroadcastMessage,
 } from "./types";
-import TenantHome from "./TenantHome";
+import TenantHome, { NoticeInbox } from "./TenantHome";
 import VacantUnitsShowcase from "./VacantUnitsShowcase";
 import PropertyViewPayment from "./PropertyViewPayment";
+import { DanceLoader } from "../components/DanceLoader";
 import "./RentPayPage.css";
-
-// ── Rent loader — three bouncing icons: person → money → apartment ─────────
-
-function RentLoader() {
-  return (
-    <div className="rl-wrap" role="status" aria-label="Loading your account…">
-      <style>{`
-        .rl-wrap {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 20px;
-          color: #ea580c;
-        }
-        .rl-icons {
-          display: flex;
-          align-items: flex-end;
-          gap: 18px;
-        }
-        .rl-icon {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 52px;
-          height: 52px;
-          border-radius: 16px;
-          background: color-mix(in srgb, #ea580c 12%, transparent);
-          color: #ea580c;
-          animation: rl-bounce 0.85s ease-in-out infinite;
-          will-change: transform;
-        }
-        .rl-icon:nth-child(1) { animation-delay: 0s; }
-        .rl-icon:nth-child(2) { animation-delay: 0.2125s; }
-        .rl-icon:nth-child(3) { animation-delay: 0.425s; }
-        @keyframes rl-bounce {
-          0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
-          25% { transform: translate3d(-2px, -10px, 0) rotate(3deg); }
-          50% { transform: translate3d(0, 0, 0) rotate(4deg); }
-          75% { transform: translate3d(2px, -10px, 0) rotate(-3deg); }
-        }
-        .rl-label {
-          margin: 0;
-          font-size: 14px;
-          font-weight: 500;
-          color: #6b7280;
-          animation: rl-fade 1.6s ease-in-out infinite;
-        }
-        @keyframes rl-fade {
-          0%, 100% { opacity: 0.55; }
-          50% { opacity: 1; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .rl-icon { animation: none; }
-          .rl-label { animation: none; }
-        }
-      `}</style>
-
-      <div className="rl-icons" aria-hidden="true">
-        {/* Person */}
-        <div className="rl-icon">
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="7" r="4" />
-            <path d="M5.5 21a8.38 8.38 0 0 1 13 0" />
-          </svg>
-        </div>
-        {/* Money / Banknote */}
-        <div className="rl-icon">
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="2" y="6" width="20" height="12" rx="2" />
-            <circle cx="12" cy="12" r="2" />
-            <path d="M6 12h.01M18 12h.01" />
-          </svg>
-        </div>
-        {/* Apartment / Building */}
-        <div className="rl-icon">
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="4" y="2" width="16" height="20" rx="1" />
-            <path d="M9 22V12h6v10" />
-            <rect x="8" y="6" width="2" height="2" />
-            <rect x="14" y="6" width="2" height="2" />
-            <rect x="8" y="11" width="2" height="2" />
-            <rect x="14" y="11" width="2" height="2" />
-          </svg>
-        </div>
-      </div>
-
-      <p className="rl-label">Loading your account…</p>
-    </div>
-  );
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -189,7 +78,7 @@ function statusText(s: string | null) {
 
 // ── Tab type ──────────────────────────────────────────────────────────────
 
-type Tab = "home" | "pay" | "receipts" | "maintenance";
+type Tab = "home" | "pay" | "receipts" | "maintenance" | "inbox";
 type PayPhase = "form" | "pending" | "confirmed";
 type PayMode = "current" | "ahead";
 type AmountMode = "full" | "partial";
@@ -210,7 +99,28 @@ export default function RentPayPage({ token }: { token: string }) {
   const [hasPayedViewingFee, setHasPayedViewingFee] = useState(false);
   const [selectedReceiptRef, setSelectedReceiptRef] = useState<string | null>(
     null,
-  );
+  )
+  /** Receipt refs already opened — badge only counts unseen ones. */
+  const [seenReceiptRefs, setSeenReceiptRefs] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(`rp-seen-receipts:${token}`)
+      if (!raw) return new Set()
+      const parsed = JSON.parse(raw) as string[]
+      return new Set(Array.isArray(parsed) ? parsed : [])
+    } catch {
+      return new Set()
+    }
+  })
+  /** Unread manager broadcasts — vanish from inbox after tap/read. */
+  const [inboxBroadcasts, setInboxBroadcasts] = useState<TenantBroadcastMessage[]>([])
+  /** Notice badge clears after opening inbox (same as receipts). */
+  const [noticeSeen, setNoticeSeen] = useState(() => {
+    try {
+      return localStorage.getItem(`rp-seen-notice:${token}`) === '1'
+    } catch {
+      return false
+    }
+  })
 
   // ── Pay ─────────────────────────────────────────────────────────────────
   const [payPhase, setPayPhase] = useState<PayPhase>("form");
@@ -257,17 +167,65 @@ export default function RentPayPage({ token }: { token: string }) {
       .finally(() => {
         if (!cancelled) setBooting(false);
       });
-    // Load existing maintenance requests from backend
-    rentPublicApi
-      .listMyMaintenance(token)
-      .then((items) => {
-        if (!cancelled) setMaintRequests(items);
-      })
-      .catch(() => {}); // non-fatal
     return () => {
       cancelled = true;
     };
   }, [token]);
+
+  // Queries (maintenance) — poll so progress / assignee update in near real time
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      if (cancelled || document.hidden) return;
+      rentPublicApi
+        .listMyMaintenance(token)
+        .then((items) => {
+          if (!cancelled) setMaintRequests(items);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    // Faster while the Queries tab is open; still refresh in background for badge/progress.
+    const ms = tab === "maintenance" ? 3000 : 8000;
+    const id = window.setInterval(refresh, ms);
+    const onVisible = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [token, tab]);
+
+  // Unread broadcasts for inbox badge / list (pay token must resolve to a tenant)
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      if (cancelled || document.hidden) return;
+      rentPublicApi
+        .listMyBroadcasts(token)
+        .then((res) => {
+          if (!cancelled) setInboxBroadcasts(res.broadcasts ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setInboxBroadcasts([]);
+        });
+    };
+    refresh();
+    const ms = tab === "inbox" ? 3000 : 10000;
+    const id = window.setInterval(refresh, ms);
+    const onVisible = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [token, tab]);
 
   // ── Poll payment ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -425,7 +383,7 @@ export default function RentPayPage({ token }: { token: string }) {
           minHeight: "100dvh",
         }}
       >
-        <RentLoader />
+        <DanceLoader label="Loading your account…" size={100} />
       </div>
     );
   }
@@ -507,6 +465,61 @@ export default function RentPayPage({ token }: { token: string }) {
   const isOverdue = sc === "OVERDUE";
   const unitLabel = selectedUnit?.unitNumber ?? ctx.unitNumber;
   const receipts = ctx.recentPayments ?? [];
+  const unseenReceiptCount = receipts.filter(
+    (p) => p.transactionRef && !seenReceiptRefs.has(p.transactionRef),
+  ).length
+
+  function openReceiptsTab() {
+    setTab("receipts")
+    const refs = receipts
+      .map((p) => p.transactionRef)
+      .filter((r): r is string => Boolean(r))
+    if (refs.length === 0) return
+    setSeenReceiptRefs((prev) => {
+      const next = new Set(prev)
+      refs.forEach((r) => next.add(r))
+      try {
+        localStorage.setItem(
+          `rp-seen-receipts:${token}`,
+          JSON.stringify([...next]),
+        )
+      } catch {
+        /* ignore quota */
+      }
+      return next
+    })
+  }
+
+  function openInboxTab() {
+    setTab("inbox")
+    if (ctx?.noticeEffectiveDate) {
+      setNoticeSeen(true)
+      try {
+        localStorage.setItem(`rp-seen-notice:${token}`, "1")
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async function dismissBroadcast(receiptId: string) {
+    setInboxBroadcasts((prev) => prev.filter((b) => b.id !== receiptId))
+    try {
+      await rentPublicApi.markBroadcastRead(token, receiptId)
+    } catch {
+      rentPublicApi
+        .listMyBroadcasts(token)
+        .then((res) => setInboxBroadcasts(res.broadcasts ?? []))
+        .catch(() => {})
+    }
+  }
+
+  const inboxBadgeCount =
+    inboxBroadcasts.length +
+    (ctx?.noticeEffectiveDate && !noticeSeen ? 1 : 0)
+  const showInbox =
+    Boolean(ctx?.noticeEffectiveDate) || inboxBroadcasts.length > 0 || noticeSeen
+
   const periodReceipts = receipts.filter(
     (p) =>
       !ctx.periodLabel ||
@@ -579,14 +592,22 @@ export default function RentPayPage({ token }: { token: string }) {
           <button
             type="button"
             className={`rp-icon-btn${tab === "receipts" ? " active" : ""}`}
-            onClick={() => setTab("receipts")}
-            title={`${receipts.length} receipt${receipts.length !== 1 ? "s" : ""}`}
-            aria-label={`${receipts.length} receipts`}
+            onClick={openReceiptsTab}
+            title={
+              unseenReceiptCount > 0
+                ? `${unseenReceiptCount} new receipt${unseenReceiptCount !== 1 ? "s" : ""}`
+                : `${receipts.length} receipt${receipts.length !== 1 ? "s" : ""}`
+            }
+            aria-label={
+              unseenReceiptCount > 0
+                ? `${unseenReceiptCount} new receipts`
+                : `${receipts.length} receipts`
+            }
           >
             <Receipt size={15} />
-            {receipts.length > 0 && (
+            {unseenReceiptCount > 0 && (
               <span className="rp-badge">
-                {receipts.length > 9 ? "9+" : receipts.length}
+                {unseenReceiptCount > 9 ? "9+" : unseenReceiptCount}
               </span>
             )}
           </button>
@@ -594,16 +615,39 @@ export default function RentPayPage({ token }: { token: string }) {
             type="button"
             className={`rp-icon-btn${tab === "maintenance" ? " active" : ""}`}
             onClick={() => setTab("maintenance")}
-            title="Maintenance"
-            aria-label="Maintenance"
+            title="Queries"
+            aria-label="Queries"
           >
-            <Wrench size={15} />
-            {maintRequests.length > 0 && (
+            <MessageCircleQuestion size={15} />
+            {maintRequests.filter((r) => r.status !== "CLOSED").length > 0 && (
               <span className="rp-badge">
-                {maintRequests.length > 9 ? "9+" : maintRequests.length}
+                {(() => {
+                  const n = maintRequests.filter((r) => r.status !== "CLOSED").length;
+                  return n > 9 ? "9+" : n;
+                })()}
               </span>
             )}
           </button>
+          {showInbox && (
+            <button
+              type="button"
+              className={`rp-icon-btn${tab === "inbox" ? " active" : ""}`}
+              onClick={openInboxTab}
+              title="Inbox"
+              aria-label={
+                inboxBadgeCount > 0
+                  ? `Inbox — ${inboxBadgeCount} new`
+                  : "Inbox"
+              }
+            >
+              <Inbox size={15} />
+              {inboxBadgeCount > 0 && (
+                <span className="rp-badge">
+                  {inboxBadgeCount > 9 ? "9+" : inboxBadgeCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </header>
 
@@ -1476,6 +1520,68 @@ export default function RentPayPage({ token }: { token: string }) {
         </div>
       )}
 
+      {tab === "inbox" && (
+        <div className="rp-section">
+          <h2 style={{ margin: "0 0 14px", fontSize: 20, fontWeight: 800 }}>
+            Inbox
+          </h2>
+
+          {inboxBroadcasts.length > 0 && (
+            <div className="rp-card" style={{ marginBottom: 14 }}>
+              <p className="rp-section-heading">Announcements</p>
+              <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--rp-muted)" }}>
+                Tap a message to dismiss it — it disappears once read.
+              </p>
+              <div style={{ display: "grid", gap: 10 }}>
+                {inboxBroadcasts.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => void dismissBroadcast(b.id)}
+                    style={{
+                      textAlign: "left",
+                      padding: 14,
+                      borderRadius: 12,
+                      border: "1.5px solid #e86a17",
+                      background: "color-mix(in srgb, #e86a17 8%, var(--rp-card))",
+                      cursor: "pointer",
+                      fontFamily: "inherit",
+                      color: "inherit",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <Megaphone size={14} color="#e86a17" />
+                      <strong style={{ fontSize: 13 }}>{b.title || "Announcement"}</strong>
+                      <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, color: "#e86a17" }}>
+                        Tap to dismiss
+                      </span>
+                    </div>
+                    <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
+                      {b.body}
+                    </p>
+                    <p style={{ margin: "8px 0 0", fontSize: 11, color: "var(--rp-muted)" }}>
+                      {b.propertyName} · {fmtDate(b.sentAt)}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {ctx.noticeEffectiveDate ? (
+            <NoticeInbox ctx={ctx} />
+          ) : inboxBroadcasts.length === 0 ? (
+            <div className="rp-card" style={{ textAlign: "center", padding: "36px 16px" }}>
+              <Inbox size={32} style={{ opacity: 0.25, marginBottom: 10 }} />
+              <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>All caught up</p>
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--rp-muted)" }}>
+                Read announcements vanish from your inbox
+              </p>
+            </div>
+          ) : null}
+        </div>
+      )}
+
       {tab === "receipts" && (
         <div className="rp-section">
           {(() => {
@@ -1546,12 +1652,12 @@ export default function RentPayPage({ token }: { token: string }) {
       {tab === "maintenance" && (
         <div className="rp-section">
           <h2 style={{ margin: "0 0 14px", fontSize: 20, fontWeight: 800 }}>
-            Maintenance
+            Queries
           </h2>
 
           {/* Request form */}
           <div className="rp-card">
-            <p className="rp-section-heading">New request</p>
+            <p className="rp-section-heading">New query</p>
             {maintSuccess && (
               <div
                 style={{
@@ -1567,7 +1673,7 @@ export default function RentPayPage({ token }: { token: string }) {
                   marginBottom: 14,
                 }}
               >
-                Request submitted — your landlord has been notified.
+                Query submitted — your landlord has been notified. Progress updates live here.
               </div>
             )}
             {maintError && <p className="rp-error">{maintError}</p>}
@@ -1603,58 +1709,111 @@ export default function RentPayPage({ token }: { token: string }) {
               <button
                 type="submit"
                 disabled={maintSubmitting || !maintTitle.trim()}
-                className="rp-pay-btn"
+                className="rp-pay-btn orange"
                 style={{ marginTop: 0 }}
               >
-                <Wrench size={16} />
-                {maintSubmitting ? "Submitting…" : "Submit request"}
+                <MessageCircleQuestion size={16} />
+                {maintSubmitting ? "Submitting…" : "Submit query"}
               </button>
             </form>
           </div>
 
-          {/* Past requests */}
-          {maintRequests.length > 0 && (
-            <div className="rp-card">
-              <p className="rp-section-heading">Your requests</p>
-              {maintRequests.map((r) => {
-                const dotCls =
-                  r.status === "RESOLVED"
-                    ? "resolved"
-                    : r.status === "IN_PROGRESS"
-                      ? "open"
-                      : "submitted";
-                return (
-                  <div key={r.id} className="rp-maint-row">
-                    <span className={`rp-maint-dot ${dotCls}`} />
-                    <div className="rp-maint-body">
-                      <p className="rp-maint-title">{r.title}</p>
-                      {r.description && (
-                        <p className="rp-maint-desc">{r.description}</p>
-                      )}
-                      <p
-                        className="rp-maint-desc"
-                        style={{ fontSize: 10, marginTop: 2 }}
-                      >
-                        {r.status === "OPEN"
-                          ? "Open"
-                          : r.status === "IN_PROGRESS"
-                            ? "In progress"
-                            : r.status === "RESOLVED"
-                              ? "Resolved"
-                              : r.status}
-                      </p>
-                    </div>
-                    <span className="rp-maint-date">
-                      {fmtDate(r.submittedAt)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {/* Active queries — closed ones are deleted server-side */}
+          {(() => {
+            const active = maintRequests.filter((r) => r.status !== "CLOSED");
+            if (active.length === 0) return null;
+            return (
+              <div className="rp-card">
+                <p className="rp-section-heading">Your queries · live progress</p>
+                {active.map((r) => (
+                  <MaintRequestCard key={r.id} r={r} />
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
+  );
+}
+
+const MAINT_STEPS = [
+  { key: "OPEN", label: "Submitted" },
+  { key: "IN_PROGRESS", label: "Working" },
+  { key: "RESOLVED", label: "Done" },
+] as const;
+
+function maintStepIndex(status: string) {
+  if (status === "RESOLVED" || status === "CLOSED") return 2;
+  if (status === "IN_PROGRESS") return 1;
+  return 0;
+}
+
+function MaintRequestCard({ r }: { r: MaintenanceRequest }) {
+  const step = maintStepIndex(r.status);
+  const statusLabel = MAINT_STEPS[step]?.label ?? r.status;
+  const pct = Math.round((step / (MAINT_STEPS.length - 1)) * 100);
+  const assigneeName = r.assigneeName?.trim() || "";
+  const assigneePhone = r.assigneePhone?.trim() || "";
+  const assigned = Boolean(assigneeName || assigneePhone);
+
+  return (
+    <article className="rp-maint-card">
+      <header className="rp-maint-card-head">
+        <div className="rp-maint-body">
+          <p className="rp-maint-title">{r.title}</p>
+          {r.description && <p className="rp-maint-desc">{r.description}</p>}
+        </div>
+        <div className="rp-maint-card-meta">
+          <span className={`rp-maint-status-pill step-${step}`}>{statusLabel}</span>
+          <span className="rp-maint-date">{fmtDate(r.submittedAt)}</span>
+        </div>
+      </header>
+
+      <div
+        className="rp-maint-track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        aria-label={`Progress: ${statusLabel}`}
+      >
+        <div className="rp-maint-track-bar" style={{ width: `${pct}%` }} />
+        <ol className="rp-maint-progress">
+          {MAINT_STEPS.map((s, i) => {
+            const state = i < step ? "done" : i === step ? "current" : "todo";
+            return (
+              <li key={s.key} className={`rp-maint-step ${state} step-${i}`}>
+                <span className="rp-maint-step-node" aria-hidden>
+                  {i < step ? "✓" : i + 1}
+                </span>
+                <span className="rp-maint-step-label">{s.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      <div className={`rp-maint-assignee${assigned ? " assigned" : " pending"}`}>
+        <span className="rp-maint-assignee-k">
+          {assigned ? "Assigned to" : "Assignment"}
+        </span>
+        {assigned ? (
+          <div className="rp-maint-assignee-row">
+            <UserRound size={14} aria-hidden />
+            <strong>{assigneeName || "Team member"}</strong>
+          </div>
+        ) : (
+          <p className="rp-maint-assignee-wait">Waiting for a team member to be assigned…</p>
+        )}
+        {assigneePhone && (
+          <a className="rp-maint-assignee-phone" href={`tel:${assigneePhone}`}>
+            <Phone size={14} aria-hidden />
+            {assigneePhone}
+          </a>
+        )}
+      </div>
+    </article>
   );
 }
 

@@ -1,8 +1,10 @@
 import { type CSSProperties, type FormEvent, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { rentDashboardApi } from './api'
 import { DatePicker } from '../components/ui/date-picker'
 import type { RentUnit } from './types'
+import { SECURITY_DEPOSIT_RULE_MANAGER, monthsPaidBreakdown, splitMonthsPaid } from './securityDeposit'
 
 function money(amount: number, currency: string) {
   return `${amount.toLocaleString()} ${currency}`
@@ -81,13 +83,18 @@ export default function AddTenantModal({
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  // Prefill from the unit’s listed rent — editable for this assignment.
+  const [monthlyAmount, setMonthlyAmount] = useState(String(unit.monthlyAmount || ''))
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [monthsPaid, setMonthsPaid] = useState('1')
+  const [monthsPaid, setMonthsPaid] = useState('0')
   const [depositPaid, setDepositPaid] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const dueDay = Math.min(28, Math.max(1, Number(startDate.slice(8, 10)) || 1))
+  const monthsPaidNum = Math.max(0, Math.min(36, Number(monthsPaid) || 0))
+  const { rentMonths: rentMonthsPaid } = splitMonthsPaid(monthsPaidNum, depositPaid)
+  const rentAmount = Math.max(0, Math.round(Number(monthlyAmount) || 0))
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -96,17 +103,33 @@ export default function AddTenantModal({
       setError('Name and phone are required')
       return
     }
+    if (!email.trim()) {
+      setError('Email is required')
+      return
+    }
+    if (rentAmount <= 0) {
+      setError('Monthly rent must be greater than 0')
+      return
+    }
     if (!startDate) {
       setError('Start date is required')
       return
     }
     const prepaid = Math.max(0, Math.min(36, Number(monthsPaid) || 0))
+    if (depositPaid && prepaid < 1) {
+      setError('The security deposit is one of the months paid — enter at least 1 month paid, or untick the security deposit.')
+      return
+    }
     setBusy(true)
     try {
+      // Persist edited rent on the unit before creating the lease/charges.
+      if (rentAmount !== unit.monthlyAmount) {
+        await rentDashboardApi.updateUnit(propertyId, unit.id, { monthlyAmount: rentAmount })
+      }
       await rentDashboardApi.addTenant(propertyId, unit.id, {
         name: name.trim(),
         phone: phone.trim(),
-        email: email.trim() || undefined,
+        email: email.trim(),
         activationDate: startDate,
         prepaidMonths: prepaid,
         securityDepositReceived: depositPaid,
@@ -120,14 +143,13 @@ export default function AddTenantModal({
     }
   }
 
-  return (
+  return createPortal(
     <div
-      onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 2100,
-        background: 'rgba(0,0,0,0.4)',
+        zIndex: 10000,
+        background: 'rgba(0,0,0,0.45)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -135,7 +157,9 @@ export default function AddTenantModal({
       }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Add tenant — Unit ${unit.unitNumber}`}
         style={{
           width: '100%',
           maxWidth: 440,
@@ -188,7 +212,7 @@ export default function AddTenantModal({
             />
           </label>
           <label style={{ display: 'grid' }}>
-            <span style={fieldLabelStyle}>Email</span>
+            <span style={fieldLabelStyle}>Email *</span>
             <input
               className="scanny-input"
               type="email"
@@ -197,6 +221,34 @@ export default function AddTenantModal({
               style={fieldInputStyle}
               disabled={busy}
             />
+          </label>
+          <label style={{ display: 'grid' }}>
+            <span style={fieldLabelStyle}>
+              Monthly rent *{' '}
+              <span style={{ fontWeight: 500, color: 'var(--muted-foreground)' }}>
+                (from unit · editable)
+              </span>
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                className="scanny-input"
+                type="number"
+                min={1}
+                step={1}
+                value={monthlyAmount}
+                onChange={(e) => setMonthlyAmount(e.target.value)}
+                style={{ ...fieldInputStyle, flex: 1 }}
+                disabled={busy}
+              />
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted-foreground)', whiteSpace: 'nowrap' }}>
+                {currency}
+              </span>
+            </div>
+            {unit.monthlyAmount > 0 && rentAmount !== unit.monthlyAmount && (
+              <span style={{ marginTop: 4, fontSize: 11, color: 'var(--muted-foreground)' }}>
+                Unit was listed at {money(unit.monthlyAmount, currency)}
+              </span>
+            )}
           </label>
           <label style={{ display: 'grid' }}>
             <span style={fieldLabelStyle}>Start date *</span>
@@ -208,12 +260,13 @@ export default function AddTenantModal({
             />
           </label>
           <label style={{ display: 'grid' }}>
-            <span style={fieldLabelStyle}>Months already paid *</span>
+            <span style={fieldLabelStyle}>Total months paid (optional — leave 0 if nothing collected yet)</span>
             <input
               className="scanny-input"
               type="number"
               min={0}
               max={36}
+              placeholder="0"
               value={monthsPaid}
               onChange={(e) => setMonthsPaid(e.target.value)}
               style={fieldInputStyle}
@@ -223,20 +276,37 @@ export default function AddTenantModal({
           {startDate && (
             <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground)' }}>
               Due day auto-set to the {dueDay}{dueDaySuffix(dueDay)} each month
-              · first {Math.max(0, Number(monthsPaid) || 0)} month(s) marked paid
-              · lease term matches months paid
+              {rentMonthsPaid > 0
+                ? ` · first ${rentMonthsPaid} month(s) recorded as rent paid · ${money(rentAmount * rentMonthsPaid, currency)}`
+                : ' · no rent recorded as paid — rent will show as unpaid until collected · 12-month lease'}
             </p>
           )}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+          <label
+            style={{
+              display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 13, cursor: 'pointer',
+              padding: '10px 12px', borderRadius: 10, border: '1.5px solid var(--border)',
+            }}
+          >
             <input
               type="checkbox"
               checked={depositPaid}
               onChange={(e) => setDepositPaid(e.target.checked)}
               disabled={busy}
+              style={{ marginTop: 3 }}
             />
-            <span>
-              Security deposit received
-              {unit.depositAmount > 0 ? ` (${money(unit.depositAmount, currency)})` : ''}
+            <span style={{ display: 'grid', gap: 3 }}>
+              <strong style={{ fontWeight: 700 }}>
+                Security deposit included
+                {rentAmount > 0 ? ` (${money(rentAmount, currency)})` : ''}
+              </strong>
+              <span style={{ fontSize: 12, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
+                {SECURITY_DEPOSIT_RULE_MANAGER}
+              </span>
+              {depositPaid && monthsPaidNum > 0 && (
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#059669' }}>
+                  {monthsPaidBreakdown(monthsPaidNum, true)}
+                </span>
+              )}
             </span>
           </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
@@ -249,6 +319,7 @@ export default function AddTenantModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

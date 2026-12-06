@@ -43,4 +43,52 @@ public interface RentLeaseRepository extends JpaRepository<RentLease, String> {
     /** Leases that are PENDING and whose activationDate is today or earlier — candidates for activation. */
     @Query("SELECT l FROM RentLease l WHERE l.status = 'PENDING' AND l.activationDate <= :today")
     List<RentLease> findPendingDueForActivation(@Param("today") LocalDate today);
+
+    /**
+     * Money taken at assignment for current occupants:
+     * Σ (prepaidMonths × monthlyAmountSnapshot) across ACTIVE/PENDING leases
+     * whose tenant is still active.
+     */
+    @Query("""
+        SELECT COALESCE(SUM(l.prepaidMonths * l.monthlyAmountSnapshot), 0)
+        FROM RentLease l
+        WHERE l.unit.property.id IN :propertyIds
+          AND l.status IN ('ACTIVE', 'PENDING')
+          AND l.tenant.active = true
+        """)
+    long sumAssignmentCollectedByPropertyIds(
+            @Param("propertyIds") java.util.Collection<String> propertyIds);
+
+    /**
+     * Security deposits held for current occupants: one month of rent each
+     * (capped at {@code monthlyAmountSnapshot}).
+     */
+    @Query("""
+        SELECT COALESCE(SUM(
+            CASE
+              WHEN l.depositAmountSnapshot <= 0 THEN 0
+              WHEN l.depositAmountSnapshot > l.monthlyAmountSnapshot THEN l.monthlyAmountSnapshot
+              ELSE l.depositAmountSnapshot
+            END
+        ), 0)
+        FROM RentLease l
+        WHERE l.unit.property.id IN :propertyIds
+          AND l.status IN ('ACTIVE', 'PENDING')
+          AND l.tenant.active = true
+          AND l.securityDepositReceived = true
+        """)
+    long sumDepositsHeldByPropertyIds(
+            @Param("propertyIds") java.util.Collection<String> propertyIds);
+
+    /** How many current leases hold a security deposit. */
+    @Query("""
+        SELECT COUNT(l)
+        FROM RentLease l
+        WHERE l.unit.property.id IN :propertyIds
+          AND l.status IN ('ACTIVE', 'PENDING')
+          AND l.tenant.active = true
+          AND l.securityDepositReceived = true
+        """)
+    long countDepositsHeldByPropertyIds(
+            @Param("propertyIds") java.util.Collection<String> propertyIds);
 }

@@ -325,7 +325,7 @@ export function OrderTracker({ visible: show, onComplete }: { visible: boolean; 
                       <div style={{
                         width: 8, height: 8, borderRadius: '50%',
                         background: C.stamp,
-                        animation: 'kodtePulseDot 1s ease-in-out infinite',
+                        animation: 'koddlyPulseDot 1s ease-in-out infinite',
                       }} />
                     )}
                   </div>

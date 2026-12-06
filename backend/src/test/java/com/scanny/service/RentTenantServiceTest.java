@@ -47,6 +47,7 @@ class RentTenantServiceTest {
     @Mock private RentChargeRepository chargeRepository;
     @Mock private RentPaymentRepository paymentRepository;
     @Mock private RentAccountService accountService;
+    @Mock private KeycloakAdminService keycloakAdminService;
     @Mock private AuditService auditService;
     @Mock private LeaseService leaseService;
 
@@ -61,7 +62,8 @@ class RentTenantServiceTest {
     void setUp() {
         propertyService = new RentPropertyService(
                 propertyRepository, accessRepository, unitRepository, tenantRepository,
-                chargeRepository, paymentRepository, accountService, auditService, leaseService);
+                chargeRepository, paymentRepository, accountService, keycloakAdminService,
+                auditService, leaseService);
 
         account = new RentAccount();
         account.setId("RA-TEST-01");

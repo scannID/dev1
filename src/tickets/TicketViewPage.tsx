@@ -4,7 +4,7 @@ import { ArrowRight, Check, CheckCheck, Clock, Copy, Send, Share2, X } from 'luc
 import { publicTicketsApi } from '../api/services'
 import type { AttendeeTicketView } from '../api/types'
 import { TicketRenderer, type EventTicketVisual } from '../EventTicket'
-import { KodteMark } from '../customer/KodteMark'
+import { KoddlyMark } from '../customer/KoddlyMark'
 import { MusicInstrumentLoader } from './MusicInstrumentLoader'
 import { buildTicketGateUrl } from '../lib/scanBase'
 import { saveRecentTicket } from './EventsDiscoveryPage'
@@ -237,7 +237,7 @@ export default function TicketViewPage({ accessToken }: Props) {
     <div className="tk-shell">
       <header className="tk-topbar">
         <div className="tk-brand">
-          <KodteMark size={28} />
+          <KoddlyMark size={28} />
           <div>
             <strong>Koddly</strong>
             <span>{visual.host?.trim() || ticket.holderName || 'Hosted event'}</span>
@@ -355,8 +355,8 @@ export default function TicketViewPage({ accessToken }: Props) {
       </main>
 
       {showTransferModal ? (
-        <div className="tk-modal-overlay" onClick={() => setShowTransferModal(false)}>
-          <div className="tk-modal-content" onClick={(e) => e.stopPropagation()}>
+        <div className="tk-modal-overlay">
+          <div className="tk-modal-content">
             <div className="tk-modal-header">
               <h3>Transfer this ticket</h3>
               <button

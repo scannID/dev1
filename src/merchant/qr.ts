@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import QRCode from 'qrcode'
 import type { Business } from '../api/types'
+import { rewriteLocalScanUrl, scanBaseOrigin } from '../lib/scanBase'
 
 export const SCAN_BASE_URL =
   import.meta.env.VITE_SCAN_BASE_URL ||
@@ -10,15 +11,9 @@ export type QrStyle = CSSProperties & {
   '--accent': string
 }
 
-/** Prefer LAN scan base so phone QRs work even if merchant UI is open on localhost. */
+/** Prefer live LAN origin; fall back to VITE_SCAN_BASE_URL when UI is on localhost. */
 export function scanOrigin() {
-  const configured = String(import.meta.env.VITE_SCAN_BASE_URL || '').replace(/\/$/, '')
-  if (configured && !/localhost|127\.0\.0\.1/i.test(configured)) return configured
-  if (typeof window !== 'undefined' && window.location?.hostname) {
-    const host = window.location.hostname
-    if (host !== 'localhost' && host !== '127.0.0.1') return window.location.origin
-  }
-  return configured || SCAN_BASE_URL
+  return scanBaseOrigin()
 }
 
 export function customerUrl(business: Business) {
@@ -26,17 +21,22 @@ export function customerUrl(business: Business) {
   if (business.id && business.qrToken) {
     return `${origin}/b/${business.id}?qr=${encodeURIComponent(business.qrToken)}`
   }
-  if (business.customerUrl && !/localhost|127\.0\.0\.1/i.test(business.customerUrl)) {
-    return business.customerUrl
+  if (business.customerUrl) {
+    return rewriteLocalScanUrl(business.customerUrl)
   }
   return origin
 }
 
-function loadQrLogo(src: string): Promise<HTMLImageElement> {
+function loadQrLogo(src: string, timeoutMs = 2500): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('Failed to load logo'))
+    const timer = window.setTimeout(() => reject(new Error('Logo load timed out')), timeoutMs)
+    const done = (fn: () => void) => () => {
+      window.clearTimeout(timer)
+      fn()
+    }
+    img.onload = done(() => resolve(img))
+    img.onerror = done(() => reject(new Error('Failed to load logo')))
     if (!src.startsWith('data:') && !src.startsWith('blob:')) {
       img.crossOrigin = 'anonymous'
     }

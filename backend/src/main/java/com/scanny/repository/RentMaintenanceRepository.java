@@ -13,6 +13,7 @@ public interface RentMaintenanceRepository extends JpaRepository<RentMaintenance
             SELECT r FROM RentMaintenanceRequest r
             JOIN FETCH r.property
             LEFT JOIN FETCH r.unit
+            LEFT JOIN FETCH r.tenant
             WHERE r.id = :id
             """)
     Optional<RentMaintenanceRequest> findByIdWithDetails(@Param("id") String id);
@@ -21,6 +22,7 @@ public interface RentMaintenanceRepository extends JpaRepository<RentMaintenance
             SELECT r FROM RentMaintenanceRequest r
             JOIN FETCH r.property
             LEFT JOIN FETCH r.unit
+            LEFT JOIN FETCH r.tenant
             WHERE r.property.id = :propertyId
             ORDER BY r.submittedAt DESC
             """)
@@ -30,6 +32,7 @@ public interface RentMaintenanceRepository extends JpaRepository<RentMaintenance
             SELECT r FROM RentMaintenanceRequest r
             JOIN FETCH r.property
             LEFT JOIN FETCH r.unit
+            LEFT JOIN FETCH r.tenant
             WHERE r.unit.id = :unitId
             ORDER BY r.submittedAt DESC
             """)

@@ -100,7 +100,8 @@ public class AdminDashboardService {
      */
     private AdminDashboardDtos.SparklineMetrics buildSparklines(Instant now) {
         LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
-        Instant windowStart = today.minusDays(6).atStartOfDay().toInstant(ZoneOffset.UTC);
+        // Rolling 7 days covers both the calendar-day window and the "this week" figure.
+        Instant windowStart = now.minus(7, ChronoUnit.DAYS);
 
         long merchantsBeforeWindow = businessRepository.countByCreatedAtLessThanEqual(windowStart.minusNanos(1));
         List<Instant> merchantCreatedAts = businessRepository.findByCreatedAtGreaterThanEqual(windowStart).stream()
@@ -111,8 +112,6 @@ public class AdminDashboardService {
         List<Instant> qrScanAts = qrScanEventRepository.findScannedAtsAfter(windowStart);
 
         List<Integer> merchants = new ArrayList<>(7);
-        List<Integer> ordersToday = new ArrayList<>(7);
-        List<Integer> qrScans = new ArrayList<>(7);
         List<Long> revenue = new ArrayList<>(7);
 
         for (int daysAgo = 6; daysAgo >= 0; daysAgo--) {
@@ -125,30 +124,56 @@ public class AdminDashboardService {
                     .count();
             merchants.add((int) (merchantsBeforeWindow + newMerchantsThroughDay));
 
-            int dayOrders = 0;
             long dayRevenue = 0L;
             for (Object[] row : orderRows) {
                 Instant createdAt = (Instant) row[0];
                 if (createdAt.isBefore(dayStart) || !createdAt.isBefore(dayEnd)) continue;
-                dayOrders++;
                 if (row[2] == OrderStatus.Completed) {
                     dayRevenue += ((Number) row[1]).longValue();
                 }
             }
-            ordersToday.add(dayOrders);
             revenue.add(dayRevenue);
-
-            int dayScans = 0;
-            for (Instant at : ticketScanAts) {
-                if (!at.isBefore(dayStart) && at.isBefore(dayEnd)) dayScans++;
-            }
-            for (Instant at : qrScanAts) {
-                if (!at.isBefore(dayStart) && at.isBefore(dayEnd)) dayScans++;
-            }
-            qrScans.add(dayScans);
         }
 
-        return new AdminDashboardDtos.SparklineMetrics(merchants, ordersToday, qrScans, revenue);
+        // "This week": new merchants in the rolling 7 days, cumulative per day.
+        // Last point == merchants.thisWeek; no new merchants => all zeros (flat).
+        List<Integer> merchantsWeekly = new ArrayList<>(7);
+        for (int i = 1; i <= 7; i++) {
+            Instant boundary = windowStart.plus(i, ChronoUnit.DAYS);
+            int count = 0;
+            for (Instant at : merchantCreatedAts) {
+                if (at.isAfter(windowStart) && !at.isAfter(boundary)) count++;
+            }
+            merchantsWeekly.add(count);
+        }
+
+        // "Orders today": hourly order counts from 00:00 UTC to now (same window as the figure).
+        Instant startOfToday = now.truncatedTo(ChronoUnit.DAYS);
+        int currentHour = (int) ChronoUnit.HOURS.between(startOfToday, now);
+        int[] hourlyOrders = new int[currentHour + 1];
+        for (Object[] row : orderRows) {
+            Instant createdAt = (Instant) row[0];
+            if (!createdAt.isAfter(startOfToday)) continue;
+            int idx = Math.min(currentHour, (int) ChronoUnit.HOURS.between(startOfToday, createdAt));
+            hourlyOrders[idx]++;
+        }
+        List<Integer> ordersToday = new ArrayList<>(hourlyOrders.length);
+        for (int c : hourlyOrders) ordersToday.add(c);
+
+        // "QR scans 24h": hourly scan counts over the last 24 hours (same window as the figure).
+        Instant last24Start = now.minus(24, ChronoUnit.HOURS);
+        int[] hourlyScans = new int[24];
+        List<Instant> allScans = new ArrayList<>(ticketScanAts);
+        allScans.addAll(qrScanAts);
+        for (Instant at : allScans) {
+            if (!at.isAfter(last24Start)) continue;
+            int idx = Math.min(23, (int) ChronoUnit.HOURS.between(last24Start, at));
+            hourlyScans[idx]++;
+        }
+        List<Integer> qrScans = new ArrayList<>(24);
+        for (int c : hourlyScans) qrScans.add(c);
+
+        return new AdminDashboardDtos.SparklineMetrics(merchants, merchantsWeekly, ordersToday, qrScans, revenue);
     }
 
     private static String formatChange(long current, long previous) {

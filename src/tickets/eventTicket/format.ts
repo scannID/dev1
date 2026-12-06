@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { rewriteLocalScanUrl } from '../../lib/scanBase'
 import { type FormState } from './types'
 
 /* ─── Helpers ───────────────────────────────────────────────────────── */
@@ -55,29 +56,7 @@ export function parseJsonObject(raw?: string): Record<string, unknown> {
 
 /** Phone can't open localhost or a different LAN IP — rewrite to the current scan base. */
 export function rewriteScanUrl(url: string) {
-  if (!url) return url
-  try {
-    const parsed = new URL(url)
-    const configured = String(import.meta.env.VITE_SCAN_BASE_URL || '').replace(/\/$/, '')
-    const preferConfigured = configured && !/localhost|127\.0\.0\.1/i.test(configured)
-    const isLocal =
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      /^10\.\d+\.\d+\.\d+$/.test(parsed.hostname) ||
-      /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(parsed.hostname) ||
-      /^192\.168\.\d+\.\d+$/.test(parsed.hostname)
-    if (isLocal) {
-      const origin = preferConfigured
-        ? configured
-        : typeof window !== 'undefined'
-          ? window.location.origin
-          : 'http://localhost:5173'
-      return `${origin}${parsed.pathname}${parsed.search}${parsed.hash}`
-    }
-    return url
-  } catch {
-    return url
-  }
+  return rewriteLocalScanUrl(url)
 }
 
 export async function makeEventQrDataUrl(link: string, size = 320, darkColor = '#000000') {

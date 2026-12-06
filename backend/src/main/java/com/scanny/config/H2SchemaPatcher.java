@@ -40,6 +40,10 @@ public class H2SchemaPatcher implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         log.info("[H2SchemaPatcher] ========== Starting H2 accounting data seeding ==========");
+
+        // Older H2 schemas constrained ROLE to OWNER|MANAGER|OWNER_MANAGER only.
+        // Staff invites use COLLECTOR/CARETAKER/VIEWER and were failing with HTTP 409.
+        widenRentPropertyAccessRoleColumn();
         
         // Create accounting tables manually (Hibernate isn't finding the entities)
         createAccountingTables();
@@ -342,6 +346,15 @@ public class H2SchemaPatcher implements ApplicationRunner {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private void widenRentPropertyAccessRoleColumn() {
+        try {
+            jdbc.execute("ALTER TABLE rent_property_access ALTER COLUMN role VARCHAR(32)");
+            log.info("[H2SchemaPatcher] Ensured rent_property_access.role is VARCHAR(32)");
+        } catch (Exception e) {
+            log.warn("[H2SchemaPatcher] Could not widen rent_property_access.role: {}", e.getMessage());
+        }
+    }
 
     private boolean tableExists(String schema, String table) {
         try {

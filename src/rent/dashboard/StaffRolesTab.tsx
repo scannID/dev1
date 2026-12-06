@@ -1,18 +1,140 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
-import { Building2, ChevronDown, Shield, Users } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Building2, ChevronDown, ChevronUp, ShieldOff, UserPlus } from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { rentDashboardApi } from '../api'
 import type { PropertyAccessEntry } from '../types'
-import {
-  btnPrimaryStyle,
-  btnSecondaryStyle,
-  fieldInputStyle,
-  fieldLabelStyle,
-  fieldSelectStyle,
-  fieldSelectWrapStyle,
-  selectChevronStyle,
-} from './styles'
 import { CenteredDanceLoader, EmptyState, errMsg, PageHeader, PropertySelect, type PropertyOption } from './opsShared'
-import { formatRentRoleLabel, RENT_ACCESS_LEVELS } from './rentRoleCatalog'
+import {
+  formatRentRoleLabel,
+  GRANTABLE_RENT_PERMISSIONS,
+  permissionsForRole,
+  RENT_PERMISSION_META,
+  type RentPermission,
+} from './rentRoleCatalog'
+
+const PERMISSION_GROUPS = GRANTABLE_RENT_PERMISSIONS.reduce<Record<string, RentPermission[]>>(
+  (acc, perm) => {
+    const group = RENT_PERMISSION_META[perm].group
+    if (!acc[group]) acc[group] = []
+    acc[group].push(perm)
+    return acc
+  },
+  {},
+)
+
+function PermissionPicker({
+  selected,
+  onChange,
+  onSelectAll,
+  onClearAll,
+}: {
+  selected: Set<RentPermission>
+  onChange: (s: Set<RentPermission>) => void
+  onSelectAll: () => void
+  onClearAll: () => void
+}) {
+  function toggle(perm: RentPermission) {
+    const next = new Set(selected)
+    if (next.has(perm)) next.delete(perm)
+    else next.add(perm)
+    onChange(next)
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Label style={{ fontSize: 13, fontWeight: 600 }}>What they can see</Label>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <button type="button" style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }} onClick={onSelectAll}>
+            Select all
+          </button>
+          <button type="button" style={{ fontSize: 12, color: 'var(--muted-foreground)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }} onClick={onClearAll}>
+            Clear
+          </button>
+        </div>
+      </div>
+
+      {Object.entries(PERMISSION_GROUPS).map(([group, perms]) => (
+        <div
+          key={group}
+          style={{
+            display: 'grid',
+            gap: 10,
+            padding: '14px 14px 12px',
+            borderRadius: 12,
+            border: '1px solid var(--border)',
+            background: 'color-mix(in oklab, var(--muted) 28%, transparent)',
+          }}
+        >
+          <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted-foreground)', margin: 0 }}>
+            {group}
+          </p>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {perms.map((perm) => {
+              const checked = selected.has(perm)
+              return (
+                <label
+                  key={perm}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    cursor: 'pointer',
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    fontSize: 14,
+                    background: checked ? 'color-mix(in oklab, var(--primary) 12%, var(--card))' : 'var(--card)',
+                    border: `1px solid ${checked ? 'var(--primary)' : 'var(--border)'}`,
+                    transition: 'all 0.12s',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggle(perm)}
+                    style={{ accentColor: 'var(--primary)', width: 16, height: 16, flexShrink: 0 }}
+                  />
+                  <span style={{ fontWeight: checked ? 600 : 500 }}>
+                    {RENT_PERMISSION_META[perm].label}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function effectivePerms(entry: PropertyAccessEntry): RentPermission[] {
+  if (entry.permissions && entry.permissions.length > 0) {
+    return entry.permissions.filter((p): p is RentPermission => p in RENT_PERMISSION_META)
+  }
+  return permissionsForRole(entry.role)
+}
 
 export function StaffRolesTab({
   properties,
@@ -25,15 +147,22 @@ export function StaffRolesTab({
   const [accessList, setAccessList] = useState<PropertyAccessEntry[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [hubView, setHubView] = useState<'roles' | 'staff'>('staff')
 
-  const [grantName, setGrantName] = useState('')
-  const [grantEmail, setGrantEmail] = useState('')
-  const [grantRole, setGrantRole] = useState('MANAGER')
-  const [granting, setGranting] = useState(false)
-  const [grantError, setGrantError] = useState<string | null>(null)
-  const [grantOk, setGrantOk] = useState(false)
-  const [busyEmail, setBusyEmail] = useState<string | null>(null)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteName, setInviteName] = useState('')
+  const [invitePerms, setInvitePerms] = useState<Set<RentPermission>>(new Set())
+  const [inviting, setInviting] = useState(false)
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [inviteResult, setInviteResult] = useState<{ email: string } | null>(null)
+
+  const [editTarget, setEditTarget] = useState<PropertyAccessEntry | null>(null)
+  const [editPerms, setEditPerms] = useState<Set<RentPermission>>(new Set())
+  const [saving, setSaving] = useState(false)
+
+  const [revokeTarget, setRevokeTarget] = useState<PropertyAccessEntry | null>(null)
+  const [actioning, setActioning] = useState(false)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (properties.length === 0) return
@@ -65,59 +194,82 @@ export function StaffRolesTab({
     void load()
   }, [load])
 
-  async function handleInvite(e: FormEvent) {
-    e.preventDefault()
+  function openInvite() {
+    setInviteEmail('')
+    setInviteName('')
+    setInvitePerms(new Set())
+    setInviteError(null)
+    setInviteResult(null)
+    setInviteOpen(true)
+  }
+
+  async function submitInvite() {
+    if (!inviteEmail.trim() || !inviteName.trim()) {
+      const msg = 'Email and display name are required'
+      setInviteError(msg)
+      toast.error(msg)
+      return
+    }
     if (!propertyId) return
-    setGrantError(null)
-    setGrantOk(false)
-    if (!grantName.trim()) {
-      setGrantError('Display name is required')
-      return
-    }
-    if (!grantEmail.trim()) {
-      setGrantError('Email is required')
-      return
-    }
-    setGranting(true)
+    setInviting(true)
+    setInviteError(null)
+    setInviteResult(null)
     try {
-      await rentDashboardApi.grantAccess(propertyId, grantEmail.trim(), grantRole, grantName.trim())
-      setGrantName('')
-      setGrantEmail('')
-      setGrantOk(true)
+      await rentDashboardApi.grantAccess(
+        propertyId,
+        inviteEmail.trim(),
+        undefined,
+        inviteName.trim(),
+        Array.from(invitePerms),
+      )
+      const emailed = inviteEmail.trim()
+      setInviteResult({ email: emailed })
       await load()
+      toast.success(`Invite sent to ${emailed}`)
     } catch (err) {
-      setGrantError(err instanceof Error ? err.message : 'Could not invite staff')
+      const msg = err instanceof Error ? err.message : 'Failed to send invite'
+      setInviteError(msg)
+      toast.error(msg)
     } finally {
-      setGranting(false)
+      setInviting(false)
     }
   }
 
-  async function handleChangeRole(email: string, newRole: string) {
-    if (!propertyId) return
-    setBusyEmail(email)
-    setError(null)
+  function openEdit(entry: PropertyAccessEntry) {
+    setEditTarget(entry)
+    setEditPerms(new Set(effectivePerms(entry)))
+  }
+
+  async function submitEdit() {
+    if (!editTarget || !propertyId) return
+    setSaving(true)
     try {
-      await rentDashboardApi.patchAccess(propertyId, { email, role: newRole })
+      await rentDashboardApi.patchAccess(propertyId, {
+        email: editTarget.accountEmail,
+        permissions: Array.from(editPerms),
+      })
+      toast.success('Permissions updated')
+      setEditTarget(null)
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update role')
+      toast.error(err instanceof Error ? err.message : 'Failed to update permissions')
     } finally {
-      setBusyEmail(null)
+      setSaving(false)
     }
   }
 
-  async function handleRevoke(email: string, name: string) {
-    if (!propertyId) return
-    if (!window.confirm(`Revoke ${name || email}'s access to this property?`)) return
-    setBusyEmail(email)
-    setError(null)
+  async function confirmRevoke() {
+    if (!revokeTarget || !propertyId) return
+    setActioning(true)
     try {
-      await rentDashboardApi.revokeAccess(propertyId, email)
+      await rentDashboardApi.revokeAccess(propertyId, revokeTarget.accountEmail)
+      toast.success(`${revokeTarget.accountName}'s access revoked`)
+      setRevokeTarget(null)
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revoke access')
+      toast.error(err instanceof Error ? err.message : 'Failed to revoke access')
     } finally {
-      setBusyEmail(null)
+      setActioning(false)
     }
   }
 
@@ -126,27 +278,27 @@ export function StaffRolesTab({
       <EmptyState
         icon={<Building2 size={36} />}
         title="No properties yet"
-        hint="Add a property first, then invite staff the same way as restaurant Branch Managers."
+        hint="Add a property first, then invite staff and choose what they can see — same as Admin Accounts."
       />
     )
   }
 
   return (
-    <div>
+    <>
       <PageHeader
         title="Staff & roles"
-        subtitle="Invite property staff by email — they set a password and sign in"
+        subtitle="Manage who has access and what they can see"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ width: 240 }}>
+            <div style={{ width: 220 }}>
               <PropertySelect properties={properties} value={propertyId} onChange={setPropertyId} />
             </div>
-            <button type="button" onClick={() => setHubView('roles')} style={hubView === 'roles' ? btnPrimaryStyle : btnSecondaryStyle}>
-              <Shield size={14} style={{ marginRight: 6 }} /> Roles
-            </button>
-            <button type="button" onClick={() => setHubView('staff')} style={hubView === 'staff' ? btnPrimaryStyle : btnSecondaryStyle}>
-              <Users size={14} style={{ marginRight: 6 }} /> Staff
-            </button>
+            {canManage && (
+              <Button onClick={openInvite} className="gap-2">
+                <UserPlus size={15} />
+                Invite Staff
+              </Button>
+            )}
           </div>
         }
       />
@@ -157,134 +309,288 @@ export function StaffRolesTab({
         </p>
       )}
 
+      {error && (
+        <div style={{ padding: '12px 16px', marginBottom: 16, color: 'crimson', fontSize: 13 }}>
+          {error}
+        </div>
+      )}
       {loading && <CenteredDanceLoader label="Loading staff…" size={90} />}
-      {error && <p className="scanny-error" style={{ marginBottom: 12 }}>{error}</p>}
 
-      {!loading && hubView === 'roles' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-          {RENT_ACCESS_LEVELS.map((level) => (
-            <div key={level.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px', background: 'var(--card)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: 14 }}>{level.label}</strong>
-                <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
-                  {level.inviteable ? 'Inviteable' : 'Your account'}
-                  {level.inviteable
-                    ? ` · ${accessList.filter((a) => a.role === level.id).length} assigned`
-                    : ''}
-                </span>
-              </div>
-              <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.45 }}>
-                {level.description}
-              </p>
-            </div>
-          ))}
+      {!loading && (
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
+            <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Staff accounts</h3>
+            <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
+              Choose sections the same way as Admin Accounts — not every person sees everything
+            </p>
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                  {['Name', 'Email', 'Access', 'Since', ''].map((h) => (
+                    <th
+                      key={h || 'actions'}
+                      style={{
+                        padding: '8px 16px',
+                        textAlign: 'left',
+                        fontSize: 10,
+                        fontWeight: 500,
+                        letterSpacing: '0.1em',
+                        textTransform: 'uppercase',
+                        color: 'var(--muted-foreground)',
+                      }}
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {accessList.length === 0 && (
+                  <tr>
+                    <td colSpan={5} style={{ padding: 16, color: 'var(--muted-foreground)' }}>
+                      No staff yet. Invite someone and pick what they can see.
+                    </td>
+                  </tr>
+                )}
+                {accessList.map((entry) => {
+                  const isExpanded = expandedId === entry.accountId
+                  const perms = effectivePerms(entry)
+                  return (
+                    <Fragment key={entry.accountId}>
+                      <tr
+                        style={{ borderBottom: '1px solid var(--border)', cursor: 'pointer' }}
+                        onClick={() => setExpandedId(isExpanded ? null : entry.accountId)}
+                      >
+                        <td style={{ padding: '10px 16px', fontWeight: 600 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div
+                              style={{
+                                width: 30,
+                                height: 30,
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                background: 'oklch(0.55 0.12 40)',
+                                color: '#fff',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {(entry.accountName || entry.accountEmail).slice(0, 2).toUpperCase()}
+                            </div>
+                            {entry.accountName}
+                          </div>
+                        </td>
+                        <td style={{ padding: '10px 16px', color: 'var(--muted-foreground)' }}>
+                          {entry.accountEmail}
+                        </td>
+                        <td style={{ padding: '10px 16px' }}>
+                          <Badge variant="secondary">{formatRentRoleLabel(entry.role)}</Badge>
+                        </td>
+                        <td style={{ padding: '10px 16px', color: 'var(--muted-foreground)', fontSize: 12 }}>
+                          {entry.grantedAt
+                            ? new Date(entry.grantedAt).toLocaleDateString('en-GB', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '—'}
+                        </td>
+                        <td style={{ padding: '10px 16px' }} onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                            {isExpanded ? (
+                              <ChevronUp size={14} style={{ color: 'var(--muted-foreground)' }} />
+                            ) : (
+                              <ChevronDown size={14} style={{ color: 'var(--muted-foreground)' }} />
+                            )}
+                            {canManage && entry.role !== 'OWNER_MANAGER' && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  style={{ fontSize: 11, padding: '2px 10px', height: 26 }}
+                                  onClick={() => openEdit(entry)}
+                                >
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-destructive border-destructive/40 hover:bg-destructive/5"
+                                  style={{ fontSize: 11, padding: '2px 10px', height: 26 }}
+                                  onClick={() => setRevokeTarget(entry)}
+                                >
+                                  <ShieldOff size={11} />
+                                  Revoke
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr style={{ borderBottom: '1px solid var(--border)', background: 'color-mix(in oklab, var(--muted) 35%, transparent)' }}>
+                          <td colSpan={5} style={{ padding: '8px 16px 12px 56px' }}>
+                            {perms.length === 0 ? (
+                              <p style={{ fontSize: 12, color: 'var(--muted-foreground)', margin: 0 }}>
+                                No sections granted — they can log in but see nothing.
+                              </p>
+                            ) : (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                {perms.map((p) => (
+                                  <Badge key={p} variant="secondary" style={{ fontSize: 11 }}>
+                                    {RENT_PERMISSION_META[p]?.label ?? p}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {!loading && hubView === 'staff' && (
-        <div style={{ width: '100%' }}>
-          <div style={{ display: 'grid', gap: 8, marginBottom: 24 }}>
-            {accessList.length === 0 && (
-              <p style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>No staff invited yet.</p>
-            )}
-            {accessList.map((a) => (
+      {/* Invite sheet — mirrors Admin Accounts */}
+      <Sheet open={inviteOpen} onOpenChange={(open) => { setInviteOpen(open); if (!open) { setInviteError(null); setInviteResult(null) } }}>
+        <SheetContent className="w-full sm:max-w-lg flex flex-col gap-0 p-0 overflow-hidden max-h-[min(92dvh,820px)]">
+          <SheetHeader className="border-b px-6 py-5 pr-12 shrink-0">
+            <SheetTitle>Invite Staff</SheetTitle>
+            <SheetDescription className="mt-1.5 leading-relaxed">
+              Choose what sections they can access. They&apos;ll get an email to verify and set their password — same as Admin Accounts.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-y-auto px-6 py-5" style={{ display: 'grid', gap: 20 }}>
+            {inviteResult ? (
               <div
-                key={a.accountId}
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                  padding: '10px 12px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  background: 'var(--card)',
-                  fontSize: 13,
+                  padding: 16,
+                  borderRadius: 12,
+                  border: '1px solid color-mix(in oklab, #059669 35%, var(--border))',
+                  background: 'color-mix(in oklab, #059669 10%, var(--card))',
+                  display: 'grid',
+                  gap: 10,
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 600 }}>{a.accountName}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
-                    {a.accountEmail} · {formatRentRoleLabel(a.role)}
-                  </div>
-                </div>
-                {canManage && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    <div style={{ width: 160 }}>
-                      <div style={fieldSelectWrapStyle}>
-                        <select
-                          aria-label={`Role for ${a.accountEmail}`}
-                          value={a.role}
-                          onChange={(e) => void handleChangeRole(a.accountEmail, e.target.value)}
-                          style={{ ...fieldSelectStyle, fontSize: 12, padding: '6px 28px 6px 8px' }}
-                          disabled={busyEmail === a.accountEmail}
-                        >
-                          {RENT_ACCESS_LEVELS.filter((r) => r.inviteable || r.id === a.role).map((r) => (
-                            <option key={r.id} value={r.id}>{r.label}</option>
-                          ))}
-                          <option value="OWNER">Owner</option>
-                        </select>
-                        <ChevronDown size={14} aria-hidden="true" style={{ ...selectChevronStyle, right: 8 }} />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busyEmail === a.accountEmail}
-                      onClick={() => void handleRevoke(a.accountEmail, a.accountName)}
-                      style={{ ...btnSecondaryStyle, padding: '5px 10px', fontSize: 12, color: 'var(--destructive, #dc2626)', borderColor: 'var(--destructive, #dc2626)' }}
-                    >
-                      {busyEmail === a.accountEmail ? '…' : 'Revoke'}
-                    </button>
-                  </div>
-                )}
+                <p style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Invite email sent</p>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)', lineHeight: 1.5 }}>
+                  <strong>{inviteResult.email}</strong> will set their password from the email link
+                  (same flow as Admin Accounts).
+                </p>
+                <Button className="mt-1 justify-self-start" onClick={() => setInviteOpen(false)}>
+                  Done
+                </Button>
               </div>
-            ))}
+            ) : (
+              <>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <Label>Email *</Label>
+                  <Input
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="staff@example.com"
+                    disabled={inviting}
+                  />
+                </div>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <Label>Display name *</Label>
+                  <Input
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="Sarah Nambi"
+                    disabled={inviting}
+                  />
+                </div>
+
+                <PermissionPicker
+                  selected={invitePerms}
+                  onChange={setInvitePerms}
+                  onSelectAll={() => setInvitePerms(new Set(GRANTABLE_RENT_PERMISSIONS))}
+                  onClearAll={() => setInvitePerms(new Set())}
+                />
+
+                {inviteError && (
+                  <p className="scanny-error" style={{ margin: 0, fontSize: 13 }}>{inviteError}</p>
+                )}
+              </>
+            )}
           </div>
 
-          {canManage && (
-            <form
-              onSubmit={handleInvite}
-              style={{
-                display: 'grid',
-                gap: 12,
-                border: '1px solid var(--border)',
-                borderRadius: 12,
-                padding: 16,
-                background: 'var(--card)',
-              }}
-            >
-              <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Invite staff</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-                <label style={{ display: 'grid', gap: 4 }}>
-                  <span style={fieldLabelStyle}>Display name</span>
-                  <input className="scanny-input" value={grantName} onChange={(e) => setGrantName(e.target.value)} style={fieldInputStyle} placeholder="e.g. Sarah Nambi" disabled={granting} />
-                </label>
-                <label style={{ display: 'grid', gap: 4 }}>
-                  <span style={fieldLabelStyle}>Email</span>
-                  <input className="scanny-input" type="email" value={grantEmail} onChange={(e) => setGrantEmail(e.target.value)} style={fieldInputStyle} placeholder="staff@email.com" disabled={granting} />
-                </label>
-                <label style={{ display: 'grid', gap: 4 }}>
-                  <span style={fieldLabelStyle}>Role</span>
-                  <div style={fieldSelectWrapStyle}>
-                    <select value={grantRole} onChange={(e) => setGrantRole(e.target.value)} style={fieldSelectStyle} disabled={granting}>
-                      {RENT_ACCESS_LEVELS.filter((r) => r.inviteable).map((r) => (
-                        <option key={r.id} value={r.id}>{r.label}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
-                  </div>
-                </label>
-              </div>
-              {grantError && <p className="scanny-error" style={{ margin: 0 }}>{grantError}</p>}
-              {grantOk && <p className="scanny-hint scanny-hint-ok" style={{ margin: 0 }}>Invite sent — they will set a password by email.</p>}
-              <button type="submit" disabled={granting} style={{ ...btnPrimaryStyle, justifySelf: 'start' }}>
-                {granting ? 'Inviting…' : 'Invite staff'}
-              </button>
-            </form>
+          {!inviteResult && (
+            <SheetFooter className="border-t px-6 py-4 flex flex-row justify-end gap-2 shrink-0 bg-popover">
+              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)} disabled={inviting}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => void submitInvite()} disabled={inviting} className="gap-2">
+                <UserPlus size={14} />
+                {inviting ? 'Sending…' : 'Send Invite'}
+              </Button>
+            </SheetFooter>
           )}
-        </div>
-      )}
-    </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Edit permissions sheet */}
+      <Sheet open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <SheetContent className="w-full sm:max-w-lg flex flex-col gap-0 p-0 overflow-hidden max-h-[min(92dvh,820px)]">
+          <SheetHeader className="border-b px-6 py-5 pr-12 shrink-0">
+            <SheetTitle>Edit Permissions</SheetTitle>
+            <SheetDescription className="mt-1.5">
+              {editTarget?.accountName} · {editTarget?.accountEmail}
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-y-auto px-6 py-5">
+            <PermissionPicker
+              selected={editPerms}
+              onChange={setEditPerms}
+              onSelectAll={() => setEditPerms(new Set(GRANTABLE_RENT_PERMISSIONS))}
+              onClearAll={() => setEditPerms(new Set())}
+            />
+          </div>
+
+          <SheetFooter className="border-t px-6 py-4 flex flex-row justify-end gap-2 shrink-0 bg-popover">
+            <Button type="button" variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={() => void submitEdit()} disabled={saving}>
+              {saving ? 'Saving…' : 'Save Permissions'}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={Boolean(revokeTarget)} onOpenChange={(open) => !open && setRevokeTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke access for {revokeTarget?.accountName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              They will no longer see this property. You can invite them again later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={actioning}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={actioning}
+              onClick={() => void confirmRevoke()}
+            >
+              {actioning ? 'Revoking…' : 'Revoke Access'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

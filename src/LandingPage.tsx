@@ -7,19 +7,18 @@ import { HeroSceneCycler } from './landing/OrderHero'
 import { EventTicketStub } from './landing/EventHero'
 import { RentLedger, RentFeatureCards, RentPhotoStrip } from './landing/RentSection'
 import { TicketStack, FeatureCards, Manifest, PhotoStrip, GetStartedButton } from './landing/Marketing'
-
-type KodteLandingTicketProps = {
+type KoddlyLandingPageProps = {
   onGetStarted?: () => void
   onOpenRestaurantPortal?: () => void
   onCreateEventTicket?: () => void
   onOpenRentManager?: () => void
 }
 
-export default function KodteLandingTicket({
+export default function KoddlyLandingPage({
   onGetStarted,
   onOpenRestaurantPortal,
   onOpenRentManager,
-}: KodteLandingTicketProps = {}) {
+}: KoddlyLandingPageProps = {}) {
   const [showNavbarChoiceHint, setShowNavbarChoiceHint] = useState(false)
 
   useEffect(() => {
@@ -41,7 +40,7 @@ export default function KodteLandingTicket({
 
   return (
     <div
-      className={showNavbarChoiceHint ? 'kodte-choose-mode' : undefined}
+      className={showNavbarChoiceHint ? 'koddly-choose-mode' : undefined}
       style={{
         background: C.paper,
         color: C.ink,
@@ -81,7 +80,7 @@ export default function KodteLandingTicket({
           font-family: ${FONT};
         }
 
-        @keyframes kodteManifest {
+        @keyframes koddlyManifest {
           from {
             transform: translateX(0);
           }
@@ -91,7 +90,7 @@ export default function KodteLandingTicket({
           }
         }
 
-        @keyframes kodteDeckIn {
+        @keyframes koddlyDeckIn {
           from {
             opacity: 0;
             transform: translateY(18px) rotate(-4deg);
@@ -103,7 +102,7 @@ export default function KodteLandingTicket({
           }
         }
 
-        @keyframes kodtePulseDot {
+        @keyframes koddlyPulseDot {
           0%,
           100% {
             opacity: 1;
@@ -116,7 +115,7 @@ export default function KodteLandingTicket({
           }
         }
 
-        @keyframes kodteGatePulse {
+        @keyframes koddlyGatePulse {
           0%,
           100% {
             box-shadow:
@@ -129,93 +128,102 @@ export default function KodteLandingTicket({
           }
         }
 
-        .kodte-stamp-btn {
+        .koddly-stamp-btn {
           transition:
             transform 0.15s ease,
             box-shadow 0.15s ease;
         }
 
-        .kodte-stamp-btn:hover {
-          transform: rotate(-2deg) scale(1.03);
+        .koddly-stamp-btn:hover {
+          transform: scale(1.02);
+        }
+
+        .koddly-nav-btn-property,
+        .koddly-nav-btn-restaurants {
+          transform: rotate(-5deg);
+        }
+        .koddly-nav-btn-property:hover,
+        .koddly-nav-btn-restaurants:hover {
+          transform: rotate(-5deg) scale(1.03);
         }
 
         /* -- Ticket section two-col on wide screens -- */
-        .kodte-ticket-section {
+        .koddly-ticket-section {
           padding: 20px 24px 90px;
           text-align: center;
         }
-        .kodte-ticket-grid {
+        .koddly-ticket-grid {
           display: block;
         }
         @media (min-width: 1100px) {
-          .kodte-ticket-section {
+          .koddly-ticket-section {
             padding: 20px 0 90px clamp(24px, 6vw, 100px);
             text-align: left;
           }
-          .kodte-ticket-grid {
+          .koddly-ticket-grid {
             display: grid;
             grid-template-columns: 1fr auto;
             align-items: center;
             gap: 0;
           }
-          .kodte-ticket-text {
+          .koddly-ticket-text {
             max-width: 480px;
           }
-          .kodte-ticket-visual {
+          .koddly-ticket-visual {
             display: flex;
             justify-content: flex-start;
             margin-left: -40px;
           }
         }
         @media (min-width: 1400px) {
-          .kodte-ticket-visual {
+          .koddly-ticket-visual {
             margin-left: -80px;
           }
         }
-        .kodte-hero-grid {
+        .koddly-hero-grid {
           display: grid;
           grid-template-columns: 1fr auto;
           align-items: center;
           gap: 0;
         }
-        .kodte-scene-wrap {
+        .koddly-scene-wrap {
           display: flex;
           justify-content: flex-end;
           align-items: center;
           overflow: hidden;
         }
-        .kodte-scene-inner {
+        .koddly-scene-inner {
           width: min(560px, 100%);
           min-height: 420px;
           position: relative;
         }
 
         @media (min-width: 1100px) {
-          .kodte-scene-wrap {
+          .koddly-scene-wrap {
             justify-content: flex-start;
             margin-left: -40px;
           }
-          .kodte-scene-inner {
+          .koddly-scene-inner {
             width: min(700px, 55vw);
             min-height: 460px;
           }
         }
 
         @media (min-width: 1400px) {
-          .kodte-scene-wrap {
+          .koddly-scene-wrap {
             margin-left: -80px;
           }
-          .kodte-scene-inner {
+          .koddly-scene-inner {
             width: min(780px, 52vw);
             min-height: 480px;
           }
         }
-        .kodte-nav-actions {
+        .koddly-nav-actions {
           display: flex;
           align-items: center;
           gap: 12px;
         }
-        .kodte-choice-hint {
+        .koddly-choice-hint {
           position: relative;
           display: inline-flex;
           align-items: center;
@@ -233,29 +241,26 @@ export default function KodteLandingTicket({
           /* Arrow callout pointing at the nav buttons */
           clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
         }
-        .kodte-choice-hand {
+        .koddly-choice-hand {
           display: inline-flex;
           transform-origin: 30% 70%;
-          animation: kodteFingerPoint 0.75s ease-in-out infinite;
+          animation: koddlyFingerPoint 0.75s ease-in-out infinite;
         }
-        @keyframes kodteFingerPoint {
+        @keyframes koddlyFingerPoint {
           0%, 100% { transform: translateX(0) rotate(-12deg); }
           50% { transform: translateX(5px) rotate(6deg); }
         }
-        .kodte-choose-mode .kodte-nav-btn-secondary {
-          display: inline-flex !important;
-        }
-        .kodte-choose-mode .kodte-nav-btn-property,
-        .kodte-choose-mode .kodte-nav-btn-restaurants {
+        .koddly-choose-mode .koddly-nav-btn-property,
+        .koddly-choose-mode .koddly-nav-btn-restaurants {
           box-shadow: 0 0 0 3px rgba(178, 52, 37, 0.18);
         }
-        .kodte-footer-grid {
+        .koddly-footer-grid {
           display: grid;
           grid-template-columns: 1.3fr 1fr 1fr 1fr;
           gap: 32px;
           padding-bottom: 32px;
         }
-        .kodte-footer-bottom {
+        .koddly-footer-bottom {
           display: flex;
           flex-direction: row;
           gap: 8px;
@@ -264,49 +269,50 @@ export default function KodteLandingTicket({
         }
 
         @media (max-width: 860px) {
-          .kodte-hero-grid {
+          .koddly-hero-grid {
             grid-template-columns: 1fr;
           }
-          .kodte-scene-wrap {
+          .koddly-scene-wrap {
             justify-content: center;
             padding: 40px 16px 0;
           }
-          .kodte-scene-inner {
+          .koddly-scene-inner {
             width: min(520px, calc(100vw - 32px));
             min-height: 360px;
           }
         }
 
         @media (max-width: 640px) {
-          .kodte-scene-inner {
+          .koddly-scene-inner {
             width: 100%;
             min-height: 300px;
           }
-          .kodte-nav-btn-secondary {
-            display: none;
+          .koddly-nav-actions {
+            width: 100%;
+            justify-content: center;
           }
         }
 
         @media (max-width: 700px) {
-          .kodte-footer-grid {
+          .koddly-footer-grid {
             grid-template-columns: 1fr 1fr;
           }
-          .kodte-footer-bottom {
+          .koddly-footer-bottom {
             flex-direction: column;
           }
         }
 
         @media (max-width: 420px) {
-          .kodte-footer-grid {
+          .koddly-footer-grid {
             grid-template-columns: 1fr;
           }
         }
 
-        .kodte-rent-hero {
+        .koddly-rent-hero {
           flex-direction: row;
         }
         @media (max-width: 760px) {
-          .kodte-rent-hero {
+          .koddly-rent-hero {
             flex-direction: column;
             align-items: center;
           }
@@ -396,7 +402,7 @@ export default function KodteLandingTicket({
             </a>
 
             <div
-              className="kodte-nav-actions"
+              className="koddly-nav-actions"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -405,8 +411,8 @@ export default function KodteLandingTicket({
               }}
             >
               {showNavbarChoiceHint ? (
-                <span className="kodte-choice-hint" role="status" aria-label="Choose a workspace">
-                  <span className="kodte-choice-hand" aria-hidden="true">
+                <span className="koddly-choice-hint" role="status" aria-label="Choose a workspace">
+                  <span className="koddly-choice-hand" aria-hidden="true">
                     <Hand size={14} strokeWidth={2.2} />
                   </span>
                   <span>Choose</span>
@@ -415,7 +421,7 @@ export default function KodteLandingTicket({
               {/* TICKETING BUTTON - HIDDEN FOR NOW
               <button
                 onClick={onCreateEventTicket}
-                className="kodte-stamp-btn kodte-nav-btn-secondary"
+                className="koddly-stamp-btn koddly-nav-btn-secondary"
                 style={{
                   background: 'transparent',
                   border: `1.5px dashed ${C.ink}66`,
@@ -439,45 +445,40 @@ export default function KodteLandingTicket({
 
               <button
                 onClick={onOpenRentManager}
-                className="kodte-stamp-btn kodte-nav-btn-secondary kodte-nav-btn-property"
+                className="koddly-stamp-btn koddly-nav-btn-property"
                 style={{
                   background: 'transparent',
-                  border: `1.5px dashed ${C.ink}66`,
-                  color: C.ink,
-                  borderRadius: 6,
-                  padding: '7px 14px',
+                  border: `2px dotted ${C.stamp}cc`,
+                  color: C.stamp,
+                  borderRadius: 8,
+                  padding: '9px 18px',
                   fontFamily: FONT,
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  letterSpacing: '0.03em',
+                  fontSize: 14.5,
+                  fontWeight: 800,
+                  letterSpacing: '0.06em',
                   cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
                 }}
               >
-                <Building2 size={14} />
                 Property Management
               </button>
 
               <button
                 onClick={onOpenRestaurantPortal ?? onGetStarted}
-                className="kodte-stamp-btn kodte-nav-btn-restaurants"
+                className="koddly-stamp-btn koddly-nav-btn-restaurants"
                 style={{
                   background: 'transparent',
-                  border: `2.5px solid ${C.stamp}`,
+                  border: `2px dotted ${C.stamp}cc`,
                   color: C.stamp,
                   borderRadius: 8,
-                  padding: '7px 16px',
+                  padding: '9px 18px',
                   fontFamily: FONT,
-                  fontSize: 14,
+                  fontSize: 14.5,
                   fontWeight: 800,
                   letterSpacing: '0.06em',
                   cursor: 'pointer',
-                  transform: 'rotate(-2deg)',
                 }}
               >
-                Restaurants &amp; Bars
+                Hotels &amp; Restaurants
               </button>
             </div>
           </div>
@@ -526,7 +527,7 @@ export default function KodteLandingTicket({
           </div>
 
           <div
-            className="kodte-hero-grid"
+            className="koddly-hero-grid"
             style={{
               position: 'relative',
               zIndex: 1,
@@ -543,7 +544,7 @@ export default function KodteLandingTicket({
                   marginBottom: 20,
                 }}
               >
-
+                QR ORDERING · RENT COLLECTION
               </div>
 
               <h1
@@ -586,11 +587,24 @@ export default function KodteLandingTicket({
                 }}
               >
                 <GetStartedButton onClick={onGetStarted} />
+                <a
+                  href="#how-it-works"
+                  style={{
+                    fontFamily: FONT,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: C.ink,
+                    textDecoration: 'underline',
+                    textUnderlineOffset: 4,
+                  }}
+                >
+                  See how it works
+                </a>
               </div>
             </div>
 
-            <div className="kodte-scene-wrap">
-              <div className="kodte-scene-inner">
+            <div className="koddly-scene-wrap">
+              <div className="koddly-scene-inner">
                 <HeroSceneCycler />
               </div>
             </div>
@@ -656,10 +670,10 @@ export default function KodteLandingTicket({
             {([
               {
                 Icon: UtensilsCrossed,
-                label: 'RESTAURANTS & BARS',
+                label: 'HOTELS & RESTAURANTS',
                 headline: 'QR Ordering',
                 body: 'Guests scan, order, and pay from their phone. Orders land on the kitchen dashboard instantly. No app download needed.',
-                rot: -1.2,
+                rot: 0,
               },
               /* HIDING TICKETING FOR NOW
               {
@@ -675,7 +689,7 @@ export default function KodteLandingTicket({
                 label: 'LANDLORDS & PROPERTY MANAGERS',
                 headline: 'Rent Collection',
                 body: 'Tenants scan a QR code per unit to pay rent by mobile money. Track paid, partial, and overdue across all units.',
-                rot: -0.5,
+                rot: 0,
               },
             ] as const).map(({ Icon, label, headline, body, rot }) => (
               <div
@@ -746,6 +760,7 @@ export default function KodteLandingTicket({
 
         {/* STEPS */}
         <section
+          id="how-it-works"
           style={{
             padding: '80px 24px 40px',
             textAlign: 'center',
@@ -767,10 +782,10 @@ export default function KodteLandingTicket({
           <h2
             style={{
               fontFamily: FONT,
-              fontWeight: 700,
-              fontSize: 'clamp(18px,2.5vw,26px)',
-              letterSpacing: '-0.01em',
-              color: C.inkSoft,
+              fontWeight: 800,
+              fontSize: 'clamp(18px,2.8vw,30px)',
+              letterSpacing: '-0.02em',
+              color: C.ink,
               margin: '0 0 8px',
             }}
           >
@@ -786,10 +801,10 @@ export default function KodteLandingTicket({
         {/* EVENT TICKETING - HIDDEN FOR NOW */}
         {/*
         <section
-          className="kodte-ticket-section"
+          className="koddly-ticket-section"
           style={{ textAlign: 'center' }}
         >
-          <div className="kodte-ticket-text" style={{ maxWidth: 480, margin: '0 auto' }}>
+          <div className="koddly-ticket-text" style={{ maxWidth: 480, margin: '0 auto' }}>
           <div
             style={{
               fontFamily: FONT,
@@ -831,7 +846,7 @@ export default function KodteLandingTicket({
           </p>
           </div>
 
-          <div className="kodte-ticket-visual" style={{ justifyContent: 'center', marginLeft: 0 }}>
+          <div className="koddly-ticket-visual" style={{ justifyContent: 'center', marginLeft: 0 }}>
           <EventTicketStub />
           </div>
         </section>
@@ -870,7 +885,7 @@ export default function KodteLandingTicket({
 
           {/* Ledger scene + callout side by side on wide, stacked on mobile */}
           <div
-            className="kodte-rent-hero"
+            className="koddly-rent-hero"
             style={{ maxWidth: 1040, margin: '0 auto 70px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'clamp(24px, 5vw, 60px)', flexWrap: 'wrap' }}
           >
             <div style={{ flexShrink: 0 }}>
@@ -883,12 +898,12 @@ export default function KodteLandingTicket({
                 { n: '01', title: 'Add your property', body: 'Units, monthly amounts, grace periods. Set up in minutes.' },
                 { n: '02', title: 'QR codes per unit', body: 'Print a QR code for every unit. Tenants scan it to pay rent straight from their phone.' },
                 { n: '03', title: 'Track everything', body: 'Paid, overdue, partial — live. Reminders go out automatically.' },
-              ].map((s, i) => (
+              ].map((s) => (
                 <div key={s.n} style={{
                   background: C.paperLt,
                   borderRadius: 2,
                   padding: '14px 18px 16px',
-                  transform: `rotate(${[-1.5, 1, -0.5][i]}deg)`,
+                  transform: 'none',
                   boxShadow: '0 10px 24px rgba(38,32,26,0.14)',
                   fontFamily: FONT,
                 }}>
@@ -909,8 +924,6 @@ export default function KodteLandingTicket({
 
         {/* PROPERTY PHOTO STRIP */}
         <RentPhotoStrip />
-
-
 
         {/* CTA */}
         <section
@@ -991,7 +1004,7 @@ export default function KodteLandingTicket({
               margin: '0 auto',
             }}
           >
-            <div className="kodte-footer-grid">
+            <div className="koddly-footer-grid">
               <div>
                 <div
                   style={{
@@ -1045,16 +1058,16 @@ export default function KodteLandingTicket({
                   PRODUCT
                 </div>
 
-                {[
-                  'QR Menus',
-                  'Order Dashboard',
+                {([
+                  { label: 'QR Menus', onClick: onOpenRestaurantPortal ?? onGetStarted },
+                  { label: 'Order Dashboard', onClick: onOpenRestaurantPortal ?? onGetStarted },
                   /* 'Event Ticketing', - Hidden for now */
-                  'Property Management',
-                  'Payments',
-                ].map((l) => (
+                  { label: 'Property Management', onClick: onOpenRentManager },
+                ] as const).map(({ label: l, onClick }) => (
                   <button
                     key={l}
                     type="button"
+                    onClick={onClick}
                     style={{
                       display: 'block',
                       fontSize: 12,
@@ -1090,8 +1103,28 @@ export default function KodteLandingTicket({
                   COMPANY
                 </div>
 
-                {['About', 'Contact', 'Support'].map(
-                  (l) => (
+                {[
+                  { label: 'About', href: undefined },
+                  { label: 'Contact', href: 'mailto:support@koddly.app' },
+                  { label: 'Support', href: 'mailto:support@koddly.app' },
+                ].map(({ label: l, href }) =>
+                  href ? (
+                    <a
+                      key={l}
+                      href={href}
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        fontWeight: 400,
+                        color: C.ink,
+                        marginBottom: 8,
+                        fontFamily: FONT,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {l}
+                    </a>
+                  ) : (
                     <button
                       key={l}
                       type="button"
@@ -1099,7 +1132,7 @@ export default function KodteLandingTicket({
                         display: 'block',
                         fontSize: 12,
                         fontWeight: 400,
-                        color: '#000000',
+                        color: C.ink,
                         marginBottom: 8,
                         background: 'none',
                         border: 'none',
@@ -1162,7 +1195,7 @@ export default function KodteLandingTicket({
             </div>
 
             <div
-              className="kodte-footer-bottom"
+              className="koddly-footer-bottom"
               style={{
                 borderTop: `1px dashed #00000044`,
                 paddingTop: 20,
@@ -1173,8 +1206,7 @@ export default function KodteLandingTicket({
               }}
             >
               <span>
-                © {new Date().getFullYear()} Qbilabs SMC.
-                All rights reserved.
+                Koddly is a product of Qbilabs SMC Ltd. © {new Date().getFullYear()} Qbilabs SMC Ltd. All rights reserved.
               </span>
             </div>
           </div>

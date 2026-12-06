@@ -89,6 +89,13 @@ public class RentLease {
     @Column(name = "security_deposit_received", nullable = false)
     private boolean securityDepositReceived = false;
 
+    /**
+     * Security deposit amount recorded at assignment (separate from rent prepaid).
+     * Typically one month of rent; ledger RECEIVED mirrors this for refunds.
+     */
+    @Column(name = "deposit_amount_snapshot", nullable = false)
+    private long depositAmountSnapshot = 0;
+
     /** Number of rent cycles marked paid upfront at assignment. */
     @Column(name = "prepaid_months", nullable = false)
     private int prepaidMonths = 0;
@@ -100,6 +107,10 @@ public class RentLease {
     /** Date the notice takes effect (intended move-out date). */
     @Column(name = "notice_effective_date")
     private LocalDate noticeEffectiveDate;
+
+    /** Why the tenant must vacate — shown in the tenant inbox. */
+    @Column(name = "notice_reason", length = 1000)
+    private String noticeReason;
 
     /** The lease this one was renewed from, if any. */
     @Column(name = "renewed_from_lease_id", length = 36)
@@ -146,6 +157,9 @@ public class RentLease {
     public boolean isSecurityDepositReceived()         { return securityDepositReceived; }
     public void setSecurityDepositReceived(boolean v)  { this.securityDepositReceived = v; }
 
+    public long getDepositAmountSnapshot()             { return depositAmountSnapshot; }
+    public void setDepositAmountSnapshot(long a)       { this.depositAmountSnapshot = Math.max(0, a); }
+
     public int getPrepaidMonths()                      { return prepaidMonths; }
     public void setPrepaidMonths(int m)                { this.prepaidMonths = Math.max(0, m); }
 
@@ -154,6 +168,9 @@ public class RentLease {
 
     public LocalDate getNoticeEffectiveDate()          { return noticeEffectiveDate; }
     public void setNoticeEffectiveDate(LocalDate d)    { this.noticeEffectiveDate = d; }
+
+    public String getNoticeReason()                    { return noticeReason; }
+    public void setNoticeReason(String reason)         { this.noticeReason = reason; }
 
     public String getRenewedFromLeaseId()              { return renewedFromLeaseId; }
     public void setRenewedFromLeaseId(String id)       { this.renewedFromLeaseId = id; }

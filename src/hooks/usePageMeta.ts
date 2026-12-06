@@ -8,7 +8,7 @@ export interface PageMeta {
   /** Page <title>. The site suffix " — Koddly" is appended automatically unless suppressSuffix is true. */
   title: string
   description: string
-  /** Canonical path, e.g. "/pricing". Defaults to current pathname. */
+  /** Canonical path, e.g. "/about". Defaults to current pathname. */
   canonicalPath?: string
   /** Suppress appending " — Koddly" to the title (use for the home page which already includes it). */
   suppressSuffix?: boolean

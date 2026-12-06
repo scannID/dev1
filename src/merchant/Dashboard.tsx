@@ -154,7 +154,7 @@ export function Dashboard({
         <div>
           <span>Completed</span>
           <strong>{completedCount}</strong>
-          <Sparkline data={completedTrend} color="#8b5cf6" />
+          <Sparkline data={completedTrend} color="#0ea5e9" />
         </div>
       </section>
 

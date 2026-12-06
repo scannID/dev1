@@ -175,8 +175,15 @@ public class GlobalExceptionHandler {
         String cause = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
         logger.warn("Data integrity violation on {}: {}", path(request), cause);
         String message = "Could not save this change (data conflict).";
-        if (cause != null && cause.toLowerCase().contains("movement_type")) {
-            message = "Stock movement type is not supported by the database yet. Restart after the latest inventory update.";
+        if (cause != null) {
+            String lower = cause.toLowerCase();
+            if (lower.contains("movement_type")) {
+                message = "Stock movement type is not supported by the database yet. Restart after the latest inventory update.";
+            } else if (lower.contains("value not permitted") && lower.contains("role")) {
+                message = "Staff role is not allowed by the database schema. Restart the backend after the latest update.";
+            } else if (lower.contains("unique") || lower.contains("duplicate")) {
+                message = "This person already has conflicting access data. Try Edit on their existing row, or revoke and re-invite.";
+            }
         }
         return ResponseEntity.status(ErrorCode.CONFLICT.status()).body(
                 ApiErrorResponse.of(ErrorCode.CONFLICT, message, path(request))

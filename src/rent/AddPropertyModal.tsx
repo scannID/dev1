@@ -132,8 +132,8 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
   }
 
   return (
+    // Closes only via the X button — tapping the dimmed backdrop does nothing.
     <div
-      onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         background: 'rgba(0,0,0,0.4)',
@@ -142,7 +142,9 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
       }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add property"
         style={{
           width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto',
           background: 'var(--card)', color: 'var(--foreground)', borderRadius: 16, padding: '28px 28px 24px',
@@ -161,6 +163,7 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--muted-foreground)' }}
           >
             <X size={20} />
@@ -291,7 +294,8 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>Security Deposit Required <span style={{ color: '#ef4444' }}>*</span></div>
               <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>
-                When checked, "Security deposit required" will be shown on the vacant units page
+                One of the months a tenant pays is held as a security deposit — e.g. 5 months paid = 4 months rent + 1 month deposit.
+                It is refunded when they vacate, minus any damage to the house. Shown on the vacant units page.
               </div>
             </div>
           </label>

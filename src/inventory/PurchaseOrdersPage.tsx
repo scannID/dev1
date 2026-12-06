@@ -400,7 +400,7 @@ export function PurchaseOrdersPage({
 
       {/* Create PO sheet */}
       <Sheet open={showCreate} onOpenChange={setShowCreate}>
-        <SheetContent side="right" className="w-full max-w-lg flex flex-col gap-0 p-0">
+        <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col gap-0 p-0">
           <SheetHeader className="border-b px-6 py-4">
             <SheetTitle>New purchase order</SheetTitle>
           </SheetHeader>

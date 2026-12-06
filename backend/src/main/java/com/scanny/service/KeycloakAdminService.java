@@ -99,10 +99,24 @@ public class KeycloakAdminService {
      * but with the {@code RENT_MANAGER} realm role so they can open the rent dashboard).
      */
     public UUID createOrInviteRentManagerUser(String email, String displayName) {
-        return createOrInviteUserWithRole(email, displayName, "RENT_MANAGER");
+        return inviteUserWithRole(email, displayName, "RENT_MANAGER").userId();
     }
 
+    /**
+     * Invite rent staff the same way as admin accounts: Keycloak user +
+     * VERIFY_EMAIL / UPDATE_PASSWORD email. No temporary passwords.
+     */
+    public InviteResult inviteRentManagerUser(String email, String displayName) {
+        return inviteUserWithRole(email, displayName, "RENT_MANAGER");
+    }
+
+    public record InviteResult(UUID userId) {}
+
     private UUID createOrInviteUserWithRole(String email, String displayName, String roleName) {
+        return inviteUserWithRole(email, displayName, roleName).userId();
+    }
+
+    private InviteResult inviteUserWithRole(String email, String displayName, String roleName) {
         try {
             RealmResource realmResource = keycloak.realm(keycloakConfig.getRealm());
             UsersResource usersResource = realmResource.users();
@@ -113,6 +127,7 @@ public class KeycloakAdminService {
             if (!existing.isEmpty()) {
                 userId = existing.get(0).getId();
                 ensureRealmRole(userId, roleName);
+                ensureInviteRequiredActions(userId);
             } else {
                 String firstName = displayName;
                 String lastName = "";
@@ -131,6 +146,8 @@ public class KeycloakAdminService {
                 user.setLastName(lastName);
                 user.setEnabled(true);
                 user.setEmailVerified(false);
+                // Password is set only via the invite email (UPDATE_PASSWORD), same as admin invites.
+                user.setRequiredActions(List.of("VERIFY_EMAIL", "UPDATE_PASSWORD"));
 
                 Response response = usersResource.create(user);
                 if (response.getStatus() != 201) {
@@ -144,9 +161,10 @@ public class KeycloakAdminService {
                 assignRoleToUser(userId, roleName);
             }
 
-            sendPasswordSetupEmail(userId);
-            logger.info("Invited Keycloak user {} with role {}", trimmedEmail, roleName);
-            return UUID.fromString(userId);
+            // Email-only invite — fail the invite if Keycloak cannot send the setup mail.
+            sendPasswordSetupEmailRequired(userId);
+            logger.info("Invited Keycloak user {} with role {} (password setup email sent)", trimmedEmail, roleName);
+            return new InviteResult(UUID.fromString(userId));
         } catch (ApiException e) {
             throw e;
         } catch (Exception e) {
@@ -156,7 +174,25 @@ public class KeycloakAdminService {
     }
 
     public void resendPasswordSetupEmail(UUID keycloakUserId) {
-        sendPasswordSetupEmail(keycloakUserId.toString());
+        sendPasswordSetupEmailRequired(keycloakUserId.toString());
+    }
+
+    private void ensureInviteRequiredActions(String userId) {
+        try {
+            UserResource userResource = keycloak.realm(keycloakConfig.getRealm()).users().get(userId);
+            UserRepresentation user = userResource.toRepresentation();
+            java.util.LinkedHashSet<String> actions = new java.util.LinkedHashSet<>();
+            if (user.getRequiredActions() != null) {
+                actions.addAll(user.getRequiredActions());
+            }
+            actions.add("VERIFY_EMAIL");
+            actions.add("UPDATE_PASSWORD");
+            user.setRequiredActions(actions.stream().toList());
+            user.setEnabled(true);
+            userResource.update(user);
+        } catch (Exception e) {
+            logger.warn("Could not set invite required actions for {}: {}", userId, e.getMessage());
+        }
     }
 
     private void ensureRealmRole(String userId, String roleName) {
@@ -176,17 +212,25 @@ public class KeycloakAdminService {
         }
     }
 
-    private void sendPasswordSetupEmail(String userId) {
+    /**
+     * Sends Keycloak's VERIFY_EMAIL + UPDATE_PASSWORD actions email.
+     * Required for invites — password is never set out-of-band.
+     */
+    private void sendPasswordSetupEmailRequired(String userId) {
         try {
             RealmResource realmResource = keycloak.realm(keycloakConfig.getRealm());
             UserResource userResource = realmResource.users().get(userId);
             userResource.executeActionsEmail(List.of("VERIFY_EMAIL", "UPDATE_PASSWORD"));
             logger.info("Sent Keycloak password-setup email to user {}", userId);
         } catch (Exception e) {
-            logger.warn("Failed to send Keycloak password-setup email for {}", userId, e);
-            // Don't fail invite if email sending fails — merchant can resend
+            logger.error("Failed to send Keycloak password-setup email for {}", userId, e);
+            throw new ApiException(500,
+                    "Invite email could not be sent. Configure Keycloak realm SMTP "
+                            + "(Realm Settings → Email), then try again. "
+                            + e.getMessage());
         }
     }
+
 
     /**
      * Assign a role to a user
@@ -372,7 +416,7 @@ public class KeycloakAdminService {
                 assignRoleToUser(userId, "ADMIN");
             }
 
-            sendPasswordSetupEmail(userId);
+            sendPasswordSetupEmailRequired(userId);
             logger.info("Invited Keycloak admin user: {}", trimmedEmail);
             return UUID.fromString(userId);
         } catch (ApiException e) {

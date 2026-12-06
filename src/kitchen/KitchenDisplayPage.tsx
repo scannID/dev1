@@ -84,7 +84,7 @@ function OrderDetailSheet({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full max-w-md flex flex-col gap-0 p-0"
+        className="w-full sm:max-w-md flex flex-col gap-0 p-0"
         style={{ background: 'var(--kds-surface, var(--background))', color: 'var(--kds-text, var(--foreground))' }}
       >
         {order && meta ? (

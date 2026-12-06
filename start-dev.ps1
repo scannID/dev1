@@ -29,23 +29,70 @@ if ($HostIp -match '^-') {
 }
 
 if (-not $HostIp) {
-    $HostIp = (
+    # Prefer Wi-Fi LAN IP so phone QRs reach this PC on the current network.
+    $candidates = @(
         Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object {
             $_.IPAddress -notlike '127.*' -and
             $_.IPAddress -notlike '169.254.*' -and
             $_.PrefixOrigin -ne 'WellKnown'
-        } |
-        Select-Object -First 1 -ExpandProperty IPAddress
+        }
     )
+    $wifi = $candidates | Where-Object { $_.InterfaceAlias -match 'Wi-?Fi|WLAN' } | Select-Object -First 1
+    $HostIp = if ($wifi) { $wifi.IPAddress } else { ($candidates | Select-Object -First 1).IPAddress }
 }
-
 if (-not $HostIp) {
     $HostIp = 'localhost'
 }
 
 $WebScheme = if ($Https) { 'https' } else { 'http' }
 $ScanBaseUrl = "${WebScheme}://$HostIp`:5173"
+Write-Host "  QR / phone host: $ScanBaseUrl" -ForegroundColor DarkGray
+
+function Read-DotEnvValue([string]$Path, [string]$Key) {
+    if (-not (Test-Path $Path)) { return '' }
+    $line = Get-Content $Path -ErrorAction SilentlyContinue |
+        Where-Object { $_ -match ("^\s*" + [regex]::Escape($Key) + "\s*=") } |
+        Select-Object -First 1
+    if (-not $line) { return '' }
+    return ($line -replace ("^\s*" + [regex]::Escape($Key) + "\s*=\s*"), '').Trim().Trim('"').Trim("'")
+}
+
+# Keep .env files in sync so a leftover Vite/.env doesn't bake a dead DHCP lease into QRs.
+function Sync-ScanBaseEnv([string]$Path, [hashtable]$Replacements) {
+    if (-not (Test-Path $Path)) { return $false }
+    $text = Get-Content $Path -Raw
+    $next = $text
+    foreach ($key in $Replacements.Keys) {
+        $val = $Replacements[$key]
+        if ($next -match "(?m)^\s*$([regex]::Escape($key))\s*=") {
+            $next = [regex]::Replace($next, "(?m)^\s*$([regex]::Escape($key))\s*=.*$", "$key=$val")
+        }
+    }
+    if ($next -ne $text) {
+        Set-Content -Path $Path -Value $next -NoNewline
+        Write-Host "  updated $(Split-Path $Path -Leaf) scan host → $HostIp" -ForegroundColor DarkGray
+        return $true
+    }
+    return $false
+}
+
+$previousScanBase = Read-DotEnvValue (Join-Path $Root '.env') 'VITE_SCAN_BASE_URL'
+if (-not $previousScanBase) {
+    $previousScanBase = Read-DotEnvValue (Join-Path $Root 'backend\.env') 'SCAN_BASE_URL'
+}
+$scanHostChanged = $previousScanBase -and ($previousScanBase.TrimEnd('/') -ne $ScanBaseUrl.TrimEnd('/'))
+[void](Sync-ScanBaseEnv (Join-Path $Root '.env') @{
+    VITE_API_BASE_URL  = "http://$HostIp`:4000/api"
+    VITE_SCAN_BASE_URL = $ScanBaseUrl
+    VITE_WS_BASE_URL   = "ws://$HostIp`:4000"
+})
+[void](Sync-ScanBaseEnv (Join-Path $Root 'backend\.env') @{
+    SCAN_BASE_URL = $ScanBaseUrl
+})
+if ($scanHostChanged) {
+    Write-Host "  scan host changed: $previousScanBase → $ScanBaseUrl (will refresh listeners)" -ForegroundColor Yellow
+}
 
 if ($All) {
     $Frontend = $true
@@ -54,6 +101,23 @@ if ($All) {
 
 function Test-PortListening([int]$Port) {
     return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+
+function Stop-PortListeners([int]$Port, [string]$Label) {
+    $pids = @(
+        Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty OwningProcess -Unique
+    ) | Where-Object { $_ -and $_ -gt 0 }
+    if (-not $pids.Count) { return $false }
+    Write-Host "  restarting $Label on :$Port (PID $($pids -join ', ')) for current LAN IP..." -ForegroundColor Yellow
+    foreach ($procId in $pids) {
+        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+    }
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline -and (Test-PortListening $Port)) {
+        Start-Sleep -Milliseconds 400
+    }
+    return $true
 }
 
 function Wait-HttpReady {
@@ -140,12 +204,24 @@ if (-not $SkipKeycloak) {
         Write-Host 'Bootstrapping scanny realm (clients + local users)...'
         & $realmSetup
     }
+
+    # Email component: SMTP sink (:1025) + Keycloak realm SMTP / scanny email theme
+    # Needed for Admin Accounts + property Staff invite links (executeActionsEmail).
+    $emailEnsure = Join-Path $Root 'backend\scripts\ensure-dev-email.ps1'
+    if (Test-Path $emailEnsure) {
+        Write-Host 'Ensuring email component (SMTP sink + Keycloak mail)...'
+        & $emailEnsure
+    }
 }
 
 if (-not $SkipBackend) {
-    if (Test-PortListening 4000) {
+    if ($scanHostChanged -and (Test-PortListening 4000)) {
+        # Backend embeds SCAN_BASE_URL into qrCodeUrl — restart so phone links match this DHCP lease.
+        [void](Stop-PortListeners 4000 'backend')
+    } elseif (Test-PortListening 4000) {
         Write-Host 'Backend already listening on :4000' -ForegroundColor Yellow
-    } else {
+    }
+    if (-not (Test-PortListening 4000)) {
         Write-Host 'Starting backend API on :4000 (profile: h2)...'
         $dotenv = Join-Path $Root '.env'
         function Get-DotEnvValue([string]$Key) {
@@ -178,9 +254,13 @@ if (-not $SkipBackend) {
 }
 
 if ($Frontend) {
-    if (Test-PortListening 5173) {
+    if ($scanHostChanged -and (Test-PortListening 5173)) {
+        # Vite bakes VITE_SCAN_BASE_URL at boot — stale DHCP IPs make QRs open a shell with no API content.
+        [void](Stop-PortListeners 5173 'frontend')
+    } elseif (Test-PortListening 5173) {
         Write-Host 'Frontend already listening on :5173' -ForegroundColor Yellow
-    } else {
+    }
+    if (-not (Test-PortListening 5173)) {
         Write-Host 'Starting merchant app on :5173...'
         Start-DevWindow -Name 'frontend' -Title 'Kode Frontend' -WorkingDirectory $Root -Lines @(
             "`$env:VITE_DEV_HTTPS = '$(if ($Https) { '1' } else { '0' })'"
@@ -194,9 +274,12 @@ if ($Frontend) {
 }
 
 if ($Admin) {
-    if (Test-PortListening 5174) {
+    if ($scanHostChanged -and (Test-PortListening 5174)) {
+        [void](Stop-PortListeners 5174 'admin')
+    } elseif (Test-PortListening 5174) {
         Write-Host 'Admin console already listening on :5174' -ForegroundColor Yellow
-    } else {
+    }
+    if (-not (Test-PortListening 5174)) {
         Write-Host 'Starting admin console on :5174...'
         Start-DevWindow -Name 'admin' -Title 'Kode Admin' -WorkingDirectory $Root -Lines @(
             "`$env:VITE_DEV_HTTPS = '$(if ($Https) { '1' } else { '0' })'"

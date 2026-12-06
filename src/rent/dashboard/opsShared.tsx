@@ -133,28 +133,35 @@ export function ModalShell({
   onClose,
   children,
   width = 420,
+  zIndex = 2100,
+  padding = 22,
 }: {
   title: string
   subtitle?: string
   onClose: () => void
   children: ReactNode
   width?: number
+  /** Above fullscreen matrix (2000) so unit details open from the floorplan overlay. */
+  zIndex?: number
+  padding?: number
 }) {
   return (
+    // Closes only via the X button — tapping the dimmed backdrop does nothing.
     <div
-      onClick={onClose}
-      style={{ position: 'fixed', inset: 0, zIndex: 1300, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      style={{ position: 'fixed', inset: 0, zIndex, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--card)', borderRadius: 14, padding: 22, width: '100%', maxWidth: width, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={{ background: 'var(--card)', borderRadius: 14, padding, width: '100%', maxWidth: width, maxHeight: '90dvh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 18 }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>{title}</h3>
-            {subtitle && <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>{subtitle}</p>}
+            {subtitle && <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: 0 }}>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: 4, margin: -4, flexShrink: 0 }}>
             <X size={18} />
           </button>
         </div>
@@ -179,7 +186,7 @@ export function errMsg(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback
 }
 
-/** Full-pane centered dancer — middle of the viewport, not stuck under the header. */
+/** Full-pane centered system loader (logo shake) — middle of the viewport. */
 export function CenteredDanceLoader({
   label,
   size = 100,
@@ -190,13 +197,33 @@ export function CenteredDanceLoader({
   /** Shorter area for sheets/modals. */
   compact?: boolean
 }) {
+  if (compact) {
+    return (
+      <div
+        style={{
+          width: '100%',
+          minHeight: 220,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <DanceLoader label={label} size={size} />
+      </div>
+    )
+  }
+
+  // Pin to the viewport center so loaders never sit under the header/sidebar top.
   return (
     <div
       style={{
-        width: '100%',
-        minHeight: compact ? 220 : 'min(70vh, calc(100dvh - 140px))',
-        display: 'grid',
-        placeItems: 'center',
+        position: 'fixed',
+        inset: 0,
+        zIndex: 50,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
       }}
     >
       <DanceLoader label={label} size={size} />

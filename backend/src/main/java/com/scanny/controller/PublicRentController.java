@@ -1,9 +1,11 @@
 package com.scanny.controller;
 
 import com.scanny.dto.DeviceBindingDtos;
+import com.scanny.dto.PropertyBroadcastDtos;
 import com.scanny.dto.RentDtos;
 import com.scanny.exception.ApiException;
 import com.scanny.repository.RentPaymentRepository;
+import com.scanny.service.PropertyBroadcastService;
 import com.scanny.service.QrAuditService;
 import com.scanny.service.QrDeviceBindingService;
 import com.scanny.service.RentAccountService;
@@ -44,6 +46,7 @@ public class PublicRentController {
     private final QrAuditService qrAuditService;
     private final QrDeviceBindingService deviceBindingService;
     private final com.scanny.service.PropertyViewPaymentService propertyViewPaymentService;
+    private final PropertyBroadcastService broadcastService;
 
     public PublicRentController(
             RentPaymentService rentPaymentService,
@@ -52,7 +55,8 @@ public class PublicRentController {
             RentPaymentRepository rentPaymentRepository,
             QrAuditService qrAuditService,
             QrDeviceBindingService deviceBindingService,
-            com.scanny.service.PropertyViewPaymentService propertyViewPaymentService) {
+            com.scanny.service.PropertyViewPaymentService propertyViewPaymentService,
+            PropertyBroadcastService broadcastService) {
         this.rentPaymentService = rentPaymentService;
         this.rentMaintenanceService = rentMaintenanceService;
         this.rentAccountService = rentAccountService;
@@ -60,6 +64,16 @@ public class PublicRentController {
         this.qrAuditService = qrAuditService;
         this.deviceBindingService = deviceBindingService;
         this.propertyViewPaymentService = propertyViewPaymentService;
+        this.broadcastService = broadcastService;
+    }
+
+    /** Resolve an assigned tenant id from a pay QR token, or 404. */
+    private String requireTenantId(String token) {
+        RentDtos.TenantPayContext ctx = rentPaymentService.resolvePayContext(token);
+        if (ctx.tenantId() == null || ctx.tenantId().isBlank()) {
+            throw new ApiException(404, "No tenant assigned for this QR");
+        }
+        return ctx.tenantId();
     }
 
     /**
@@ -246,6 +260,24 @@ public class PublicRentController {
             @PathVariable String token,
             @RequestBody RentDtos.SubmitMaintenanceRequest req) {
         return rentMaintenanceService.submitMaintenanceRequest(token, req);
+    }
+
+    /**
+     * Unread manager broadcasts for this tenant (inbox).
+     * Read messages are omitted so they vanish after acknowledgement.
+     */
+    @GetMapping("/pay/{token}/broadcasts")
+    public PropertyBroadcastDtos.TenantBroadcastListResponse listMyBroadcasts(@PathVariable String token) {
+        return broadcastService.listTenantBroadcasts(requireTenantId(token), true);
+    }
+
+    /** Mark a broadcast receipt as read — it disappears from the unread inbox. */
+    @PostMapping("/pay/{token}/broadcasts/{receiptId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void markMyBroadcastRead(
+            @PathVariable String token,
+            @PathVariable String receiptId) {
+        broadcastService.markBroadcastRead(receiptId, requireTenantId(token));
     }
 
     /**

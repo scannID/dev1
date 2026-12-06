@@ -38,7 +38,6 @@ Operated by QBI Labs SMC, Kampala, Uganda.
 
 - Home / landing: https://kode.ug/
 - How it works: https://kode.ug/how-it-works
-- Pricing: https://kode.ug/pricing
 - Help centre: https://kode.ug/help
 - Privacy policy: https://kode.ug/privacy
 - Terms of service: https://kode.ug/terms

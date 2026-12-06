@@ -372,13 +372,15 @@ export const rentDashboardApi = {
   grantAccess: (
     propertyId: string,
     email: string,
-    role: string,
+    role?: string,
     displayName?: string,
+    permissions?: string[],
   ): Promise<PropertyAccessEntry> =>
     post(`/public/rent/dashboard/properties/${propertyId}/access`, {
       email,
-      role,
+      role: role || undefined,
       displayName: displayName || undefined,
+      permissions: permissions ?? [],
     }),
 
   getAccountingSummary: (

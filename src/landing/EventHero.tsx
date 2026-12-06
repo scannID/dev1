@@ -150,7 +150,7 @@ export function EventTicketStub() {
               borderRadius: '50%',
               background: C.ok,
               animation:
-                'kodtePulseDot 1.4s ease-in-out infinite',
+                'koddlyPulseDot 1.4s ease-in-out infinite',
             }}
           />
 
@@ -193,7 +193,7 @@ export function EventTicketStub() {
           justifyContent: 'center',
           gap: 8,
           animation:
-            'kodteGatePulse 2.6s ease-in-out infinite',
+            'koddlyGatePulse 2.6s ease-in-out infinite',
         }}
       >
         <div

@@ -1,82 +1,63 @@
 # Email System Quick Start Guide
 
-Get Scanny's email system working in 5 minutes.
+Get Kode / Scanny invite email working locally.
 
-## 1. Install MailHog (Development Email Testing)
+## Fast path (recommended)
 
-**Windows:**
+`kode -All` / `.\start-dev.ps1` already:
+
+1. Starts the **Kode SMTP sink** on `:1025` (invite mail prints in that window)
+2. Configures the **scanny** realm SMTP + **scanny** email theme
+
+Re-run email setup alone:
+
 ```powershell
-choco install mailhog
+.\backend\scripts\ensure-dev-email.ps1
+# optional test:
+.\backend\scripts\ensure-dev-email.ps1 -TestEmail you@example.com
 ```
-
-**Mac:**
-```bash
-brew install mailhog
-```
-
-**Docker (All Platforms):**
-```bash
-docker run -d -p 1025:1025 -p 8025:8025 --name mailhog mailhog/mailhog
-```
-
-**Start MailHog:**
-```bash
-mailhog
-```
-
-**View emails:** http://localhost:8025
 
 ---
 
-## 2. Start Keycloak
+## Manual pieces (if you skip start-dev)
+
+### 1. SMTP catcher
+
+Default local catcher (no install):
+
+```powershell
+node .dev\launchers\smtp-sink.cjs
+```
+
+Optional alternatives: MailHog / MailDev on `:1025` (UI often on `:8025`).
+
+### 2. Keycloak
 
 ```bash
 cd backend/keycloak-26.0.7
-
-# Windows
-bin\kc.bat start-dev
-
-# Linux/Mac
-bin/kc.sh start-dev
+bin\kc.bat start-dev   # Windows
+# bin/kc.sh start-dev  # Linux/Mac
 ```
 
-**Admin Console:** http://localhost:8080
+Admin Console: http://localhost:8080
 
----
+### 3. Configure Keycloak Email
 
-## 3. Configure Keycloak Email (Choose One Method)
+**Automated (recommended):**
 
-### Method A: Automated Script (Recommended)
-
-**Windows:**
 ```powershell
 .\backend\scripts\configure-keycloak-email.ps1
-```
-
-**Linux/Mac:**
-```bash
+# or
 bash backend/scripts/configure-keycloak-email.sh
 ```
 
-### Method B: Manual Configuration
+**Manual:**
 
-1. Open http://localhost:8080
-2. Login (admin/admin)
-3. Select **scanny** realm
-4. Go to **Realm Settings** → **Email** tab
-5. Configure:
-   - Host: `localhost`
-   - Port: `1025`
-   - From: `noreply@scanny.app`
-   - From Display Name: `Scanny`
-   - Authentication: `OFF`
-   - SSL: `OFF`
-   - StartTLS: `OFF`
-6. Click **Test connection**
-7. Click **Save**
-8. Go to **Themes** tab
-9. Set **Email Theme** to `scanny`
-10. Click **Save**
+1. Open http://localhost:8080 → login `admin` / `admin`
+2. Realm **scanny** → **Realm Settings** → **Email**
+3. Host `localhost`, Port `1025`, From `noreply@koddly.app`, Display Name `Koddly`
+4. Auth / SSL / StartTLS **OFF** → Save
+5. **Themes** → Email Theme `scanny` → Save
 
 ---
 

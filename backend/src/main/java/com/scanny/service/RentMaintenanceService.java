@@ -3,14 +3,17 @@ package com.scanny.service;
 import com.scanny.dto.RentDtos;
 import com.scanny.entity.RentMaintenanceRequest;
 import com.scanny.entity.RentProperty;
+import com.scanny.entity.RentTenant;
 import com.scanny.entity.RentUnit;
 import com.scanny.exception.ApiException;
 import com.scanny.repository.RentMaintenanceRepository;
 import com.scanny.repository.RentPropertyRepository;
 import com.scanny.repository.RentTenantRepository;
 import com.scanny.repository.RentUnitRepository;
+import com.scanny.util.PhoneCanonical;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,8 +50,15 @@ public class RentMaintenanceService {
         r.setId(UUID.randomUUID().toString());
         r.setProperty(resolved.property());
         r.setUnit(resolved.unit());
-        r.setTenantName(req.tenantName());
-        r.setTenantPhone(req.tenantPhone());
+        r.setTenant(resolved.tenant());
+        String name = req.tenantName();
+        String phone = req.tenantPhone();
+        if (resolved.tenant() != null) {
+            if (name == null || name.isBlank()) name = resolved.tenant().getName();
+            if (phone == null || phone.isBlank()) phone = resolved.tenant().getPhone();
+        }
+        r.setTenantName(name);
+        r.setTenantPhone(phone);
         r.setTitle(req.title());
         r.setDescription(req.description());
         r.setPriority(req.priority() != null && !req.priority().isBlank()
@@ -67,53 +77,61 @@ public class RentMaintenanceService {
         if (resolved == null) {
             return List.of();
         }
-        if (resolved.unit() != null) {
-            return maintenanceRepository.findByUnitIdOrderBySubmittedAtDesc(resolved.unit().getId())
-                    .stream().map(RentDtos.MaintenanceRequest::from).toList();
+        // Property QR has no tenancy — never dump every unit's tickets to a public scanner.
+        if (resolved.unit() == null) {
+            return List.of();
         }
-        return maintenanceRepository.findByPropertyIdOrderBySubmittedAtDesc(resolved.property().getId())
-                .stream().map(RentDtos.MaintenanceRequest::from).toList();
-    }
-
-    /** Manager dashboard: list all maintenance requests for a property. */
-    @Transactional(readOnly = true)
-    public List<RentDtos.MaintenanceRequest> listForProperty(String propertyId) {
-        return maintenanceRepository.findByPropertyIdOrderBySubmittedAtDesc(propertyId)
+        RentTenant scope = resolved.tenant();
+        if (scope == null) {
+            // Vacant unit QR: previous tenants' tickets stay on the manager board only.
+            return List.of();
+        }
+        return maintenanceRepository.findByUnitIdOrderBySubmittedAtDesc(resolved.unit().getId())
                 .stream()
+                .filter(r -> !"CLOSED".equalsIgnoreCase(r.getStatus()))
+                .filter(r -> belongsToTenancy(r, scope))
                 .map(RentDtos.MaintenanceRequest::from)
                 .toList();
     }
 
-    /** Manager dashboard: update request status (OPEN → IN_PROGRESS → RESOLVED → CLOSED). */
+    /**
+     * Tenant-facing visibility: prefer FK match. Legacy rows without
+     * {@code tenant_id} only surface when the phone matches the current tenant
+     * (same person continuing). Otherwise they stay on the manager board only.
+     */
+    private static boolean belongsToTenancy(RentMaintenanceRequest r, RentTenant scope) {
+        if (r.getTenant() != null) {
+            return Objects.equals(r.getTenant().getId(), scope.getId());
+        }
+        return PhoneCanonical.sameNumber(scope.getPhone(), r.getTenantPhone());
+    }
+
+    /** Manager dashboard: list open / in-progress / resolved requests (closed ones are deleted). */
+    @Transactional(readOnly = true)
+    public List<RentDtos.MaintenanceRequest> listForProperty(String propertyId) {
+        return maintenanceRepository.findByPropertyIdOrderBySubmittedAtDesc(propertyId)
+                .stream()
+                .filter(r -> !"CLOSED".equalsIgnoreCase(r.getStatus()))
+                .map(RentDtos.MaintenanceRequest::from)
+                .toList();
+    }
+
+    /** Manager dashboard: update request status (OPEN → IN_PROGRESS → RESOLVED). CLOSED deletes the row. */
     @Transactional
     public RentDtos.MaintenanceRequest updateStatus(String propertyId, String requestId, String status) {
-        RentMaintenanceRequest r = maintenanceRepository.findByIdWithDetails(requestId)
-                .orElseThrow(() -> new ApiException(404, "Request not found"));
-        if (!r.getProperty().getId().equals(propertyId)) {
-            throw new ApiException(403, "Forbidden");
-        }
-        String normalized = status != null ? status.trim().toUpperCase() : "";
-        if (normalized.isBlank()) {
-            throw new ApiException(400, "Status is required");
-        }
-        r.setStatus(normalized);
-        r.setUpdatedAt(Instant.now());
-        if ("RESOLVED".equals(normalized) && r.getResolvedAt() == null) {
-            r.setResolvedAt(Instant.now());
-        }
-        maintenanceRepository.save(r);
-        return RentDtos.MaintenanceRequest.from(r);
+        return update(propertyId, requestId, status, null, null, null, null);
     }
 
     /**
      * Manager dashboard / kanban: partial update of a maintenance request.
      * Every argument is optional (null = no change); at least one must be provided.
-     * A blank {@code assigneeName} clears the assignee.
+     * A blank {@code assigneeName} / {@code assigneePhone} clears that field.
+     * Setting status to {@code CLOSED} permanently deletes the request.
      */
     @Transactional
     public RentDtos.MaintenanceRequest update(
             String propertyId, String requestId,
-            String status, String priority, String assigneeName, Integer boardOrder) {
+            String status, String priority, String assigneeName, String assigneePhone, Integer boardOrder) {
 
         RentMaintenanceRequest r = maintenanceRepository.findByIdWithDetails(requestId)
                 .orElseThrow(() -> new ApiException(404, "Request not found"));
@@ -123,12 +141,34 @@ public class RentMaintenanceService {
 
         boolean hasStatus = status != null && !status.isBlank();
         boolean hasPriority = priority != null && !priority.isBlank();
-        if (!hasStatus && !hasPriority && assigneeName == null && boardOrder == null) {
+        if (!hasStatus && !hasPriority && assigneeName == null && assigneePhone == null && boardOrder == null) {
             throw new ApiException(400, "Nothing to update");
         }
 
         if (hasStatus) {
             String normalized = status.trim().toUpperCase();
+            if ("CLOSED".equals(normalized)) {
+                RentDtos.MaintenanceRequest snapshot = RentDtos.MaintenanceRequest.from(r);
+                maintenanceRepository.delete(r);
+                return new RentDtos.MaintenanceRequest(
+                        snapshot.id(),
+                        snapshot.propertyId(),
+                        snapshot.propertyName(),
+                        snapshot.unitId(),
+                        snapshot.unitNumber(),
+                        snapshot.tenantId(),
+                        snapshot.tenantName(),
+                        snapshot.tenantPhone(),
+                        snapshot.title(),
+                        snapshot.description(),
+                        snapshot.priority(),
+                        "CLOSED",
+                        snapshot.submittedAt(),
+                        snapshot.resolvedAt() != null ? snapshot.resolvedAt() : Instant.now(),
+                        snapshot.assigneeName(),
+                        snapshot.assigneePhone(),
+                        snapshot.boardOrder());
+            }
             r.setStatus(normalized);
             if ("RESOLVED".equals(normalized) && r.getResolvedAt() == null) {
                 r.setResolvedAt(Instant.now());
@@ -145,6 +185,9 @@ public class RentMaintenanceService {
         if (assigneeName != null) {
             r.setAssigneeName(assigneeName.isBlank() ? null : assigneeName.trim());
         }
+        if (assigneePhone != null) {
+            r.setAssigneePhone(assigneePhone.isBlank() ? null : assigneePhone.trim());
+        }
         if (boardOrder != null) {
             r.setBoardOrder(Math.max(0, boardOrder));
         }
@@ -156,17 +199,18 @@ public class RentMaintenanceService {
     private ResolvedToken resolveToken(String token, boolean required) {
         var propOpt = propertyRepository.findByQrToken(token);
         if (propOpt.isPresent()) {
-            return new ResolvedToken(propOpt.get(), null);
+            return new ResolvedToken(propOpt.get(), null, null);
         }
         var unitOpt = unitRepository.findByQrToken(token);
         if (unitOpt.isPresent()) {
             RentUnit unit = unitOpt.get();
-            return new ResolvedToken(unit.getProperty(), unit);
+            return new ResolvedToken(unit.getProperty(), unit, unit.getActiveTenant());
         }
         var tenantOpt = tenantRepository.findByPayToken(token);
         if (tenantOpt.isPresent()) {
-            RentUnit unit = tenantOpt.get().getUnit();
-            return new ResolvedToken(unit.getProperty(), unit);
+            RentTenant tenant = tenantOpt.get();
+            RentUnit unit = tenant.getUnit();
+            return new ResolvedToken(unit.getProperty(), unit, tenant);
         }
         if (required) {
             throw new ApiException(404, "Token not found");
@@ -174,5 +218,5 @@ public class RentMaintenanceService {
         return null;
     }
 
-    private record ResolvedToken(RentProperty property, RentUnit unit) {}
+    private record ResolvedToken(RentProperty property, RentUnit unit, RentTenant tenant) {}
 }

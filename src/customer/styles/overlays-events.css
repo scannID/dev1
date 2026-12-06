@@ -361,7 +361,7 @@
 /* ── Item detail sheet ────────────────────────────────────────── */
 @media (max-width: 390px) {
   .cm-track-sheet {
-    padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+    padding: 16px 14px;
   }
 
   .cm-item-sheet-media img {
@@ -452,7 +452,7 @@
 .en-overlay { z-index: 320; }
 
 .en-sheet {
-  max-height: 88dvh;
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
 

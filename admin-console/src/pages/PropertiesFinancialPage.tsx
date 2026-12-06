@@ -76,7 +76,7 @@ export default function PropertiesFinancialPage() {
         <div className="admin-metric-card" style={{ borderTop: '3px solid var(--chart-2)' }}>
           <span className="metric-label">This Month</span>
           <span className="metric-value">{ugx(summary.collectedThisMonth)}</span>
-          <span className="metric-sub">{summary.currentPeriod}</span>
+          <span className="metric-sub">Cash received · {summary.currentPeriod}</span>
         </div>
         <div className="admin-metric-card" style={{ borderTop: '3px solid var(--chart-3)' }}>
           <span className="metric-label">Properties</span>
@@ -93,13 +93,13 @@ export default function PropertiesFinancialPage() {
         <div style={{ padding: '0 20px 16px' }}>
           <div style={{ display: 'grid', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>Collected this month</span>
+              <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>Cash received this month</span>
               <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--primary)' }}>
                 {ugx(summary.collectedThisMonth)}
               </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>Collected last month</span>
+              <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>Cash received last month</span>
               <span style={{ fontSize: 14, fontWeight: 600 }}>
                 {ugx(summary.collectedLastMonth)}
               </span>

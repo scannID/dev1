@@ -8,7 +8,7 @@ import type { Business, CatalogItem, OrderStatus, RegisteredDevice } from '../ap
 import type { BusinessAnnouncement } from '../api/types'
 import { BottomBar } from './BottomBar'
 import { payments, type PaymentProvider, type PaymentStatus } from './payments'
-import { KodteMark } from './KodteMark'
+import { KoddlyMark } from './KoddlyMark'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { OrderHistoryPanel } from './OrderHistoryPanel'
 import {
@@ -62,7 +62,7 @@ import {
   setLiveUgxPerUsd,
   withServiceFee,
 } from './utils'
-import { UtensilLoader } from './UtensilLoader'
+import { DanceLoader } from '../components/DanceLoader'
 import './CustomerApp.css'
 
 const PROGRESS_STEPS: CheckoutStep[] = ['menu', 'cart', 'details', 'pay']
@@ -1384,8 +1384,11 @@ export default function CustomerApp({
 
   if (loading) {
     return (
-      <div className="cm-page cm-centered cm-boot">
-        <UtensilLoader />
+      <div
+        className="cm-page cm-centered cm-boot"
+        style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <DanceLoader size={100} />
       </div>
     )
   }
@@ -1393,7 +1396,7 @@ export default function CustomerApp({
   if (!business) {
     return (
       <div className="cm-page cm-centered">
-        <KodteMark />
+        <KoddlyMark />
         <h1>Menu unavailable</h1>
         <p className="cm-muted">{error || 'This QR code is invalid or expired.'}</p>
       </div>
@@ -1437,7 +1440,7 @@ export default function CustomerApp({
           {business.logoUrl ? (
             <img src={business.logoUrl} alt="" className="cm-brand-logo" />
           ) : (
-            <KodteMark size={26} />
+            <KoddlyMark size={26} />
           )}
           <h1 className="cm-brand-text">
             <span className="cm-brand-name">Koddly</span>

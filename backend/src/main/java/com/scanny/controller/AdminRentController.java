@@ -74,12 +74,21 @@ public class AdminRentController {
     @GetMapping("/accounting")
     @Transactional(readOnly = true)
     public RentAccountingSummary getAccountingSummary() {
-        String currentPeriod = java.time.YearMonth.now().toString();
-        String prevPeriod    = java.time.YearMonth.now().minusMonths(1).toString();
+        // Cash basis by paidAt (Africa/Kampala) — same definition as property-dashboard "Collected".
+        // periodLabel totals under-count prepaid assignments (N months land on one paidAt).
+        java.time.ZoneId zone = java.time.ZoneId.of("Africa/Kampala");
+        java.time.YearMonth thisYm = java.time.YearMonth.now(zone);
+        java.time.YearMonth lastYm = thisYm.minusMonths(1);
+        String currentPeriod = thisYm.toString();
+
+        Instant thisFrom = thisYm.atDay(1).atStartOfDay(zone).toInstant();
+        Instant thisTo   = thisYm.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
+        Instant lastFrom = lastYm.atDay(1).atStartOfDay(zone).toInstant();
+        Instant lastTo   = lastYm.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
 
         long totalCollectedAllTime = paymentRepository.sumCollectedAllTime();
-        long collectedThisMonth    = paymentRepository.sumCollectedAllPropertiesForPeriod(currentPeriod);
-        long collectedLastMonth    = paymentRepository.sumCollectedAllPropertiesForPeriod(prevPeriod);
+        long collectedThisMonth    = paymentRepository.sumCollectedBetween(thisFrom, thisTo);
+        long collectedLastMonth    = paymentRepository.sumCollectedBetween(lastFrom, lastTo);
         long totalPayments         = paymentRepository.countByStatus(com.scanny.model.enums.RentPaymentStatus.Completed);
         long overdueCharges        = chargeRepository.countByStatus(com.scanny.model.enums.RentChargeStatus.OVERDUE);
         long unpaidCharges         = chargeRepository.countByStatus(com.scanny.model.enums.RentChargeStatus.UNPAID);

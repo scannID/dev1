@@ -1,7 +1,9 @@
 package com.scanny.entity;
 
 import com.scanny.model.enums.PropertyAccessRole;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -14,6 +16,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Join entity granting a {@link RentAccount} access to a {@link RentProperty}
@@ -51,6 +55,17 @@ public class RentPropertyAccess {
     @JoinColumn(name = "granted_by")
     private RentAccount grantedBy;
 
+    /**
+     * Granted section permissions — values match {@link com.scanny.model.enums.RentPermission}.
+     * Empty set falls back to role defaults in the DTO layer for legacy rows.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "rent_property_access_permissions",
+            joinColumns = @JoinColumn(name = "access_id"))
+    @Column(name = "permission", length = 60)
+    private Set<String> permissions = new HashSet<>();
+
     // ── Getters / setters ────────────────────────────────────────────────────
 
     public Long getId()                          { return id; }
@@ -70,6 +85,9 @@ public class RentPropertyAccess {
 
     public RentAccount getGrantedBy()            { return grantedBy; }
     public void setGrantedBy(RentAccount a)      { this.grantedBy = a; }
+
+    public Set<String> getPermissions()          { return permissions; }
+    public void setPermissions(Set<String> p)    { this.permissions = p != null ? p : new HashSet<>(); }
 
     /** Convenience: true when this role can perform day-to-day operations. */
     public boolean canManage() {

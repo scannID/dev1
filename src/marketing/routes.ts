@@ -2,7 +2,6 @@ export type MarketingSlug =
   | 'how-it-works'
   | 'dashboard'
   | 'ordering'
-  | 'pricing'
   | 'about'
   | 'careers'
   | 'contact'
@@ -20,7 +19,6 @@ export const MARKETING_SLUGS: MarketingSlug[] = [
   'how-it-works',
   'dashboard',
   'ordering',
-  'pricing',
   'about',
   'careers',
   'contact',
@@ -44,7 +42,6 @@ export const footerCols: { title: string; links: FooterLink[] }[] = [
       { label: 'How it works', href: '/how-it-works', slug: 'how-it-works' },
       { label: 'Merchant dashboard', href: '/dashboard', slug: 'dashboard' },
       { label: 'Customer ordering', href: '/ordering', slug: 'ordering' },
-      { label: 'Pricing', href: '/pricing', slug: 'pricing' },
     ],
   },
   {

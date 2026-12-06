@@ -30,6 +30,7 @@ public class AdminDashboardDtos {
 
     public record SparklineMetrics(
         List<Integer> merchants,
+        List<Integer> merchantsWeekly,
         List<Integer> ordersToday,
         List<Integer> qrScans,
         List<Long> revenue

@@ -180,8 +180,11 @@ class RentOpsIntegrationTest {
 
         // lease lifecycle: notice → renew → terminate
         JsonNode noticed = ok(call(post(BASE + "/properties/" + pid + "/leases/" + leaseId + "/give-notice"),
-                java.util.Map.of("effectiveDate", LocalDate.now().plusDays(30).toString())), 200);
+                java.util.Map.of(
+                        "effectiveDate", LocalDate.now().plusDays(30).toString(),
+                        "reason", "Lease ending — unit needed for renovation")), 200);
         assertFalse(noticed.get("noticeGivenAt").isNull());
+        assertEquals("Lease ending — unit needed for renovation", noticed.get("noticeReason").asText());
         JsonNode renewed = ok(call(post(BASE + "/properties/" + pid + "/leases/" + leaseId + "/renew"),
                 java.util.Map.of("termMonths", 6)), 201);
         assertEquals("ACTIVE", renewed.get("status").asText());

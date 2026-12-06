@@ -26,12 +26,7 @@ export function AnnouncementsCustomerPanel({
 }) {
   return (
     <div className="cm-track-overlay cm-ann-overlay" role="dialog" aria-modal="true" aria-label="Announcements">
-      <button
-        type="button"
-        className="cm-track-backdrop"
-        aria-label="Close announcements"
-        onClick={onClose}
-      />
+      <div className="cm-track-backdrop" aria-hidden="true" />
 
       <div className="cm-track-sheet cm-ann-sheet">
         {/* Header */}

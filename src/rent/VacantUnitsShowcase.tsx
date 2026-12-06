@@ -152,11 +152,14 @@ export default function VacantUnitsShowcase({
                   <div className="vus-card-header">
                     <div>
                       <h3 className="vus-unit-number">Unit {unit.unitNumber}</h3>
-                      <p className="vus-security-deposit">
-                        {unit.amenities?.includes('[SECURITY_DEPOSIT_REQUIRED]') 
-                          ? 'Security deposit inclusive'
-                          : ''}
-                      </p>
+                      {unit.amenities?.includes('[SECURITY_DEPOSIT_REQUIRED]') && (
+                        <>
+                          <p className="vus-security-deposit">1 month security deposit (refundable)</p>
+                          <p className="vus-security-note">
+                            e.g. pay 5 months = 4 months rent + 1 month deposit. Refunded when you vacate, minus any damage to the house.
+                          </p>
+                        </>
+                      )}
                     </div>
                     <div className="vus-price-block">
                       <div className="vus-available-badge">Available Now</div>

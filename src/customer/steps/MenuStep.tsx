@@ -439,7 +439,7 @@ function ItemDetailSheet({
 
   return (
     <div className="cm-track-overlay" role="dialog" aria-modal="true" aria-label={item.name}>
-      <button type="button" className="cm-track-backdrop" aria-label="Close item details" onClick={onClose} />
+      <div className="cm-track-backdrop" aria-hidden="true" />
       <div className="cm-track-sheet cm-item-sheet">
         <div className="cm-item-sheet-handle" aria-hidden="true" />
         <div className="cm-track-sheet-header">

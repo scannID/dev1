@@ -154,7 +154,7 @@ export function SuppliersPage({ businessId }: { businessId: string }) {
       )}
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="right" className="w-full max-w-md flex flex-col gap-0 p-0">
+        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
           <SheetHeader className="border-b px-6 py-4">
             <SheetTitle>{editing ? 'Edit supplier' : 'Add supplier'}</SheetTitle>
             <SheetDescription>Supplier details and contact info.</SheetDescription>

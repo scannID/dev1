@@ -1,4 +1,4 @@
-export function KodteMark({ size = 28 }: { size?: number }) {
+export function KoddlyMark({ size = 28 }: { size?: number }) {
   return (
     <img
       src="/koddlylogo3.png"

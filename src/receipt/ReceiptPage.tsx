@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KodteMark } from '../customer/KodteMark'
+import { KoddlyMark } from '../customer/KoddlyMark'
 import {
   formatReceiptDate,
   loadReceipts,
@@ -75,7 +75,7 @@ export default function ReceiptPage() {
     return (
       <div className="rp-shell">
         <div className="rp-header">
-          <KodteMark size={28} />
+          <KoddlyMark size={28} />
           <span className="rp-brand">Koddly</span>
         </div>
         <div className="rp-not-found">
@@ -101,7 +101,7 @@ export default function ReceiptPage() {
         {receipt.businessLogoUrl ? (
           <img src={receipt.businessLogoUrl} alt="" className="rp-header-logo" />
         ) : (
-          <KodteMark size={28} />
+          <KoddlyMark size={28} />
         )}
         <span className="rp-brand">{receipt.businessName}</span>
       </div>
@@ -227,7 +227,7 @@ function NotFound({ message }: { message: string }) {
   return (
     <div className="rp-shell">
       <div className="rp-header">
-        <KodteMark size={28} />
+        <KoddlyMark size={28} />
         <span className="rp-brand">Koddly</span>
       </div>
       <div className="rp-not-found">

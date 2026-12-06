@@ -1,17 +1,9 @@
-import { StrictMode, useState, useEffect, lazy, Suspense } from 'react'
+import { StrictMode, useState, useEffect, lazy, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import '@shared/styles/mobile-base.css'
 import MarketingLayout from './marketing/MarketingLayout'
 import { slugFromPathname, MARKETING_SLUGS, type MarketingSlug } from './marketing/routes'
-import CustomerMenu from './CustomerMenu'
-import QuickPayTrack from './quickpay/QuickPayTrack'
-import QuickPayCustomer from './quickpay/QuickPayCustomer'
-import TicketPurchasePage from './tickets/TicketPurchasePage'
-import TicketViewPage from './tickets/TicketViewPage'
-import GateScanPage from './tickets/GateScanPage'
-import EventTicketPage from './EventTicket'
-import NotFoundPage from './NotFoundPage'
-import TicketTransferAcceptPage from './tickets/TicketTransferPage'
 import keycloak, {
   hasPortalSession,
   hasRentManagerSession,
@@ -22,15 +14,39 @@ import keycloak, {
 } from './keycloak'
 import { applyDarkMode, initThemeFromStorage, persistDarkMode, readDarkMode } from './lib/theme'
 import { DanceLoader } from './components/DanceLoader'
-import { WaveLoader } from './components/WaveLoader'
 import { CookieConsent } from './components/CookieConsent'
-import { KitchenDisplayPage } from './kitchen/KitchenDisplayPage'
 import { clearStaffSession } from './api/client'
-import ReceiptPage from './receipt/ReceiptPage'
-import EventsDiscoveryPage from './tickets/EventsDiscoveryPage'
-import RentPayPage from './rent/RentPayPage'
-import MaintenanceRequestPage from './rent/MaintenanceRequestPage'
-import RentDashboard from './rent/RentDashboard'
+
+// Route pages stay lazy so landing/portal don't download the whole product graph.
+const CustomerMenu = lazy(() => import('./CustomerMenu'))
+const QuickPayTrack = lazy(() => import('./quickpay/QuickPayTrack'))
+const QuickPayCustomer = lazy(() => import('./quickpay/QuickPayCustomer'))
+const TicketPurchasePage = lazy(() => import('./tickets/TicketPurchasePage'))
+const TicketViewPage = lazy(() => import('./tickets/TicketViewPage'))
+const GateScanPage = lazy(() => import('./tickets/GateScanPage'))
+const EventTicketPage = lazy(() => import('./EventTicket'))
+const NotFoundPage = lazy(() => import('./NotFoundPage'))
+const TicketTransferAcceptPage = lazy(() => import('./tickets/TicketTransferPage'))
+const KitchenDisplayPage = lazy(() =>
+  import('./kitchen/KitchenDisplayPage').then((m) => ({ default: m.KitchenDisplayPage })),
+)
+const ReceiptPage = lazy(() => import('./receipt/ReceiptPage'))
+const EventsDiscoveryPage = lazy(() => import('./tickets/EventsDiscoveryPage'))
+const RentPayPage = lazy(() => import('./rent/RentPayPage'))
+const MaintenanceRequestPage = lazy(() => import('./rent/MaintenanceRequestPage'))
+const RentDashboard = lazy(() => import('./rent/RentDashboard'))
+
+function mount(node: ReactNode) {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      {/*
+        Null Suspense fallback avoids a second logo: lazy pages (e.g. restaurant
+        customer) already render DanceLoader while their own data loads.
+      */}
+      <Suspense fallback={null}>{node}</Suspense>
+    </StrictMode>,
+  )
+}
 
 initThemeFromStorage()
 
@@ -128,6 +144,13 @@ const receiptOrderId = resolveReceiptRoute()
 const rentPayToken = resolveRentPayRoute()
 const rentMaintenanceToken = resolveRentMaintenanceRoute()
 const rentDashboardRoute = resolveRentDashboardRoute()
+// Retired marketing pages — send old bookmarks straight home.
+;(function redirectRetiredPaths() {
+  const p = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (p === '/pricing') {
+    window.history.replaceState({}, '', '/')
+  }
+})()
 const isUnknownPath = resolveIsUnknownPath()
 
 if (kitchenBusinessId) {
@@ -171,40 +194,26 @@ if (kitchenBusinessId) {
     return <KitchenDisplayPage businessId={kitchenBusinessId} />
   }
 
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <>
-        <KitchenRoot />
-        <CookieConsent />
-      </>
-    </StrictMode>,
+  mount(
+    <>
+      <KitchenRoot />
+      <CookieConsent />
+    </>,
   )
 } else if (receiptOrderId !== null) {
   document.documentElement.classList.add('cm-app')
   applyDarkMode(false)
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <ReceiptPage />
-    </StrictMode>,
-  )
+  mount(<ReceiptPage />)
 } else if (rentPayToken !== null) {
   // ── /rent/pay/:token — tenant payment page ──────────────────────────────
   document.documentElement.classList.add('cm-app')
   applyDarkMode(false)
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <RentPayPage token={rentPayToken} />
-    </StrictMode>,
-  )
+  mount(<RentPayPage token={rentPayToken} />)
 } else if (rentMaintenanceToken !== null) {
   // ── /rent/maintenance/:token — tenant maintenance request page ──────────
   document.documentElement.classList.add('cm-app')
   applyDarkMode(false)
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <MaintenanceRequestPage token={rentMaintenanceToken} />
-    </StrictMode>,
-  )
+  mount(<MaintenanceRequestPage token={rentMaintenanceToken} />)
 } else if (rentDashboardRoute) {
   // ── /rent/dashboard — Keycloak-authenticated portfolio dashboard ────────
   applyDarkMode(false)
@@ -213,12 +222,10 @@ if (kitchenBusinessId) {
   const RENT_INTENT_KEY  = 'scanny-rent-login-intent'
 
   function RentDashboardRoot() {
-    type RPhase = 'boot' | 'app' | 'redirecting' | 'denied'
+    type RPhase = 'boot' | 'app' | 'redirecting'
     const [phase, setPhase] = useState<RPhase>('boot')
-    const [deniedMessage, setDeniedMessage] = useState(
-      'This account cannot open Property Management. Please sign in with a properties account.',
-    )
     const RENT_FORCE_LOGIN_KEY = 'scanny-rent-force-login'
+    const AUTH_ERROR_KEY = 'scanny-auth-error'
 
     // Always init Keycloak first, then either show app or redirect to Keycloak immediately.
     useEffect(() => {
@@ -236,14 +243,15 @@ if (kitchenBusinessId) {
         sessionStorage.removeItem(RENT_SESSION_KEY)
         sessionStorage.removeItem(RENT_FORCE_LOGIN_KEY)
 
-        // Signed in, but wrong portal — show an error instead of silently re-prompting login.
+        // Wrong portal — flash the error on the landing login UI instead of a dedicated denial page.
         if (authenticated && !hasRentManagerSession()) {
-          setDeniedMessage(
+          sessionStorage.setItem(
+            AUTH_ERROR_KEY,
             isRestaurantAccount()
-              ? 'Restaurant accounts can’t open Property Management. Sign in with a properties account, or use the restaurant portal instead.'
+              ? 'Restaurant accounts can’t open Property Management. Sign in with a properties account.'
               : 'This account cannot open Property Management. Please sign in with a properties account.',
           )
-          setPhase('denied')
+          window.location.replace('/')
           return
         }
 
@@ -273,119 +281,17 @@ if (kitchenBusinessId) {
       sessionStorage.removeItem(RENT_SESSION_KEY)
       sessionStorage.removeItem(RENT_INTENT_KEY)
       sessionStorage.setItem(RENT_FORCE_LOGIN_KEY, '1')
-      window.setTimeout(() => {
-        // Ends the Keycloak SSO session and returns to the public landing page.
-        void keycloak.logout({
-          redirectUri: window.location.origin + '/',
-        })
-      }, 650)
-    }
-
-    function retryPropertiesLogin() {
-      setPhase('redirecting')
-      sessionStorage.removeItem(RENT_SESSION_KEY)
-      sessionStorage.setItem(RENT_INTENT_KEY, '1')
-      sessionStorage.setItem(RENT_FORCE_LOGIN_KEY, '1')
+      // Ends the Keycloak SSO session and returns straight to the public landing page.
       void keycloak.logout({
-        redirectUri: window.location.origin + '/rent/dashboard',
+        redirectUri: window.location.origin + '/',
       })
-    }
-
-    if (phase === 'denied') {
-      return (
-        <div
-          style={{
-            minHeight: '100dvh',
-            display: 'grid',
-            placeItems: 'center',
-            background: '#fff',
-            fontFamily: 'Outfit, ui-sans-serif, system-ui, sans-serif',
-            padding: 24,
-          }}
-        >
-          <div
-            role="alert"
-            style={{
-              width: 'min(440px, 100%)',
-              border: '1px solid #fecaca',
-              background: '#fef2f2',
-              color: '#7f1d1d',
-              borderRadius: 12,
-              padding: '20px 22px',
-              boxShadow: '0 10px 30px rgba(127, 29, 29, 0.08)',
-            }}
-          >
-            <strong style={{ display: 'block', fontSize: 16, marginBottom: 8 }}>
-              Can’t open Property Management
-            </strong>
-            <p style={{ margin: '0 0 16px', fontSize: 14, lineHeight: 1.45 }}>
-              {deniedMessage}
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => { window.location.href = '/' }}
-                style={{
-                  border: '1px solid #fca5a5',
-                  background: '#fff',
-                  color: '#7f1d1d',
-                  borderRadius: 8,
-                  padding: '8px 12px',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Back to home
-              </button>
-              <button
-                type="button"
-                onClick={retryPropertiesLogin}
-                style={{
-                  border: 'none',
-                  background: '#7f1d1d',
-                  color: '#fff',
-                  borderRadius: 8,
-                  padding: '8px 12px',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Use properties account
-              </button>
-              {isRestaurantAccount() ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sessionStorage.setItem('scanny-merchant-login-intent', '1')
-                    window.location.href = '/'
-                  }}
-                  style={{
-                    border: 'none',
-                    background: '#111',
-                    color: '#fff',
-                    borderRadius: 8,
-                    padding: '8px 12px',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Open restaurant portal
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      )
     }
 
     if (phase === 'boot' || phase === 'redirecting') {
       return (
         <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#fff', fontFamily: 'Outfit, sans-serif' }}>
           {phase === 'redirecting'
-            ? <WaveLoader label="Signing you out…" />
+            ? <DanceLoader label="Signing you out…" />
             : <DanceLoader label="Opening Property Management…" />
           }
         </div>
@@ -394,11 +300,7 @@ if (kitchenBusinessId) {
 
     return <RentDashboard onLogout={handleLogout} />
   }
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <RentDashboardRoot />
-    </StrictMode>,
-  )
+  mount(<RentDashboardRoot />)
 } else if (customerRoute) {
   document.documentElement.classList.add('cm-app')
   // Customer UI stays light + white — never inherit merchant dark mode / green-purple tokens.
@@ -410,78 +312,42 @@ if (kitchenBusinessId) {
       'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover',
     )
   }
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <CustomerMenu businessId={customerRoute.businessId} qrToken={customerRoute.qrToken} />
-    </StrictMode>
-  )
+  mount(<CustomerMenu businessId={customerRoute.businessId} qrToken={customerRoute.qrToken} />)
 } else if (ticketingPausedRoute) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <TicketingPausedPage title="Ticketing is paused" />
-    </StrictMode>
-  )
+  mount(<TicketingPausedPage title="Ticketing is paused" />)
 } else if (eventsRoute) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <EventsDiscoveryPage />
-    </StrictMode>
-  )
+  mount(<EventsDiscoveryPage />)
 } else if (createEventRoute) {
   applyDarkMode(false)
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <>
-        <div style={{ minHeight: '100svh', width: '100%', overflow: 'hidden' }}>
-          <EventTicketPage onBack={goToLanding} />
-        </div>
-        <CookieConsent />
-      </>
-    </StrictMode>
+  mount(
+    <>
+      <div style={{ minHeight: '100svh', width: '100%', overflow: 'hidden' }}>
+        <EventTicketPage onBack={goToLanding} />
+      </div>
+      <CookieConsent />
+    </>,
   )
 } else if (ticketViewToken) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <TicketViewPage accessToken={ticketViewToken} />
-    </StrictMode>
-  )
+  mount(<TicketViewPage accessToken={ticketViewToken} />)
 } else if (ticketTransferToken) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <TicketTransferAcceptPage transferToken={ticketTransferToken} />
-    </StrictMode>
-  )
+  mount(<TicketTransferAcceptPage transferToken={ticketTransferToken} />)
 } else if (gateScanRoute) {
   const gateParams = new URL(window.location.href).searchParams
   const gatePayload = gateParams.get('p') || gateParams.get('payload')
   const gateEventId = gateParams.get('event') || gateParams.get('eventId')
 
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <>
-        <GateScanPage initialPayload={gatePayload} initialEventId={gateEventId} />
-        <CookieConsent />
-      </>
-    </StrictMode>
+  mount(
+    <>
+      <GateScanPage initialPayload={gatePayload} initialEventId={gateEventId} />
+      <CookieConsent />
+    </>,
   )
 } else if (ticketMasterToken) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <TicketPurchasePage masterQrToken={ticketMasterToken} />
-    </StrictMode>
-  )
+  mount(<TicketPurchasePage masterQrToken={ticketMasterToken} />)
 } else if (payToken) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <QuickPayCustomer qrToken={payToken} />
-    </StrictMode>
-  )
+  mount(<QuickPayCustomer qrToken={payToken} />)
 } else if (trackNumber) {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <QuickPayTrack trackingNumber={trackNumber} onBack={goToLanding} />
-    </StrictMode>
-  )
+  mount(<QuickPayTrack trackingNumber={trackNumber} onBack={goToLanding} />)
 } else {
   const SESSION_KEY = 'scanny-merchant-authenticated'
   const LOGIN_INTENT_KEY = 'scanny-merchant-login-intent'
@@ -534,7 +400,7 @@ if (kitchenBusinessId) {
         }}
       >
         {mode === 'redirecting' ? (
-          <WaveLoader label="Signing you out…" />
+          <DanceLoader label="Signing you out…" />
         ) : (
           <DanceLoader label="Opening your portal…" />
         )}
@@ -544,7 +410,16 @@ if (kitchenBusinessId) {
 
   function Root() {
     const [phase, setPhase] = useState<Phase>(() => (needsAuthRestore() ? 'boot' : 'landing'))
-    const [authError, setAuthError] = useState<string | null>(null)
+    const [authError, setAuthError] = useState<string | null>(() => {
+      try {
+        const msg = sessionStorage.getItem('scanny-auth-error')
+        if (msg) {
+          sessionStorage.removeItem('scanny-auth-error')
+          return msg
+        }
+      } catch { /* ignore */ }
+      return null
+    })
     const [darkMode, setDarkMode] = useState(() => readDarkMode())
     const [marketingSlug, setMarketingSlug] = useState<MarketingSlug | null>(() =>
       slugFromPathname(window.location.pathname),
@@ -671,6 +546,8 @@ if (kitchenBusinessId) {
     }
 
     function startPropertyLogin() {
+      setAuthError(null)
+      sessionStorage.removeItem('scanny-auth-error')
       sessionStorage.setItem('scanny-rent-login-intent', '1')
       keycloak.login({
         redirectUri: window.location.origin + '/rent/dashboard',
@@ -687,12 +564,10 @@ if (kitchenBusinessId) {
 
     function handleLogout() {
       setPhase('redirecting')
-      sessionStorage.removeItem(SESSION_KEY)
-      sessionStorage.removeItem(LOGIN_INTENT_KEY)
+      leavePortalToLanding()
       clearStaffSession()
-      window.setTimeout(() => {
-        logoutMerchant(LANDING_URI)
-      }, 650)
+      // End SSO and land on the public home page (no intermediate marketing pages).
+      void logoutMerchant(LANDING_URI)
     }
 
     const kcUsername = keycloak.authenticated && keycloak.tokenParsed
@@ -778,12 +653,10 @@ if (kitchenBusinessId) {
       sessionStorage.removeItem(LOGIN_INTENT_KEY)
     })
 
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <>
-        <Root />
-        <CookieConsent />
-      </>
-    </StrictMode>,
+  mount(
+    <>
+      <Root />
+      <CookieConsent />
+    </>,
   )
 }

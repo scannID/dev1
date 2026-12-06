@@ -228,12 +228,25 @@ public class PropertyBroadcastService {
 
     @Transactional(readOnly = true)
     public TenantBroadcastListResponse listTenantBroadcasts(String tenantId) {
-        List<PropertyBroadcastReceipt> receipts = receiptRepository.findByTenantIdOrderBySentAtDesc(tenantId);
+        return listTenantBroadcasts(tenantId, false);
+    }
+
+    /**
+     * @param unreadOnly when true, only unread receipts — used by the tenant inbox
+     *                   so messages vanish after reading (same idea as opening a notice).
+     */
+    @Transactional(readOnly = true)
+    public TenantBroadcastListResponse listTenantBroadcasts(String tenantId, boolean unreadOnly) {
+        List<PropertyBroadcastReceipt> receipts = unreadOnly
+                ? receiptRepository.findUnreadByTenantIdOrderBySentAtDesc(tenantId)
+                : receiptRepository.findByTenantIdOrderBySentAtDesc(tenantId);
         List<TenantBroadcastResponse> responses = receipts.stream()
                 .map(TenantBroadcastResponse::from)
                 .toList();
 
-        int unreadCount = receiptRepository.countUnreadByTenant(tenantId);
+        int unreadCount = unreadOnly
+                ? responses.size()
+                : receiptRepository.countUnreadByTenant(tenantId);
 
         return new TenantBroadcastListResponse(responses, unreadCount);
     }
@@ -242,8 +255,21 @@ public class PropertyBroadcastService {
 
     @Transactional
     public void markBroadcastRead(String receiptId) {
+        markBroadcastRead(receiptId, null);
+    }
+
+    /**
+     * Mark a receipt read. When {@code tenantId} is provided, verifies ownership
+     * so a pay-token caller cannot mark someone else's message.
+     */
+    @Transactional
+    public void markBroadcastRead(String receiptId, String tenantId) {
         PropertyBroadcastReceipt receipt = receiptRepository.findById(receiptId)
                 .orElseThrow(() -> new ApiException(404, "Broadcast not found"));
+
+        if (tenantId != null && !tenantId.equals(receipt.getTenant().getId())) {
+            throw new ApiException(403, "Broadcast does not belong to this tenant");
+        }
 
         if (receipt.getReadAt() == null) {
             receipt.setReadAt(Instant.now());

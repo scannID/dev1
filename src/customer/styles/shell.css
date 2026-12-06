@@ -50,7 +50,7 @@ html.cm-app body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   color-scheme: light;
-  /* Kill global green/purple/dark tokens — white + Kodte orange only */
+  /* Kill global green/purple/dark tokens — white + Koddly orange only */
   --background: #ffffff;
   --foreground: #111827;
   --card: #ffffff;
@@ -1204,6 +1204,7 @@ html.cm-app #root {
 }
 
 .cm-item-sheet-handle {
+  display: none; /* drag handle makes no sense on a centered modal */
   width: 42px;
   height: 4px;
   border-radius: 999px;

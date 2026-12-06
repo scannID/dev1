@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   LogOut,
   Megaphone,
+  Menu,
   Moon,
   QrCode,
   Settings,
@@ -21,6 +22,7 @@ import {
   Sun,
   Users,
   UserCog,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -141,9 +143,38 @@ export default function AdminApp({
   const [view, setView] = useState<View>('overview')
   const [showNotifications, setShowNotifications] = useState(false)
   const [showLogoutDialog, setShowLogoutDialog] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+  // Desktop collapse preference (persisted). On phones the sidebar is an off-canvas drawer
+  // that always shows full labels, so the effective `sidebarCollapsed` ignores this there.
+  const [sidebarCollapsedPref, setSidebarCollapsed] = useState<boolean>(() => {
     try { return localStorage.getItem('scanny-admin-sidebar-collapsed') === '1' } catch { return false }
   })
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [isMobile, setIsMobile] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches,
+  )
+  const sidebarCollapsed = sidebarCollapsedPref && !isMobile
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)')
+    const onChange = () => {
+      setIsMobile(mq.matches)
+      if (!mq.matches) setMobileNavOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  // Lock page scroll behind the open drawer and let Escape close it.
+  useEffect(() => {
+    document.body.classList.toggle('mobile-nav-open', mobileNavOpen)
+    if (!mobileNavOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.classList.remove('mobile-nav-open')
+    }
+  }, [mobileNavOpen])
   const [darkMode, setDarkMode] = useState(() => {
     const saved = localStorage.getItem('scanny-dark-mode')
     return saved ? JSON.parse(saved) : false
@@ -177,8 +208,8 @@ export default function AdminApp({
   }, [darkMode])
 
   useEffect(() => {
-    try { localStorage.setItem('scanny-admin-sidebar-collapsed', sidebarCollapsed ? '1' : '0') } catch { /* ignore */ }
-  }, [sidebarCollapsed])
+    try { localStorage.setItem('scanny-admin-sidebar-collapsed', sidebarCollapsedPref ? '1' : '0') } catch { /* ignore */ }
+  }, [sidebarCollapsedPref])
 
   useEffect(() => {
     function handleKeyPress(e: KeyboardEvent) {
@@ -349,7 +380,13 @@ export default function AdminApp({
   return (
     <div className="admin-shell">
       <Toaster />
-      <aside className={`admin-sidebar${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} aria-label="Admin navigation">
+      {mobileNavOpen && (
+        <div className="admin-mobile-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />
+      )}
+      <aside
+        className={`admin-sidebar${sidebarCollapsed ? ' sidebar-collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}
+        aria-label="Admin navigation"
+      >
         <div className="admin-brand">
           <img src="/koddlylogo3.png" alt="Koddly" className="admin-brand-logo" />
           <div className="admin-brand-text">
@@ -364,6 +401,14 @@ export default function AdminApp({
             onClick={() => setSidebarCollapsed((c) => !c)}
           >
             {sidebarCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+          </button>
+          <button
+            type="button"
+            className="admin-mobile-close"
+            aria-label="Close menu"
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <X size={18} />
           </button>
         </div>
 
@@ -399,7 +444,10 @@ export default function AdminApp({
                         type="button"
                         title={sidebarCollapsed ? label : undefined}
                         className={view === id ? 'active' : ''}
-                        onClick={() => setView(id)}
+                        onClick={() => {
+                          setView(id)
+                          setMobileNavOpen(false)
+                        }}
                       >
                         <Icon size={15} strokeWidth={1.15} />
                         {!sidebarCollapsed && <span style={{ flex: 1 }}>{label}</span>}
@@ -461,6 +509,15 @@ export default function AdminApp({
 
       <section className="admin-workspace">
         <header className="admin-topbar">
+          <button
+            type="button"
+            className="admin-mobile-toggle"
+            aria-label="Open menu"
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <Menu size={20} />
+          </button>
           <div className="admin-topbar-left">
             <p className="eyebrow">{meta.eyebrow}</p>
             <h2>{meta.title}</h2>

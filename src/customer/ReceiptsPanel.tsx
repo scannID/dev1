@@ -1,6 +1,6 @@
 ﻿import { ArrowLeft, Receipt, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { KodteMark } from './KodteMark'
+import { KoddlyMark } from './KoddlyMark'
 import {
   formatReceiptDate,
   formatReceiptDay,
@@ -30,7 +30,7 @@ function ReceiptCard({
               <img src={receipt.businessLogoUrl} alt="" className="cm-receipt-card-logo" />
             ) : (
               <span className="cm-receipt-card-mark">
-                <KodteMark size={22} />
+                <KoddlyMark size={22} />
               </span>
             )}
             <div>
@@ -115,7 +115,7 @@ function ReceiptDetail({
           {receipt.businessLogoUrl ? (
             <img src={receipt.businessLogoUrl} alt="" className="cm-receipt-paper-logo" />
           ) : (
-            <KodteMark size={28} />
+            <KoddlyMark size={28} />
           )}
           <div>
             <p className="cm-receipt-paper-label">Receipt</p>
@@ -244,7 +244,7 @@ export function ReceiptsPanel({
 
   return (
     <div className="cm-track-overlay" role="dialog" aria-modal="true" aria-label="Your receipts">
-      <button type="button" className="cm-track-backdrop" aria-label="Close receipts" onClick={onClose} />
+      <div className="cm-track-backdrop" aria-hidden="true" />
       <div className="cm-track-sheet cm-receipts-sheet">
         <div className="cm-track-sheet-header">
           <div>

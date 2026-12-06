@@ -100,25 +100,24 @@ body {
 
 /* Login Card - Centered and Modern */
 .card-pf {
-  background: var(--scanny-card) !important;
-  border: 1px solid var(--scanny-border) !important;
-  border-radius: 20px !important;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.08) !important;
-  padding: 48px 40px !important;
-  max-width: 440px !important;
+  background: oklch(0.995 0.004 100 / 0.94) !important;
+  border: 1px solid oklch(0.88 0.015 145) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.7) inset,
+    0 18px 48px oklch(0.35 0.03 150 / 0.1) !important;
+  padding: 44px 36px !important;
+  max-width: 420px !important;
   width: 100% !important;
   margin: 0 auto !important;
   position: relative !important;
   z-index: 3 !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .scanny-cursor-field {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  width: 100%;
-  height: 100%;
+  display: none !important;
 }
 
 #kc-content-wrapper {

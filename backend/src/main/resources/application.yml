@@ -58,6 +58,12 @@ scanny:
   # Used by rent QR codes — must be reachable by phones on the same network.
   # Falls back to scan-base-url so a single SCAN_BASE_URL env var covers both.
   customer-url: ${SCAN_BASE_URL:http://localhost:5173}
+  rent:
+    # Channel(s) for automatic lease-end reminders and notice-to-vacate messages.
+    # One of: SMS | WHATSAPP | SMS,WHATSAPP | NONE   (default: both)
+    # NOTE: delivery is log-only until a real SMS / WhatsApp sender is wired in
+    # (see rent/notification/NotificationSender).
+    lease-reminder-channels: ${RENT_LEASE_REMINDER_CHANNELS:SMS,WHATSAPP}
   geocoding:
     nominatim-url: ${SCANNY_GEOCODING_URL:https://nominatim.openstreetmap.org/search}
     user-agent: ${SCANNY_GEOCODING_UA:KoddlyPromotions/1.0 (support@koddly.app)}

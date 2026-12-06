@@ -20,6 +20,16 @@ function currency(amount: number) {
   }).format(amount)
 }
 
+/** Zero-count placeholder: renders as a flat baseline line. */
+const FLAT_7 = [0, 0, 0, 0, 0, 0, 0]
+
+/** Sparkline needs >= 2 points: empty => flat zeros, single point => repeated. */
+function sparkSeries(series?: number[]): number[] {
+  if (!series || series.length === 0) return FLAT_7
+  if (series.length === 1) return [series[0], series[0]]
+  return series
+}
+
 export default function OverviewPage() {
   const { metrics, topMerchants, loading, error } = useDashboard()
   const merchantsPagination = usePagination(topMerchants, { initialPageSize: 20 })
@@ -130,6 +140,11 @@ export default function OverviewPage() {
       })
     : [0, 0]
 
+  // Backend series cover the same window as each figure, so a 0 figure is an all-zero (flat) series.
+  const weeklyMerchantSpark = sparkSeries(metrics?.sparklines?.merchantsWeekly)
+  const ordersTodaySpark = sparkSeries(metrics?.sparklines?.ordersToday)
+  const qrScansSpark = sparkSeries(metrics?.sparklines?.qrScans)
+
   return (
     <>
       {error && (
@@ -173,11 +188,7 @@ export default function OverviewPage() {
               <span className="amc-stat-label" style={{ fontSize: 10 }}>This week</span>
               <span className="amc-stat-value" style={{ fontSize: 16, fontWeight: 600 }}>+{loading ? '…' : (metrics?.merchants.thisWeek ?? 0)}</span>
               <Sparkline
-                data={metrics?.sparklines?.merchantsWeekly?.length
-                  ? metrics.sparklines.merchantsWeekly
-                  : Array.from({ length: 7 }, (_, i) =>
-                      Math.round((metrics?.merchants.thisWeek ?? 0) * (i + 1) / 7)
-                    )}
+                data={weeklyMerchantSpark}
                 color="#3b82f6"
                 height={24}
               />
@@ -193,11 +204,7 @@ export default function OverviewPage() {
                 {loading ? '…' : (metrics?.ordersToday.total ?? 0).toLocaleString()}
               </span>
               <Sparkline
-                data={metrics?.sparklines?.ordersToday?.length
-                  ? metrics.sparklines.ordersToday
-                  : Array.from({ length: 24 }, (_, i) =>
-                      Math.round((metrics?.ordersToday.total ?? 0) * Math.random() * (i + 1) / 24)
-                    )}
+                data={ordersTodaySpark}
                 color="#10b981"
                 height={24}
               />
@@ -210,11 +217,7 @@ export default function OverviewPage() {
                 {loading ? '…' : (metrics?.qrScans.last24Hours ?? 0).toLocaleString()}
               </span>
               <Sparkline
-                data={metrics?.sparklines?.qrScans?.length
-                  ? metrics.sparklines.qrScans
-                  : Array.from({ length: 24 }, (_, i) =>
-                      Math.round((metrics?.qrScans.last24Hours ?? 0) * (i + 1) / 24)
-                    )}
+                data={qrScansSpark}
                 color="#f59e0b"
                 height={24}
               />

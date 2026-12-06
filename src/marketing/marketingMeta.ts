@@ -17,11 +17,6 @@ export const marketingMeta: Record<MarketingSlug, { title: string; description: 
     description:
       'Guests order from their own phone. No downloads, no accounts required — just scan and order.',
   },
-  pricing: {
-    title: 'Pricing',
-    description:
-      'Start free while you set up. Scale when your venue is ready — simple, transparent pricing with no surprise hardware fees.',
-  },
   about: {
     title: 'About Koddly',
     description:

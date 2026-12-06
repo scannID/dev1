@@ -738,7 +738,7 @@ function PropertiesAccounting() {
       {/* KPI row */}
       <div className="admin-metric-grid cols-3">
         <MetricCard label="Collected (all time)" value={short(data.totalCollectedAllTime) + ' UGX'} sub="Total rent payments received" icon={<Building2 size={16} />} color="#f59e0b" />
-        <MetricCard label="This month" value={short(data.collectedThisMonth) + ' UGX'} sub={data.currentPeriod} icon={<Building2 size={16} />} color="#f59e0b" change={mom} />
+        <MetricCard label="This month" value={short(data.collectedThisMonth) + ' UGX'} sub={`Cash received · ${data.currentPeriod}`} icon={<Building2 size={16} />} color="#f59e0b" change={mom} />
         <MetricCard label="Total payments" value={data.totalPayments.toLocaleString()} sub="Completed rent transactions" icon={<Building2 size={16} />} color="#f59e0b" />
       </div>
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pencil, Wrench } from 'lucide-react'
+import { MessageCircleQuestion, Pencil } from 'lucide-react'
 import { rentDashboardApi } from '../api'
 import { CenteredDanceLoader } from './opsShared'
 import type { MaintenanceRequest, PatchMaintenanceRequest } from '../types'
@@ -17,15 +17,28 @@ export function countOpenMaintenance(byProp: Record<string, MaintenanceRequest[]
   )
 }
 
-const COLUMNS: { key: string; label: string; color: string }[] = [
-  { key: 'OPEN', label: 'Open', color: '#d97706' },
-  { key: 'IN_PROGRESS', label: 'In progress', color: '#2563eb' },
-  { key: 'RESOLVED', label: 'Resolved', color: '#059669' },
-  { key: 'CLOSED', label: 'Closed', color: '#6b7280' },
+/** Same orange → blue → green as tenant query progress steps. */
+const STEP_COLORS = {
+  OPEN: '#d97706',
+  IN_PROGRESS: '#2563eb',
+  RESOLVED: '#059669',
+  CLOSED: '#6b7280',
+} as const
+
+const COLUMNS: { key: keyof typeof STEP_COLORS; label: string; color: string }[] = [
+  { key: 'OPEN', label: 'Open', color: STEP_COLORS.OPEN },
+  { key: 'IN_PROGRESS', label: 'In progress', color: STEP_COLORS.IN_PROGRESS },
+  { key: 'RESOLVED', label: 'Resolved', color: STEP_COLORS.RESOLVED },
+  { key: 'CLOSED', label: 'Close & delete', color: STEP_COLORS.CLOSED },
 ]
 const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT']
 const priorityColor = (p?: string) =>
   p === 'URGENT' ? '#dc2626' : p === 'HIGH' ? '#ea580c' : p === 'LOW' ? '#6b7280' : '#2563eb'
+
+function statusStepColor(status: string) {
+  const key = status as keyof typeof STEP_COLORS
+  return STEP_COLORS[key] ?? STEP_COLORS.OPEN
+}
 
 type Card = MaintenanceRequest & { propName: string }
 
@@ -83,7 +96,7 @@ export function MaintenanceTab({
     results.forEach(({ id, items }) => { map[id] = items })
     setByProp(map)
     if (failures.length > 0) {
-      setLoadError(failures[0]?.message ?? 'Could not load maintenance requests')
+      setLoadError(failures[0]?.message ?? 'Could not load queries')
     } else if (!opts?.silent) {
       setLoadError(null)
     }
@@ -94,7 +107,7 @@ export function MaintenanceTab({
     let cancelled = false
     void fetchMaintenance()
 
-    const POLL_MS = 10_000
+    const POLL_MS = 3_000
     const tick = () => {
       if (cancelled || document.hidden) return
       void fetchMaintenance({ silent: true })
@@ -133,17 +146,38 @@ export function MaintenanceTab({
     }))
   }
 
+  function removeRequest(propId: string, requestId: string) {
+    setByProp((prev) => ({
+      ...prev,
+      [propId]: (prev[propId] ?? []).filter((r) => r.id !== requestId),
+    }))
+  }
+
   /** PATCH a card. `optimistic` previews the change immediately and rolls back on failure. */
   async function patchCard(card: MaintenanceRequest, req: PatchMaintenanceRequest, optimistic = false): Promise<boolean> {
     setUpdatingId(card.id)
     setActionError(null)
-    if (optimistic) replaceRequest(card.propertyId, { ...card, ...(req.status ? { status: req.status } : {}) })
+    const closing = req.status?.toUpperCase() === 'CLOSED'
+    if (optimistic) {
+      if (closing) removeRequest(card.propertyId, card.id)
+      else replaceRequest(card.propertyId, { ...card, ...(req.status ? { status: req.status } : {}) })
+    }
     try {
       const updated = await rentDashboardApi.patchMaintenance(card.propertyId, card.id, req)
-      replaceRequest(card.propertyId, updated)
+      if (updated.status === 'CLOSED' || closing) removeRequest(card.propertyId, card.id)
+      else replaceRequest(card.propertyId, updated)
       return true
     } catch (err) {
-      if (optimistic) replaceRequest(card.propertyId, card)
+      if (optimistic) {
+        // Restore the card if we optimistically removed / mutated it.
+        setByProp((prev) => {
+          const list = prev[card.propertyId] ?? []
+          if (list.some((r) => r.id === card.id)) {
+            return { ...prev, [card.propertyId]: list.map((r) => (r.id === card.id ? card : r)) }
+          }
+          return { ...prev, [card.propertyId]: [card, ...list] }
+        })
+      }
       setActionError(err instanceof Error ? err.message : 'Could not update request')
       return false
     } finally {
@@ -161,17 +195,17 @@ export function MaintenanceTab({
   }
 
   if (loading) return (
-    <CenteredDanceLoader label="Loading maintenance requests…" size={100} />
+    <CenteredDanceLoader label="Loading queries…" size={100} />
   )
 
   const totalRequests = Object.values(byProp).reduce((n, list) => n + list.length, 0)
   if (totalRequests === 0) {
     return (
       <div className="overflow-hidden rounded-xl border border-border bg-card" style={{ padding: '60px 20px', textAlign: 'center' }}>
-        <Wrench size={32} style={{ opacity: 0.2, display: 'block', margin: '0 auto 12px' }} />
-        <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>No requests yet</p>
+        <MessageCircleQuestion size={32} style={{ opacity: 0.2, display: 'block', margin: '0 auto 12px' }} />
+        <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700 }}>No queries yet</p>
         <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-foreground)' }}>
-          {loadError ?? 'New tenant requests appear here automatically.'}
+          {loadError ?? 'New tenant queries appear here automatically.'}
         </p>
       </div>
     )
@@ -212,7 +246,9 @@ export function MaintenanceTab({
               </div>
               <div style={{ display: 'grid', gap: 8, padding: 10 }}>
                 {cards.length === 0 && (
-                  <p style={{ margin: '12px 0', textAlign: 'center', fontSize: 12, color: 'var(--muted-foreground)' }}>Drop a card here</p>
+                  <p style={{ margin: '12px 0', textAlign: 'center', fontSize: 12, color: 'var(--muted-foreground)' }}>
+                    {col.key === 'CLOSED' ? 'Drop here to delete' : 'Drop a card here'}
+                  </p>
                 )}
                 {cards.map((c) => (
                   <KanbanCard
@@ -225,8 +261,8 @@ export function MaintenanceTab({
                     onDragEnd={() => { setDraggingId(null); setOverCol(null) }}
                     onStatus={(status) => void patchCard(c, { status }, true)}
                     onEdit={() => setEditingId(editingId === c.id ? null : c.id)}
-                    onSave={async (priority, assigneeName) => {
-                      const ok = await patchCard(c, { priority, assigneeName })
+                    onSave={async (priority, assigneeName, assigneePhone) => {
+                      const ok = await patchCard(c, { priority, assigneeName, assigneePhone })
                       if (ok) setEditingId(null)
                     }}
                   />
@@ -259,21 +295,29 @@ function KanbanCard({
   onDragEnd: () => void
   onStatus: (status: string) => void
   onEdit: () => void
-  onSave: (priority: string, assigneeName: string) => Promise<void>
+  onSave: (priority: string, assigneeName: string, assigneePhone: string) => Promise<void>
 }) {
   const [priority, setPriority] = useState(card.priority || 'NORMAL')
   const [assignee, setAssignee] = useState(card.assigneeName ?? '')
+  const [assigneePhone, setAssigneePhone] = useState(card.assigneePhone ?? '')
 
   // Re-seed the draft whenever the editor is (re)opened.
   useEffect(() => {
     if (editing) {
       setPriority(card.priority || 'NORMAL')
       setAssignee(card.assigneeName ?? '')
+      setAssigneePhone(card.assigneePhone ?? '')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing])
 
   const pc = priorityColor(card.priority)
+  const stepColor = statusStepColor(card.status)
+  const stepLabel =
+    card.status === 'IN_PROGRESS' ? 'Working'
+      : card.status === 'RESOLVED' ? 'Done'
+        : card.status === 'CLOSED' ? 'Closed'
+          : 'Submitted'
 
   return (
     <div
@@ -281,17 +325,31 @@ function KanbanCard({
       onDragStart={(e) => { e.dataTransfer.setData('text/plain', card.id); e.dataTransfer.effectAllowed = 'move'; onDragStart() }}
       onDragEnd={onDragEnd}
       style={{
-        border: '1px solid var(--border)',
-        borderLeft: `3px solid ${pc}`,
+        border: `1px solid color-mix(in srgb, ${stepColor} 28%, var(--border))`,
+        borderLeft: `4px solid ${stepColor}`,
         borderRadius: 9,
-        background: 'var(--card)',
+        background: `color-mix(in srgb, ${stepColor} 8%, var(--card))`,
         padding: '10px 12px',
         opacity: dragging ? 0.4 : busy ? 0.7 : 1,
         cursor: editing ? 'default' : 'grab',
+        transition: 'background 0.2s, border-color 0.2s',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <p style={{ margin: 0, flex: 1, fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>{card.title}</p>
+        <span
+          style={{
+            fontSize: 10,
+            fontWeight: 700,
+            color: stepColor,
+            background: `color-mix(in srgb, ${stepColor} 16%, transparent)`,
+            borderRadius: 999,
+            padding: '3px 8px',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {stepLabel}
+        </span>
         <button type="button" onClick={onEdit} aria-label="Edit priority and assignee" title="Edit priority & assignee" style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer', color: 'var(--muted-foreground)' }}>
           <Pencil size={13} />
         </button>
@@ -309,7 +367,9 @@ function KanbanCard({
           {card.priority || 'NORMAL'}
         </span>
         <span style={{ fontSize: 11, color: card.assigneeName ? 'var(--foreground)' : 'var(--muted-foreground)' }}>
-          {card.assigneeName ? `→ ${card.assigneeName}` : 'Unassigned'}
+          {card.assigneeName
+            ? `→ ${card.assigneeName}${card.assigneePhone ? ` · ${card.assigneePhone}` : ''}`
+            : 'Unassigned'}
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted-foreground)' }}>{fmtDate(card.submittedAt, false)}</span>
       </div>
@@ -324,7 +384,17 @@ function KanbanCard({
             value={assignee}
             onChange={(e) => setAssignee(e.target.value)}
             maxLength={255}
-            placeholder="Assignee (e.g. plumber name)"
+            placeholder="Team member name"
+            style={{ ...fieldInputStyle, fontSize: 13, padding: '7px 10px' }}
+            disabled={busy}
+          />
+          <input
+            className="scanny-input"
+            value={assigneePhone}
+            onChange={(e) => setAssigneePhone(e.target.value)}
+            maxLength={32}
+            placeholder="Contact phone (shown to tenant)"
+            inputMode="tel"
             style={{ ...fieldInputStyle, fontSize: 13, padding: '7px 10px' }}
             disabled={busy}
           />
@@ -333,7 +403,7 @@ function KanbanCard({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void onSave(priority, assignee.trim())}
+              onClick={() => void onSave(priority, assignee.trim(), assigneePhone.trim())}
               style={{ ...smallBtnStyle, flex: 1, padding: '6px 8px', background: 'var(--primary)', color: 'var(--primary-foreground)', borderColor: 'var(--primary)', fontWeight: 700 }}
             >
               {busy ? 'Saving…' : 'Save'}

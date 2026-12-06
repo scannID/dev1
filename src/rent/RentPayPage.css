@@ -119,15 +119,16 @@ html.cm-app .rp-page {
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, #e86a17 28%, var(--rp-border));
+  border: 1px solid var(--rp-border);
   background: var(--rp-card);
-  color: #e86a17;
+  color: var(--rp-text);
   border-radius: 999px;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
 .rp-icon-btn.active {
@@ -198,6 +199,8 @@ html.cm-app .rp-page {
 
 .rp-pay-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .rp-pay-btn.danger   { background: var(--rp-red); }
+.rp-pay-btn.orange   { background: #e86a17; }
+.rp-pay-btn.orange:hover:not(:disabled) { background: #d45f12; }
 
 /* ── Form fields ────────────────────────────────────────────────────────── */
 
@@ -593,52 +596,249 @@ html.cm-app .rp-page {
 
 /* ── Maintenance ────────────────────────────────────────────────────────── */
 
-.rp-maint-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 0;
+.rp-maint-card {
+  padding: 14px 0;
   border-bottom: 1px solid var(--rp-border);
 }
 
-.rp-maint-row:last-child {
+.rp-maint-card:last-child {
   border-bottom: none;
+  padding-bottom: 0;
 }
 
-.rp-maint-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-top: 6px;
-  flex-shrink: 0;
+.rp-maint-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
-
-.rp-maint-dot.open     { background: var(--rp-amber); }
-.rp-maint-dot.submitted{ background: var(--rp-blue); }
-.rp-maint-dot.resolved { background: var(--rp-green); }
 
 .rp-maint-body { flex: 1; min-width: 0; }
 
 .rp-maint-title {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 4px;
   color: var(--rp-text);
+  line-height: 1.3;
 }
 
 .rp-maint-desc {
   font-size: 12px;
   color: var(--rp-muted);
   margin: 0;
-  white-space: nowrap;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.rp-maint-card-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rp-maint-status-pill {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.rp-maint-status-pill.step-0 {
+  color: #92400e;
+  background: color-mix(in srgb, #d97706 16%, transparent);
+}
+
+.rp-maint-status-pill.step-1 {
+  color: #1d4ed8;
+  background: color-mix(in srgb, #2563eb 14%, transparent);
+}
+
+.rp-maint-status-pill.step-2 {
+  color: #047857;
+  background: color-mix(in srgb, #059669 14%, transparent);
 }
 
 .rp-maint-date {
   font-size: 10px;
-  color: #d1d5db;
-  flex-shrink: 0;
+  color: var(--rp-muted);
+}
+
+.rp-maint-track {
+  position: relative;
+  margin-top: 16px;
+  padding-top: 2px;
+}
+
+.rp-maint-track-bar {
+  position: absolute;
+  top: 13px;
+  left: 12%;
+  height: 3px;
+  max-width: 76%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #d97706, #2563eb, #059669);
+  transition: width 0.35s ease;
+  z-index: 0;
+}
+
+.rp-maint-track::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 12%;
+  width: 76%;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--rp-border);
+  z-index: 0;
+}
+
+.rp-maint-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  position: relative;
+  z-index: 1;
+}
+
+.rp-maint-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  min-width: 0;
+}
+
+.rp-maint-step-node {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--rp-card, #fff);
+  border: 2px solid var(--rp-border);
+  color: var(--rp-muted);
+  box-shadow: 0 0 0 4px var(--rp-card, #fff);
+}
+
+.rp-maint-step.step-0.done .rp-maint-step-node,
+.rp-maint-step.step-0.current .rp-maint-step-node {
+  border-color: #d97706;
+  background: #d97706;
+  color: #fff;
+}
+
+.rp-maint-step.step-1.done .rp-maint-step-node,
+.rp-maint-step.step-1.current .rp-maint-step-node {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.rp-maint-step.step-2.done .rp-maint-step-node,
+.rp-maint-step.step-2.current .rp-maint-step-node {
+  border-color: #059669;
+  background: #059669;
+  color: #fff;
+}
+
+.rp-maint-step.step-0.current .rp-maint-step-node {
+  box-shadow:
+    0 0 0 4px var(--rp-card, #fff),
+    0 0 0 7px color-mix(in srgb, #d97706 28%, transparent);
+}
+
+.rp-maint-step.step-1.current .rp-maint-step-node {
+  box-shadow:
+    0 0 0 4px var(--rp-card, #fff),
+    0 0 0 7px color-mix(in srgb, #2563eb 28%, transparent);
+}
+
+.rp-maint-step.step-2.current .rp-maint-step-node {
+  box-shadow:
+    0 0 0 4px var(--rp-card, #fff),
+    0 0 0 7px color-mix(in srgb, #059669 28%, transparent);
+}
+
+.rp-maint-step-label {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--rp-muted);
+  line-height: 1.2;
+}
+
+.rp-maint-step.done .rp-maint-step-label,
+.rp-maint-step.current .rp-maint-step-label {
+  color: var(--rp-text);
+  font-weight: 750;
+}
+
+.rp-maint-assignee {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rp-text) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rp-text) 8%, transparent);
+  display: grid;
+  gap: 6px;
+}
+
+.rp-maint-assignee.assigned {
+  background: color-mix(in srgb, #e86a17 8%, transparent);
+  border-color: color-mix(in srgb, #e86a17 22%, transparent);
+}
+
+.rp-maint-assignee-k {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rp-muted);
+}
+
+.rp-maint-assignee-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--rp-text);
+}
+
+.rp-maint-assignee strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--rp-text);
+}
+
+.rp-maint-assignee-wait {
+  margin: 0;
+  font-size: 13px;
+  color: var(--rp-muted);
+  line-height: 1.4;
+}
+
+.rp-maint-assignee-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--rp-orange, #e86a17);
+  text-decoration: none;
+  margin-top: 2px;
 }
 
 /* ── Section heading ────────────────────────────────────────────────────── */

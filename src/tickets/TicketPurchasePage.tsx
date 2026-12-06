@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { publicTicketsApi } from '../api/services'
 import type { TicketEventInfo, QueueStatusResponse, WaitlistJoinResponse, TicketPurchaseResponse } from '../api/types'
-import { KodteMark } from '../customer/KodteMark'
+import { KoddlyMark } from '../customer/KoddlyMark'
 import { MusicInstrumentLoader } from './MusicInstrumentLoader'
 import './TicketCustomer.css'
 import { usePageMeta } from '../hooks/usePageMeta'
@@ -361,7 +361,7 @@ export default function TicketPurchasePage({ masterQrToken }: Props) {
       <div className="tk-shell">
         <header className="tk-topbar">
           <div className="tk-brand">
-            <KodteMark size={28} />
+            <KoddlyMark size={28} />
             <div>
               <strong>Koddly</strong>
               <span>{event.host?.trim() || 'Hosted event'}</span>
@@ -388,7 +388,7 @@ export default function TicketPurchasePage({ masterQrToken }: Props) {
       <div className="tk-shell">
         <header className="tk-topbar">
           <div className="tk-brand">
-            <KodteMark size={28} />
+            <KoddlyMark size={28} />
             <div>
               <strong>Koddly</strong>
               <span>{event.host?.trim() || 'Hosted event'}</span>
@@ -418,7 +418,7 @@ export default function TicketPurchasePage({ masterQrToken }: Props) {
       <div className="tk-shell">
         <header className="tk-topbar">
           <div className="tk-brand">
-            <KodteMark size={28} />
+            <KoddlyMark size={28} />
             <div>
               <strong>Koddly</strong>
               <span>{event.host?.trim() || event.eventName}</span>
@@ -440,7 +440,7 @@ export default function TicketPurchasePage({ masterQrToken }: Props) {
     <div className="tk-shell">
       <header className="tk-topbar">
         <div className="tk-brand">
-          <KodteMark size={28} />
+          <KoddlyMark size={28} />
           <div>
             <strong>Koddly</strong>
             <span>{event.host?.trim() || 'Hosted event'}</span>

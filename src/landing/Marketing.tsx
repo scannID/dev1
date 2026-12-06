@@ -340,7 +340,7 @@ export function Manifest() {
           display: 'flex',
           width: 'max-content',
           animation:
-            'kodteManifest 32s linear infinite',
+            'koddlyManifest 32s linear infinite',
         }}
       >
         {loop.map((v, i) => (
@@ -535,7 +535,7 @@ export function PhotoStrip() {
 export function GetStartedButton({ onClick }: { onClick?: () => void }) {
   return (
     <button
-      className="kodte-stamp-btn"
+      className="koddly-stamp-btn"
       style={{
         background: 'transparent',
         border: `2.5px solid ${C.stamp}`,

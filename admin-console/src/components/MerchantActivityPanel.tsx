@@ -460,7 +460,7 @@ export function MerchantActivityPanel({
       <SheetContent
         side="right"
         className="flex flex-col gap-0 p-0"
-        style={{ width: '100%', maxWidth: 640 }}
+        style={{ width: '100%', maxWidth: 'min(640px, calc(100vw - 2rem))' }}
       >
         {/* Header */}
         <SheetHeader style={{ borderBottom: '1px solid var(--border)', padding: '16px 20px 14px' }}>

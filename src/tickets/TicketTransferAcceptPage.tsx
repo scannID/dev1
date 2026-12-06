@@ -14,7 +14,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { publicTicketsApi } from '../api/services'
 import type { TransferInfoResponse } from '../api/types'
-import { KodteMark } from '../customer/KodteMark'
+import { KoddlyMark } from '../customer/KoddlyMark'
 import { MusicInstrumentLoader } from './MusicInstrumentLoader'
 import { MoMoPhoneInput } from '../components/MoMoPhoneInput'
 import '../components/MoMoPhoneInput.css'
@@ -182,7 +182,7 @@ export default function TicketTransferAcceptPage({ transferToken }: Props) {
     <div className="tk-shell">
       <header className="tk-topbar">
         <div className="tk-brand">
-          <KodteMark size={28} />
+          <KoddlyMark size={28} />
           <div>
             <strong>Koddly</strong>
             <span>Ticket transfer</span>

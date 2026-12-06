@@ -408,7 +408,7 @@ export default function AdminsPage() {
 
       {/* ── Invite sheet ── */}
       <Sheet open={inviteOpen} onOpenChange={setInviteOpen}>
-        <SheetContent side="right" className="w-full max-w-md flex flex-col gap-0 p-0">
+        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
           <SheetHeader className="border-b px-6 py-4">
             <SheetTitle>Invite Admin</SheetTitle>
             <SheetDescription>
@@ -457,7 +457,7 @@ export default function AdminsPage() {
 
       {/* ── Edit permissions sheet ── */}
       <Sheet open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <SheetContent side="right" className="w-full max-w-md flex flex-col gap-0 p-0">
+        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
           <SheetHeader className="border-b px-6 py-4">
             <SheetTitle>Edit Permissions</SheetTitle>
             <SheetDescription>
@@ -474,7 +474,7 @@ export default function AdminsPage() {
             />
           </div>
 
-          <SheetFooter className="border-t px-6 py-4 flex justify-end gap-2">
+          <SheetFooter className="border-t px-6 py-4 flex flex-row justify-end gap-2">
             <Button variant="outline" onClick={() => setEditTarget(null)} disabled={saving}>
               Cancel
             </Button>
