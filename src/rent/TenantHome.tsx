@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CreditCard, ChevronLeft, ChevronRight, Check } from 'lucide-react'
+import { CreditCard, ChevronLeft, ChevronRight, Check, Inbox } from 'lucide-react'
 import type { TenantPayContext } from './types'
 import './TenantHome.css'
 
@@ -18,6 +18,53 @@ const money = (n: number, c: string) => `${n.toLocaleString()} ${c}`
 
 function monthsBetween(a: Date, b: Date) {
   return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth())
+}
+
+/** Inbox body for a notice to vacate. Only mount when a notice exists. */
+export function NoticeInbox({ ctx: rawCtx }: { ctx: TenantPayContext }) {
+  const ctx = rawCtx as Ctx
+  if (!ctx.noticeEffectiveDate) return null
+
+  const today = startOfDay(new Date())
+  const noticeDate = startOfDay(new Date(ctx.noticeEffectiveDate))
+  const daysLeft = diffDays(today, noticeDate)
+  const moveOut = fmt(noticeDate, { day: 'numeric', month: 'long', year: 'numeric' })
+  const timing =
+    daysLeft > 0
+      ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} from now`
+      : daysLeft === 0
+        ? 'today'
+        : 'passed'
+
+  return (
+    <section className="th-inbox" aria-label="Notice to vacate">
+      <article className="th-inbox-item">
+        <div className="th-inbox-item-head">
+          <span className="th-inbox-mark" aria-hidden>
+            <Inbox size={16} />
+          </span>
+          <div>
+            <strong>Notice to vacate</strong>
+            {ctx.noticeGivenAt && (
+              <small>
+                Issued {fmt(new Date(ctx.noticeGivenAt), { day: 'numeric', month: 'short', year: 'numeric' })}
+              </small>
+            )}
+          </div>
+        </div>
+        <p>
+          Move-out date: <b>{moveOut}</b>
+          {timing ? ` (${timing})` : ''}.
+        </p>
+        {ctx.noticeReason?.trim() && (
+          <p className="th-inbox-reason">
+            <span>Reason</span>
+            {ctx.noticeReason.trim()}
+          </p>
+        )}
+      </article>
+    </section>
+  )
 }
 
 export default function TenantHome({
@@ -82,14 +129,56 @@ export default function TenantHome({
       : null)
     ?? ((ctx.prepaidMonths ?? 0) > 0 ? ctx.prepaidMonths! : null)
   const monthsForTotal = termMonths ?? 1
-  // Security deposit only folds into total when it was actually added / recorded.
-  const recordedDeposit =
-    ctx.depositAmount != null && ctx.depositAmount > 0 ? ctx.depositAmount : null
-  const depositIncluded = recordedDeposit != null || ctx.securityDepositReceived === true
-  const depositAmount = recordedDeposit ?? (depositIncluded && totalRent > 0 ? totalRent : null)
+  // Security deposit = one month of rent from the months paid (not a separate unit.depositAmount).
+  const depositIncluded = ctx.securityDepositReceived === true
+  const depositSummary = ctx.depositSummary ?? null
+  const depositAmount =
+    depositSummary?.received && depositSummary.received > 0
+      ? depositSummary.received
+      : depositIncluded && totalRent > 0
+        ? totalRent
+        : (ctx.depositAmount ?? null)
+  const showDeposit = depositIncluded || (depositSummary != null && depositSummary.received > 0)
   const rentTimesMonths = totalRent > 0 ? totalRent * monthsForTotal : 0
   const grandTotal =
-    rentTimesMonths + (depositIncluded && depositAmount != null ? depositAmount : 0)
+    rentTimesMonths + (showDeposit && depositAmount != null ? depositAmount : 0)
+
+  const depositStatus = depositSummary?.status ?? (depositIncluded ? 'HELD' : 'NONE')
+  const depositEvents = depositSummary?.events ?? []
+  const refundEvents = depositEvents.filter((e) => e.entryType === 'REFUND')
+  const deductionEvents = depositEvents.filter((e) => e.entryType === 'DEDUCTION')
+  const latestRefund = refundEvents[0] ?? null
+
+  function depositStatusHint() {
+    if (depositStatus === 'REFUNDED') {
+      const when = latestRefund?.createdAt
+        ? fmt(new Date(latestRefund.createdAt), { day: 'numeric', month: 'short', year: 'numeric' })
+        : null
+      const note = latestRefund?.note?.trim()
+      return [
+        when ? `Fully refunded on ${when}` : 'Fully refunded',
+        note || null,
+      ].filter(Boolean).join(' · ')
+    }
+    if (depositStatus === 'PARTIAL') {
+      const parts = [
+        depositSummary && depositSummary.refunded > 0
+          ? `${money(depositSummary.refunded, ctx.currency)} refunded`
+          : null,
+        depositSummary && depositSummary.deducted > 0
+          ? `${money(depositSummary.deducted, ctx.currency)} deducted`
+          : null,
+        depositSummary && depositSummary.held > 0
+          ? `${money(depositSummary.held, ctx.currency)} still held`
+          : null,
+      ].filter(Boolean)
+      return parts.join(' · ') || 'Partially settled'
+    }
+    if (depositStatus === 'HELD') {
+      return 'Held · refunded when you vacate, minus damage'
+    }
+    return '1 month · refunded on vacate, minus damage'
+  }
 
   const lateFeeType = (ctx.lateFeeType || 'NONE').toUpperCase()
   const hasLateFee = lateFeeType === 'FLAT' || lateFeeType === 'PERCENT'
@@ -244,8 +333,42 @@ export default function TenantHome({
           )}
           {termMonths != null && (
             <div className="th-hero-meta-row">
-              <span>Months</span>
+              <span>{depositIncluded ? 'Rent months' : 'Months'}</span>
               <strong>{termMonths}</strong>
+            </div>
+          )}
+          {showDeposit && depositAmount != null && (
+            <div className="th-hero-meta-row">
+              <span>
+                Security deposit
+                <em>{depositStatusHint()}</em>
+              </span>
+              <strong>
+                {depositStatus === 'REFUNDED'
+                  ? money(depositSummary?.refunded ?? depositAmount, ctx.currency)
+                  : depositStatus === 'PARTIAL' && depositSummary
+                    ? money(depositSummary.held, ctx.currency)
+                    : money(depositAmount, ctx.currency)}
+              </strong>
+            </div>
+          )}
+          {showDeposit && (refundEvents.length > 0 || deductionEvents.length > 0) && (
+            <div className="th-deposit-ledger" aria-label="Security deposit history">
+              {[...refundEvents, ...deductionEvents]
+                .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                .slice(0, 6)
+                .map((e, i) => (
+                  <div key={`${e.entryType}-${e.createdAt}-${i}`} className="th-deposit-ledger-row">
+                    <span>
+                      {e.entryType === 'REFUND' ? 'Refunded' : 'Deducted'}
+                      {e.createdAt
+                        ? ` · ${fmt(new Date(e.createdAt), { day: 'numeric', month: 'short', year: 'numeric' })}`
+                        : ''}
+                      {e.note?.trim() ? ` · ${e.note.trim()}` : ''}
+                    </span>
+                    <strong>{money(e.amount, ctx.currency)}</strong>
+                  </div>
+                ))}
             </div>
           )}
           {grandTotal > 0 && (
@@ -253,8 +376,8 @@ export default function TenantHome({
               <span>
                 Total
                 <em>
-                  {money(totalRent, ctx.currency)} × {monthsForTotal}
-                  {depositIncluded ? ' + security deposit' : ''}
+                  {money(totalRent, ctx.currency)} × {monthsForTotal} rent
+                  {showDeposit ? ' + deposit' : ''}
                 </em>
               </span>
               <strong>{money(grandTotal, ctx.currency)}</strong>

@@ -14,6 +14,7 @@ import com.scanny.model.enums.RentPaymentStatus;
 import com.scanny.payment.PaymentContext;
 import com.scanny.payment.service.PaymentGatewayService;
 import com.scanny.repository.RentChargeRepository;
+import com.scanny.repository.RentDepositLedgerRepository;
 import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentPropertyRepository;
 import com.scanny.repository.RentTenantRepository;
@@ -60,6 +61,7 @@ public class RentPaymentService {
     private final RentUnitRepository unitRepository;
     private final RentTenantRepository tenantRepository;
     private final RentPropertyRepository propertyRepository;
+    private final RentDepositLedgerRepository depositLedgerRepository;
     private final RentPropertyService propertyService;
     private final RentChargeService chargeService;
     private final LeaseService leaseService;
@@ -77,6 +79,7 @@ public class RentPaymentService {
             RentUnitRepository unitRepository,
             RentTenantRepository tenantRepository,
             RentPropertyRepository propertyRepository,
+            RentDepositLedgerRepository depositLedgerRepository,
             RentPropertyService propertyService,
             RentChargeService chargeService,
             LeaseService leaseService,
@@ -89,6 +92,7 @@ public class RentPaymentService {
         this.unitRepository             = unitRepository;
         this.tenantRepository           = tenantRepository;
         this.propertyRepository = propertyRepository;
+        this.depositLedgerRepository = depositLedgerRepository;
         this.propertyService = propertyService;
         this.chargeService = chargeService;
         this.leaseService = leaseService;
@@ -193,6 +197,7 @@ public class RentPaymentService {
         List<RentDtos.CoveredPeriod> covered = leaseService.coveredPeriodsForTenant(tenant.getId());
         Integer prepaidMonths = leaseOpt.map(l -> l.getPrepaidMonths()).orElse(0);
         Boolean depositReceived = leaseOpt.map(l -> l.isSecurityDepositReceived()).orElse(false);
+        RentDtos.TenantDepositSummary depositSummary = buildDepositSummary(unit.getId());
 
         return new RentDtos.TenantPayContext(
                 "tenant",
@@ -204,7 +209,13 @@ public class RentPaymentService {
                 computeDaysRemaining(due, prop.getTimezone(), unit.getGracePeriodDays()),
                 status,
                 tenancyStart, leaseEndDate, leaseTermMonths, monthNumber, leaseDaysRemaining,
-                prepaidMonths, depositReceived, unit.getDepositAmount(),
+                leaseOpt.map(l -> l.getNoticeGivenAt()).orElse(null),
+                leaseOpt.map(l -> l.getNoticeEffectiveDate()).orElse(null),
+                leaseOpt.map(l -> l.getNoticeReason()).orElse(null),
+                // Deposit is one month of rent held from months paid — not unit.depositAmount (legacy 2×).
+                prepaidMonths, depositReceived,
+                Boolean.TRUE.equals(depositReceived) ? unit.getMonthlyAmount() : unit.getDepositAmount(),
+                depositSummary,
                 prop.getLateFeeType(), prop.getLateFeeAmount(),
                 prop.getGracePeriodDays(), prop.getOverdueAfterDays(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
@@ -273,6 +284,7 @@ public class RentPaymentService {
                 : List.of();
         Integer prepaidMonths = leaseOpt.map(l -> l.getPrepaidMonths()).orElse(tenant != null ? 0 : null);
         Boolean depositReceived = leaseOpt.map(l -> l.isSecurityDepositReceived()).orElse(tenant != null ? false : null);
+        RentDtos.TenantDepositSummary depositSummary = buildDepositSummary(unit.getId());
 
         return new RentDtos.TenantPayContext(
                 "unit",
@@ -287,7 +299,13 @@ public class RentPaymentService {
                         : null,
                 status,
                 tenancyStart, leaseEndDate, leaseTermMonths, monthNumber, leaseDaysRemaining,
-                prepaidMonths, depositReceived, unit.getDepositAmount(),
+                leaseOpt.map(l -> l.getNoticeGivenAt()).orElse(null),
+                leaseOpt.map(l -> l.getNoticeEffectiveDate()).orElse(null),
+                leaseOpt.map(l -> l.getNoticeReason()).orElse(null),
+                // Deposit is one month of rent held from months paid — not unit.depositAmount (legacy 2×).
+                prepaidMonths, depositReceived,
+                Boolean.TRUE.equals(depositReceived) ? unit.getMonthlyAmount() : unit.getDepositAmount(),
+                depositSummary,
                 prop.getLateFeeType(), prop.getLateFeeAmount(),
                 prop.getGracePeriodDays(), prop.getOverdueAfterDays(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
@@ -316,10 +334,43 @@ public class RentPaymentService {
                 currentPeriod(), null, null, null,
                 null, null, null, null, null, null,
                 null, null, null,
+                null, null, null,
+                null,
                 prop.getLateFeeType(), prop.getLateFeeAmount(),
                 prop.getGracePeriodDays(), prop.getOverdueAfterDays(),
                 prop.isPartialPaymentAllowed(), prop.getMinPaymentAmount(),
                 List.of(), List.of(), options);
+    }
+
+    /** Live deposit ledger for tenant/unit pay pages (no manager identity exposed). */
+    private RentDtos.TenantDepositSummary buildDepositSummary(String unitId) {
+        if (unitId == null || unitId.isBlank()) return null;
+        long received = depositLedgerRepository.sumByUnitIdAndEntryType(unitId, "RECEIVED");
+        long refunded = depositLedgerRepository.sumByUnitIdAndEntryType(unitId, "REFUND");
+        long deducted = depositLedgerRepository.sumByUnitIdAndEntryType(unitId, "DEDUCTION");
+        long held = depositLedgerRepository.sumHeldByUnitId(unitId);
+        if (received <= 0 && refunded <= 0 && deducted <= 0) {
+            return null;
+        }
+        String status;
+        if (held <= 0 && refunded > 0) {
+            status = "REFUNDED";
+        } else if (held > 0 && (refunded > 0 || deducted > 0) && held < received) {
+            status = "PARTIAL";
+        } else if (held > 0) {
+            status = "HELD";
+        } else {
+            status = "NONE";
+        }
+        List<RentDtos.TenantDepositEvent> events = depositLedgerRepository
+                .findByUnitIdOrderByCreatedAtDesc(unitId).stream()
+                .map(e -> new RentDtos.TenantDepositEvent(
+                        e.getEntryType(),
+                        e.getAmount(),
+                        e.getNote(),
+                        e.getCreatedAt()))
+                .toList();
+        return new RentDtos.TenantDepositSummary(held, received, refunded, deducted, status, events);
     }
 
     // ── Initiate payment ──────────────────────────────────────────────────────

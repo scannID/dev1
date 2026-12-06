@@ -1,5 +1,6 @@
 package com.scanny.controller;
 
+import com.scanny.dto.PropertyBroadcastDtos;
 import com.scanny.dto.RentDtos;
 import com.scanny.entity.RentAccount;
 import com.scanny.entity.RentCharge;
@@ -10,9 +11,11 @@ import com.scanny.model.enums.RentChargeStatus;
 import com.scanny.repository.RentChargeRepository;
 import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentUnitRepository;
-import com.scanny.service.RentAccountService;
-import com.scanny.service.RentChargeService;
 import com.scanny.service.LeaseService;
+import com.scanny.service.PropertyBroadcastService;
+import com.scanny.service.RentAccountService;
+import com.scanny.service.RentAccountingService;
+import com.scanny.service.RentChargeService;
 import com.scanny.service.RentMaintenanceService;
 import com.scanny.service.RentOpsService;
 import com.scanny.service.RentPropertyService;
@@ -81,6 +84,8 @@ public class RentDashboardController {
     private final RentMaintenanceService maintenanceService;
     private final RentReportService reportService;
     private final RentOpsService opsService;
+    private final PropertyBroadcastService broadcastService;
+    private final RentAccountingService accountingService;
 
     @Value("${scanny.customer-url}")
     private String customerUrl;
@@ -96,7 +101,9 @@ public class RentDashboardController {
             RentQrService rentQrService,
             RentMaintenanceService maintenanceService,
             RentReportService reportService,
-            RentOpsService opsService) {
+            RentOpsService opsService,
+            PropertyBroadcastService broadcastService,
+            RentAccountingService accountingService) {
         this.accountService = accountService;
         this.propertyService = propertyService;
         this.chargeService = chargeService;
@@ -108,6 +115,8 @@ public class RentDashboardController {
         this.maintenanceService = maintenanceService;
         this.reportService = reportService;
         this.opsService = opsService;
+        this.broadcastService = broadcastService;
+        this.accountingService = accountingService;
     }
 
     // ── Auth resolution ───────────────────────────────────────────────────────
@@ -257,12 +266,12 @@ public class RentDashboardController {
 
     @PostMapping("/properties/{propertyId}/access")
     @ResponseStatus(HttpStatus.CREATED)
-    public void grantAccess(
+    public RentDtos.PropertyAccessResponse grantAccess(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
             @PathVariable String propertyId,
             @Valid @RequestBody RentDtos.GrantAccessRequest request) {
-        propertyService.grantAccessByEmail(resolveAccount(jwt, accessKey), propertyId, request);
+        return propertyService.grantAccessByEmail(resolveAccount(jwt, accessKey), propertyId, request);
     }
 
     @GetMapping("/properties/{propertyId}/access")
@@ -504,11 +513,13 @@ public class RentDashboardController {
             @org.springframework.web.bind.annotation.RequestBody RentDtos.UpdateMaintenanceStatusRequest req) {
         resolveAccount(jwt, accessKey);
         if ((req.status() == null || req.status().isBlank())
-                && req.priority() == null && req.assigneeName() == null && req.boardOrder() == null) {
+                && req.priority() == null && req.assigneeName() == null
+                && req.assigneePhone() == null && req.boardOrder() == null) {
             throw new ApiException(400, "Status is required");
         }
         return maintenanceService.update(
-                propertyId, requestId, req.status(), req.priority(), req.assigneeName(), req.boardOrder());
+                propertyId, requestId, req.status(), req.priority(),
+                req.assigneeName(), req.assigneePhone(), req.boardOrder());
     }
 
     /**
@@ -525,7 +536,82 @@ public class RentDashboardController {
         RentAccount account = resolveAccount(jwt, accessKey);
         propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
         return maintenanceService.update(
-                propertyId, requestId, req.status(), req.priority(), req.assigneeName(), req.boardOrder());
+                propertyId, requestId, req.status(), req.priority(),
+                req.assigneeName(), req.assigneePhone(), req.boardOrder());
+    }
+
+    // ── Tenant broadcasts ─────────────────────────────────────────────────────
+
+    /**
+     * Create a broadcast to tenants for a property (in-app / WhatsApp / email).
+     * Targets ALL, OVERDUE, or specific UNIT_IDS.
+     */
+    @PostMapping("/properties/{propertyId}/broadcasts")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PropertyBroadcastDtos.BroadcastResponse createBroadcast(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody PropertyBroadcastDtos.CreateBroadcastRequest request) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
+        String createdBy = account.getEmail() != null ? account.getEmail() : account.getId();
+        return broadcastService.createBroadcast(propertyId, request, createdBy);
+    }
+
+    /** List broadcasts sent for a property (newest first). */
+    @GetMapping("/properties/{propertyId}/broadcasts")
+    public PropertyBroadcastDtos.BroadcastListResponse listBroadcasts(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireAnyAccess(account, propertyService.requireProperty(propertyId));
+        return broadcastService.listBroadcasts(propertyId);
+    }
+
+    @GetMapping("/properties/{propertyId}/broadcasts/{broadcastId}")
+    public PropertyBroadcastDtos.BroadcastResponse getBroadcast(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String broadcastId) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireAnyAccess(account, propertyService.requireProperty(propertyId));
+        return broadcastService.getBroadcast(broadcastId);
+    }
+
+    @GetMapping("/properties/{propertyId}/broadcasts/{broadcastId}/receipts")
+    public PropertyBroadcastDtos.BroadcastReceiptsResponse getBroadcastReceipts(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String broadcastId) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireAnyAccess(account, propertyService.requireProperty(propertyId));
+        return broadcastService.getBroadcastReceipts(broadcastId);
+    }
+
+    @GetMapping("/properties/{propertyId}/broadcasts-stats")
+    public PropertyBroadcastDtos.BroadcastStatsResponse getBroadcastStats(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireAnyAccess(account, propertyService.requireProperty(propertyId));
+        return broadcastService.getBroadcastStats(propertyId);
+    }
+
+    @PostMapping("/properties/{propertyId}/broadcasts/{broadcastId}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelBroadcast(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @PathVariable String broadcastId) {
+        RentAccount account = resolveAccount(jwt, accessKey);
+        propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
+        broadcastService.cancelBroadcast(broadcastId);
     }
 
     // ── Reports & statements ──────────────────────────────────────────────────
@@ -537,6 +623,19 @@ public class RentDashboardController {
             @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
             @RequestParam(required = false) String propertyId) {
         return reportService.getReport(resolveAccount(jwt, accessKey), propertyId);
+    }
+
+    /**
+     * Rent-book activity series (one point per month, portfolio totals from charges).
+     * Month/year selector on the FE passes {@code period=YYYY-MM}; chart ends at that month.
+     */
+    @GetMapping("/rent-book")
+    public RentDtos.RentBookSeriesResponse getRentBook(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @RequestParam(required = false) String period,
+            @RequestParam(required = false) Integer months) {
+        return reportService.getRentBookSeries(resolveAccount(jwt, accessKey), period, months);
     }
 
     /** JSON statement rows (charges + payments) for a month — the FE renders the PDF. */
@@ -573,7 +672,8 @@ public class RentDashboardController {
             @Valid @RequestBody RentDtos.GiveNoticeRequest request) {
         RentAccount account = resolveAccount(jwt, accessKey);
         propertyService.requireManagerAccess(account, propertyService.requireProperty(propertyId));
-        return leaseService.giveNotice(propertyId, leaseId, request.effectiveDate(), account.getEmail());
+        return leaseService.giveNotice(
+                propertyId, leaseId, request.effectiveDate(), request.reason(), account.getEmail());
     }
 
     @PostMapping("/properties/{propertyId}/leases/{leaseId}/terminate")
@@ -643,6 +743,58 @@ public class RentDashboardController {
         return propertyService.updateAccessByEmail(resolveAccount(jwt, accessKey), propertyId, request);
     }
 
+    // ── Simple property accounting ────────────────────────────────────────────
+
+    @GetMapping("/properties/{propertyId}/accounting/summary")
+    public RentDtos.PropertyAccountingSummary getAccountingSummary(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
+        return accountingService.getSummary(
+                resolveAccount(jwt, accessKey),
+                propertyId,
+                from != null && !from.isBlank() ? java.time.LocalDate.parse(from) : null,
+                to != null && !to.isBlank() ? java.time.LocalDate.parse(to) : null);
+    }
+
+    @GetMapping("/properties/{propertyId}/accounting/ledger")
+    public RentDtos.PropertyAccountingLedgerResponse getAccountingLedger(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return accountingService.getLedger(
+                resolveAccount(jwt, accessKey),
+                propertyId,
+                from != null && !from.isBlank() ? java.time.LocalDate.parse(from) : null,
+                to != null && !to.isBlank() ? java.time.LocalDate.parse(to) : null,
+                page,
+                size);
+    }
+
+    @PostMapping("/properties/{propertyId}/accounting/expenses")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.PropertyExpenseResponse createExpense(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody RentDtos.CreatePropertyExpenseRequest request) {
+        return accountingService.createExpense(resolveAccount(jwt, accessKey), propertyId, request);
+    }
+
+    @GetMapping("/properties/{propertyId}/accounting/expenses")
+    public List<RentDtos.PropertyExpenseResponse> listExpenses(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId) {
+        return accountingService.listExpenses(resolveAccount(jwt, accessKey), propertyId);
+    }
+
     // ── Deposit ledger ────────────────────────────────────────────────────────
 
     @GetMapping("/properties/{propertyId}/units/{unitId}/deposit-ledger")
@@ -706,6 +858,18 @@ public class RentDashboardController {
             @PathVariable String propertyId,
             @Valid @RequestBody RentDtos.AdhocChargeRequest request) {
         return opsService.createAdhocCharge(resolveAccount(jwt, accessKey), propertyId, request);
+    }
+
+    /** Bill every occupied unit the same utility/other charge (property config). */
+    @PostMapping("/properties/{propertyId}/charges/utility-all")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.PropertyUtilityChargeResponse createUtilityChargeForOccupied(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @PathVariable String propertyId,
+            @Valid @RequestBody RentDtos.PropertyUtilityChargeRequest request) {
+        return opsService.createUtilityChargeForOccupied(
+                resolveAccount(jwt, accessKey), propertyId, request);
     }
 
     // ── Move-in / move-out checklist ──────────────────────────────────────────

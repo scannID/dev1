@@ -86,11 +86,17 @@ public final class RentDtos {
             @Min(0) Long minPaymentAmount
     ) {}
 
-    /** Grant another account access to a property. */
+    /** Grant / invite staff access to a property (restaurant-style invite). */
     public record GrantAccessRequest(
             /** Email of the account to grant access to. */
             @NotBlank @Email String email,
-            @NotBlank String role   // OWNER | MANAGER | OWNER_MANAGER
+            /** Display name for the invite / Keycloak profile. */
+            @Size(max = 255) String displayName,
+            /**
+             * OWNER | OWNER_MANAGER | MANAGER | COLLECTOR | CARETAKER | VIEWER
+             * Inviteable staff defaults to MANAGER.
+             */
+            @NotBlank String role
     ) {}
 
     /** Add a unit to a property. */
@@ -157,11 +163,16 @@ public final class RentDtos {
             /** Optional national ID number for identification. */
             @Size(max = 64) String nationalIdNumber,
             /**
-             * Number of rent months already paid at assignment. Those cycles are
-             * created as PAID automatically (no separate Generate / Mark paid step).
+             * Total months paid at assignment. Those cycles are created as PAID
+             * automatically (no separate Generate / Mark paid step). When
+             * {@code securityDepositReceived} is true, ONE of these months is the
+             * refundable security deposit, so only (months paid − 1) are marked as rent.
              */
             Integer prepaidMonths,
-            /** When true, records that the unit security deposit was received. */
+            /**
+             * When true, one of the months paid is held as the refundable security deposit
+             * (returned on vacating, less any damage). Requires at least 1 month paid.
+             */
             Boolean securityDepositReceived
     ) {}
 
@@ -532,12 +543,23 @@ public final class RentDtos {
             Integer monthNumber,
             /** Days remaining on the whole lease (may be negative if expired). */
             Long leaseDaysRemaining,
+            /** When the manager issued a notice to vacate (null if none). The tenant must be able to see this. */
+            java.time.Instant noticeGivenAt,
+            /** The move-out date stated on the notice (null if no notice has been given). */
+            java.time.LocalDate noticeEffectiveDate,
+            /** Why the tenant must vacate (null if no notice). */
+            String noticeReason,
             /** Months marked paid at assignment (0 if none). */
             Integer prepaidMonths,
             /** Whether security deposit was confirmed received at assignment. */
             Boolean securityDepositReceived,
             /** Unit security deposit amount (minor units). */
             Long depositAmount,
+            /**
+             * Live security-deposit ledger for this unit (held / refunded / deductions).
+             * Null on property-level tokens or when no ledger rows exist.
+             */
+            TenantDepositSummary depositSummary,
             /** Late fee type: NONE | FLAT | PERCENT. */
             String lateFeeType,
             /**
@@ -577,6 +599,24 @@ public final class RentDtos {
     public record CoveredPeriod(
             java.time.LocalDate start,
             java.time.LocalDate end
+    ) {}
+
+    /** Tenant-visible security deposit ledger snapshot (no manager identity). */
+    public record TenantDepositSummary(
+            long held,
+            long received,
+            long refunded,
+            long deducted,
+            /** NONE | HELD | PARTIAL | REFUNDED */
+            String status,
+            List<TenantDepositEvent> events
+    ) {}
+
+    public record TenantDepositEvent(
+            String entryType,
+            long amount,
+            String note,
+            Instant createdAt
     ) {}
 
     public record UnitPickOption(
@@ -708,6 +748,8 @@ public final class RentDtos {
             String propertyName,
             String unitId,
             String unitNumber,
+            /** Tenancy that owns this request (null for legacy / unscoped rows). */
+            String tenantId,
             String tenantName,
             String tenantPhone,
             String title,
@@ -718,6 +760,7 @@ public final class RentDtos {
             java.time.Instant submittedAt,
             java.time.Instant resolvedAt,
             String assigneeName,
+            String assigneePhone,
             int boardOrder
     ) {
         public static MaintenanceRequest from(RentMaintenanceRequest r) {
@@ -727,6 +770,7 @@ public final class RentDtos {
                 r.getProperty().getName(),
                 r.getUnit() != null ? r.getUnit().getId() : null,
                 r.getUnit() != null ? r.getUnit().getUnitNumber() : null,
+                r.getTenant() != null ? r.getTenant().getId() : null,
                 r.getTenantName(),
                 r.getTenantPhone(),
                 r.getTitle(),
@@ -736,6 +780,7 @@ public final class RentDtos {
                 r.getSubmittedAt(),
                 r.getResolvedAt(),
                 r.getAssigneeName(),
+                r.getAssigneePhone(),
                 r.getBoardOrder()
             );
         }
@@ -759,6 +804,7 @@ public final class RentDtos {
             /** LOW | NORMAL | HIGH | URGENT */
             String priority,
             @Size(max = 255) String assigneeName,
+            @Size(max = 32) String assigneePhone,
             Integer boardOrder
     ) {}
 
@@ -769,6 +815,8 @@ public final class RentDtos {
             String priority,
             /** Blank string clears the assignee. */
             @Size(max = 255) String assigneeName,
+            /** Blank string clears the assignee phone. */
+            @Size(max = 32) String assigneePhone,
             Integer boardOrder
     ) {}
 
@@ -818,6 +866,7 @@ public final class RentDtos {
             long leaseDaysRemaining,
             java.time.Instant noticeGivenAt,
             java.time.LocalDate noticeEffectiveDate,
+            String noticeReason,
             /** Lease this one was renewed from (null if not a renewal). */
             String renewedFromLeaseId
     ) {}
@@ -834,7 +883,9 @@ public final class RentDtos {
 
     public record GiveNoticeRequest(
             /** ISO date "YYYY-MM-DD" the notice takes effect (intended move-out). */
-            @NotBlank String effectiveDate
+            @NotBlank String effectiveDate,
+            /** Why the tenant must vacate — required and shown in the tenant inbox. */
+            @NotBlank @Size(max = 1000) String reason
     ) {}
 
     public record TerminateLeaseRequest(
@@ -884,6 +935,68 @@ public final class RentDtos {
     }
 
     // ── Reports / statement ──────────────────────────────────────────────────
+
+    /**
+     * One month of portfolio rent-book totals for the activity chart.
+     * Driven by charges for {@code period} (YYYY-MM) — not per-property points.
+     */
+    public record RentBookPoint(
+            /** YYYY-MM */
+            String period,
+            /** Short axis label, e.g. "Jan 26". */
+            String label,
+            /** Sum of charge amounts billed that period. */
+            long allUnits,
+            /**
+             * Cash collected in that calendar month (completed payments by paidAt).
+             * Prepaid assignment of N months counts N × rent in the month money was received.
+             */
+            long occupied,
+            /** Outstanding on OVERDUE charges for that period. */
+            long arrears,
+            /** Billed − collected (not yet collected). */
+            long vacant
+    ) {}
+
+    /** Month-series rent book ending at {@code period}. */
+    public record RentBookSeriesResponse(
+            /** Selected end period YYYY-MM. */
+            String period,
+            String currency,
+            List<RentBookPoint> points,
+            /**
+             * Portfolio rent money in at assignment for current occupants:
+             * max(Σ prepaidMonths × rent, Σ completed payments for active tenants).
+             * Does not include security deposits.
+             */
+            long assignmentCollected,
+            /**
+             * Security deposits currently held for active occupants
+             * (assignment flag and/or deposit ledger).
+             */
+            long depositsHeld,
+            /** Number of current leases that hold a security deposit. */
+            long depositsHeldCount,
+            /** Security deposit amounts refunded via the deposit ledger. */
+            long depositsRefunded,
+            /** Number of REFUND ledger rows. */
+            long depositsRefundedCount,
+            /** Recent refund rows for the dashboard breakdown (newest first). */
+            List<DepositRefundDetail> recentRefunds
+    ) {}
+
+    /** One refund row shown under Security refunded on the dashboard. */
+    public record DepositRefundDetail(
+            String id,
+            String propertyId,
+            String unitId,
+            String unitNumber,
+            String tenantId,
+            long amount,
+            String note,
+            Instant createdAt,
+            String createdBy
+    ) {}
 
     /** Portfolio (or single-property) aggregates. */
     public record ReportsResponse(
@@ -977,6 +1090,17 @@ public final class RentDtos {
             String unitId,
             /** Currently held: RECEIVED − DEDUCTION − REFUND. */
             long depositHeld,
+            /** Total RECEIVED posted on the ledger. */
+            long depositReceived,
+            /** Total REFUND posted on the ledger. */
+            long depositRefunded,
+            /** Total DEDUCTION posted on the ledger. */
+            long depositDeducted,
+            /**
+             * NONE | HELD | PARTIAL | REFUNDED
+             * Derived from ledger balances for manager UI.
+             */
+            String status,
             List<DepositLedgerEntryResponse> entries
     ) {}
 
@@ -1031,6 +1155,22 @@ public final class RentDtos {
             String dueDate
     ) {}
 
+    /** Bill every occupied unit on a property the same utility / other charge. */
+    public record PropertyUtilityChargeRequest(
+            @Min(1) long amount,
+            /** UTILITY | OTHER — defaults to UTILITY. */
+            String chargeType,
+            @Size(max = 255) String label,
+            /** ISO date, defaults to today. */
+            String dueDate
+    ) {}
+
+    public record PropertyUtilityChargeResponse(
+            int chargedUnits,
+            long amountEach,
+            List<ChargeResponse> charges
+    ) {}
+
     // ── Access management ────────────────────────────────────────────────────
 
     public record RevokeAccessRequest(
@@ -1039,10 +1179,69 @@ public final class RentDtos {
 
     public record UpdateAccessRequest(
             @NotBlank @Email String email,
-            /** OWNER | MANAGER | OWNER_MANAGER — null = no change. */
+            /** OWNER | OWNER_MANAGER | MANAGER | COLLECTOR | CARETAKER | VIEWER — null = no change. */
             String role,
             /** false revokes the account's access — null/true = keep. */
             Boolean active
+    ) {}
+
+    // ── Simple property accounting ───────────────────────────────────────────
+
+    public record PropertyAccountingSummary(
+            String propertyId,
+            String propertyName,
+            String currency,
+            long rentCollected,
+            long outstanding,
+            long overdueOutstanding,
+            long depositsHeld,
+            long depositsRefunded,
+            long expenses,
+            /** rentCollected − expenses */
+            long netCash,
+            long paymentCount,
+            long expenseCount,
+            String from,
+            String to
+    ) {}
+
+    public record PropertyAccountingEntry(
+            String id,
+            /** RENT | DEPOSIT_REFUND | EXPENSE */
+            String type,
+            long amount,
+            String label,
+            String note,
+            String unitNumber,
+            String createdAt,
+            String createdBy
+    ) {}
+
+    public record PropertyAccountingLedgerResponse(
+            List<PropertyAccountingEntry> entries,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
+    ) {}
+
+    public record CreatePropertyExpenseRequest(
+            @Min(1) long amount,
+            @NotBlank @Size(max = 64) String category,
+            @Size(max = 1000) String note,
+            /** ISO date; defaults to today. */
+            String spentOn
+    ) {}
+
+    public record PropertyExpenseResponse(
+            String id,
+            String propertyId,
+            long amount,
+            String category,
+            String note,
+            java.time.LocalDate spentOn,
+            Instant createdAt,
+            String createdBy
     ) {}
 
     // ── Move-in / move-out checklist ─────────────────────────────────────────

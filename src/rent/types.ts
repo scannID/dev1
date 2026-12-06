@@ -45,12 +45,75 @@ export interface RentProperty {
   createdAt: string
 }
 
+export type PropertyAccessRole =
+  | 'OWNER'
+  | 'OWNER_MANAGER'
+  | 'MANAGER'
+  | 'COLLECTOR'
+  | 'CARETAKER'
+  | 'VIEWER'
+  | string
+
 export interface PropertyAccessEntry {
   accountId: string
   accountName: string
   accountEmail: string
-  role: 'OWNER' | 'MANAGER' | 'OWNER_MANAGER'
+  role: PropertyAccessRole
   grantedAt: string
+}
+
+export interface PropertyAccountingSummary {
+  propertyId: string
+  propertyName: string
+  currency: string
+  rentCollected: number
+  outstanding: number
+  overdueOutstanding: number
+  depositsHeld: number
+  depositsRefunded: number
+  expenses: number
+  netCash: number
+  paymentCount: number
+  expenseCount: number
+  from: string | null
+  to: string | null
+}
+
+export interface PropertyAccountingEntry {
+  id: string
+  type: 'RENT' | 'DEPOSIT_REFUND' | 'EXPENSE' | string
+  amount: number
+  label: string
+  note: string | null
+  unitNumber: string | null
+  createdAt: string | null
+  createdBy: string | null
+}
+
+export interface PropertyAccountingLedgerResponse {
+  entries: PropertyAccountingEntry[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface CreatePropertyExpenseRequest {
+  amount: number
+  category: string
+  note?: string
+  spentOn?: string
+}
+
+export interface PropertyExpenseResponse {
+  id: string
+  propertyId: string
+  amount: number
+  category: string
+  note: string | null
+  spentOn: string
+  createdAt: string
+  createdBy: string
 }
 
 export interface RentUnit {
@@ -163,12 +226,20 @@ export interface TenantPayContext {
   monthNumber: number | null
   /** Days remaining on the whole lease (negative if expired). */
   leaseDaysRemaining: number | null
-  /** Months marked paid when the tenant was assigned. */
+  /** When the manager issued a notice to vacate (ISO instant), or null. */
+  noticeGivenAt?: string | null
+  /** Move-out date stated on the notice (YYYY-MM-DD), or null when no notice was given. */
+  noticeEffectiveDate?: string | null
+  /** Why the tenant must vacate (shown in inbox). */
+  noticeReason?: string | null
+  /** Rent months marked paid at assignment (excludes the security-deposit month). */
   prepaidMonths?: number | null
   /** Security deposit confirmed at assignment. */
   securityDepositReceived?: boolean | null
   /** Unit security deposit amount (minor units). */
   depositAmount?: number | null
+  /** Live deposit ledger (held / refunded / deductions) for this unit. */
+  depositSummary?: TenantDepositSummary | null
   /** Late fee type: NONE | FLAT | PERCENT. */
   lateFeeType?: string | null
   /** Flat amount, or percentage × 100 when PERCENT (500 = 5%). */
@@ -184,6 +255,23 @@ export interface TenantPayContext {
   /** Paid / waived cycle windows — green ticks on the calendar. */
   coveredPeriods?: CoveredPeriod[]
   units: UnitPickOption[]
+}
+
+export interface TenantDepositEvent {
+  entryType: 'RECEIVED' | 'DEDUCTION' | 'REFUND' | string
+  amount: number
+  note: string | null
+  createdAt: string
+}
+
+export interface TenantDepositSummary {
+  held: number
+  received: number
+  refunded: number
+  deducted: number
+  /** NONE | HELD | PARTIAL | REFUNDED */
+  status: string
+  events: TenantDepositEvent[]
 }
 
 export interface UnitPickOption {
@@ -226,7 +314,7 @@ export interface PortfolioEntry {
   propertyId: string
   propertyName: string
   city: string
-  role: 'OWNER' | 'MANAGER' | 'OWNER_MANAGER'
+  role: 'OWNER' | 'OWNER_MANAGER' | 'MANAGER' | 'COLLECTOR' | 'CARETAKER' | 'VIEWER' | string
   totalUnits: number
   occupiedUnits: number
   overdueCount: number
@@ -305,9 +393,12 @@ export interface CreateTenantRequest {
   moveInDate?: string
   /** ISO date string — optional fixed lease end date (computed automatically from activationDate + termMonths). */
   leaseEnd?: string
-  /** Months already paid at assignment — those cycles are created as PAID. */
+  /**
+   * TOTAL months paid at assignment. If `securityDepositReceived` is true, one of these
+   * months is the refundable security deposit; the rest are created as PAID rent cycles.
+   */
   prepaidMonths?: number
-  /** Manager confirms the unit security deposit was received. */
+  /** One of the months paid is held as the refundable security deposit. */
   securityDepositReceived?: boolean
 }
 
@@ -379,6 +470,8 @@ export interface MaintenanceRequest {
   propertyName: string
   unitId: string | null
   unitNumber: string | null
+  /** Tenancy that owns this request (null for legacy / unscoped rows). */
+  tenantId?: string | null
   tenantName: string | null
   tenantPhone: string | null
   title: string
@@ -390,6 +483,7 @@ export interface MaintenanceRequest {
   submittedAt: string
   resolvedAt: string | null
   assigneeName?: string | null
+  assigneePhone?: string | null
   boardOrder?: number
 }
 
@@ -467,6 +561,8 @@ export interface PatchMaintenanceRequest {
   priority?: string
   /** Blank string clears the assignee. */
   assigneeName?: string
+  /** Blank string clears the assignee phone. */
+  assigneePhone?: string
   boardOrder?: number
 }
 
@@ -485,6 +581,7 @@ export interface LeaseResponse {
   leaseDaysRemaining: number
   noticeGivenAt: string | null
   noticeEffectiveDate: string | null
+  noticeReason: string | null
   renewedFromLeaseId: string | null
 }
 
@@ -495,6 +592,8 @@ export interface RenewLeaseRequest {
 export interface GiveNoticeRequest {
   /** ISO date "YYYY-MM-DD". */
   effectiveDate: string
+  /** Why the tenant must vacate. */
+  reason: string
 }
 
 export interface ReportsResponse {
@@ -511,9 +610,52 @@ export interface ReportsResponse {
   overdueAmount: number
   unpaidCount: number
   overdueCount: number
-  depositsHeld: number
   /** Keys: 0_30, 31_60, 61_plus. */
   agingBuckets: Record<string, number>
+}
+
+/** One month of portfolio rent-book totals (backend `/rent-book`). */
+export interface RentBookPoint {
+  period: string
+  label: string
+  allUnits: number
+  occupied: number
+  arrears: number
+  vacant: number
+}
+
+export interface DepositRefundDetail {
+  id: string
+  propertyId: string
+  unitId: string
+  unitNumber?: string | null
+  tenantId: string | null
+  amount: number
+  note: string | null
+  createdAt: string
+  createdBy: string
+}
+
+export interface RentBookSeriesResponse {
+  period: string
+  currency: string
+  points: RentBookPoint[]
+  /**
+   * Rent money in at assignment for current occupants:
+   * prepaidMonths × rent (and/or ledger payments for active tenants).
+   * Does not include security deposits.
+   */
+  assignmentCollected?: number
+  /** Security deposits held for active occupants. */
+  depositsHeld?: number
+  /** Leases currently holding a security deposit. */
+  depositsHeldCount?: number
+  /** Security deposit amounts refunded via ledger. */
+  depositsRefunded?: number
+  /** Number of REFUND ledger rows. */
+  depositsRefundedCount?: number
+  /** Recent refund rows for the dashboard breakdown. */
+  recentRefunds?: DepositRefundDetail[]
 }
 
 export interface StatementRow {
@@ -565,35 +707,6 @@ export interface CollectionItem {
   collectionsNote: string | null
 }
 
-export type DepositEntryType = 'RECEIVED' | 'DEDUCTION' | 'REFUND'
-
-export interface DepositLedgerRequest {
-  entryType: DepositEntryType
-  amount: number
-  note?: string
-  leaseId?: string
-}
-
-export interface DepositLedgerEntry {
-  id: string
-  leaseId: string | null
-  propertyId: string
-  unitId: string
-  tenantId: string | null
-  entryType: string
-  amount: number
-  note: string | null
-  createdAt: string
-  createdBy: string | null
-}
-
-export interface DepositLedgerResponse {
-  propertyId: string
-  unitId: string
-  depositHeld: number
-  entries: DepositLedgerEntry[]
-}
-
 export type ViewingLeadStatus =
   | 'INTERESTED' | 'SCHEDULED' | 'APPLIED' | 'ACCEPTED' | 'REJECTED' | 'PAID_VIEW'
 
@@ -634,6 +747,52 @@ export interface AdhocChargeRequest {
   label?: string
   /** ISO date, defaults to today. */
   dueDate?: string
+}
+
+export interface PropertyUtilityChargeRequest {
+  amount: number
+  /** UTILITY | OTHER */
+  chargeType?: string
+  label?: string
+  dueDate?: string
+}
+
+export interface PropertyUtilityChargeResponse {
+  chargedUnits: number
+  amountEach: number
+  charges: RentCharge[]
+}
+
+export interface DepositLedgerEntry {
+  id: string
+  leaseId: string | null
+  propertyId: string
+  unitId: string
+  tenantId: string | null
+  entryType: 'RECEIVED' | 'DEDUCTION' | 'REFUND' | string
+  amount: number
+  note: string | null
+  createdAt: string
+  createdBy: string
+}
+
+export interface DepositLedgerResponse {
+  propertyId: string
+  unitId: string
+  depositHeld: number
+  depositReceived: number
+  depositRefunded: number
+  depositDeducted: number
+  /** NONE | HELD | PARTIAL | REFUNDED */
+  status: string
+  entries: DepositLedgerEntry[]
+}
+
+export interface DepositLedgerRequest {
+  entryType: 'RECEIVED' | 'DEDUCTION' | 'REFUND'
+  amount: number
+  note?: string
+  leaseId?: string
 }
 
 export interface UpdateAccessRequest {

@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+﻿import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { ChevronDown, Megaphone, Plus, X } from 'lucide-react'
 import { rentDashboardApi } from '../api'
 import { CenteredDanceLoader } from './opsShared'
@@ -19,7 +19,7 @@ import {
 } from './styles'
 import { QRCodePanel } from './QRCodePanel'
 import { UnitRow } from './UnitRow'
-type PropertyViewTab = 'units' | 'broadcasts' | 'access'
+type PropertyViewTab = 'units' | 'broadcasts'
 
 export function PropertyView({ propertyId, role, onBack, onDataChanged, initialTab }: { propertyId: string; role: string; onBack: () => void; onDataChanged?: () => void; initialTab?: PropertyViewTab }) {
   const canManage = role === 'MANAGER' || role === 'OWNER_MANAGER'
@@ -65,15 +65,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
 
   // Unit QR modal
   const [activeQrUnit, setActiveQrUnit] = useState<RentUnit | null>(null)
-
-  // Access form
-  const [grantEmail, setGrantEmail] = useState('')
-  const [grantRole, setGrantRole] = useState('MANAGER')
-  const [grantingAccess, setGrantingAccess] = useState(false)
-  const [grantError, setGrantError] = useState<string | null>(null)
-  const [grantOk, setGrantOk] = useState(false)
-  const [accessBusyEmail, setAccessBusyEmail] = useState<string | null>(null)
-  const [accessError, setAccessError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -238,56 +229,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
   }
 
 
-  async function handleGrantAccess(e: FormEvent) {
-    e.preventDefault()
-    setGrantError(null)
-    setGrantOk(false)
-    if (!grantEmail.trim()) {
-      setGrantError('Email is required')
-      return
-    }
-    setGrantingAccess(true)
-    try {
-      await rentDashboardApi.grantAccess(propertyId, grantEmail.trim(), grantRole)
-      setGrantEmail('')
-      setGrantOk(true)
-      await load()
-    } catch (err) {
-      setGrantError(err instanceof Error ? err.message : 'Could not grant access')
-    } finally {
-      setGrantingAccess(false)
-    }
-  }
-
-  async function handleChangeRole(email: string, newRole: string) {
-    setAccessError(null)
-    setAccessBusyEmail(email)
-    try {
-      await rentDashboardApi.patchAccess(propertyId, { email, role: newRole })
-      await load()
-      onDataChanged?.()
-    } catch (err) {
-      setAccessError(err instanceof Error ? err.message : 'Could not change role')
-    } finally {
-      setAccessBusyEmail(null)
-    }
-  }
-
-  async function handleRevokeAccess(email: string, name: string) {
-    if (!window.confirm(`Revoke ${name || email}'s access to this property?`)) return
-    setAccessError(null)
-    setAccessBusyEmail(email)
-    try {
-      await rentDashboardApi.revokeAccess(propertyId, email)
-      await load()
-      onDataChanged?.()
-    } catch (err) {
-      setAccessError(err instanceof Error ? err.message : 'Could not revoke access')
-    } finally {
-      setAccessBusyEmail(null)
-    }
-  }
-
   // ── Render ─────────────────────────────────────────────────────────────────
 
   if (loading && !dashboard) {
@@ -318,7 +259,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
   const tabs: { key: PropertyViewTab; label: string; icon?: React.ReactNode }[] = [
     { key: 'units',  label: 'Units'  },
     { key: 'broadcasts', label: 'Broadcasts', icon: <Megaphone size={14} /> },
-    ...(canManage ? [{ key: 'access' as const, label: 'Access' }] : []),
   ]
 
   return (
@@ -521,91 +461,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
         <BroadcastPanel propertyId={propertyId} units={d.units.map(row => row.unit)} />
       )}
 
-      {/* ── Access tab ────────────────────────────────────────────────────── */}
-      {activeTab === 'access' && canManage && (
-        <div style={{ maxWidth: 680 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 10px' }}>People with access</h3>
-          <div style={{ display: 'grid', gap: 8, marginBottom: 24 }}>
-            {d.accessList.length === 0 && (
-              <p style={{ color: 'var(--muted-foreground)', fontSize: 13 }}>No other accounts have access.</p>
-            )}
-            {d.accessList.map((a) => (
-              <div
-                key={a.accountId}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                  padding: '10px 12px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  background: 'var(--card)',
-                  fontSize: 13,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600 }}>{a.accountName}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>{a.accountEmail}</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                  <div style={{ width: 150 }}>
-                    <div style={fieldSelectWrapStyle}>
-                      <select
-                        aria-label={`Role for ${a.accountEmail}`}
-                        value={a.role}
-                        onChange={(e) => void handleChangeRole(a.accountEmail, e.target.value)}
-                        style={{ ...fieldSelectStyle, fontSize: 12, padding: '6px 28px 6px 8px' }}
-                        disabled={accessBusyEmail === a.accountEmail}
-                      >
-                        <option value="MANAGER">Manager</option>
-                        <option value="OWNER_MANAGER">Owner manager</option>
-                        <option value="OWNER">Owner</option>
-                      </select>
-                      <ChevronDown size={14} aria-hidden="true" style={{ ...selectChevronStyle, right: 8 }} />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={accessBusyEmail === a.accountEmail}
-                    onClick={() => void handleRevokeAccess(a.accountEmail, a.accountName)}
-                    style={{ ...btnSecondaryStyle, padding: '5px 10px', fontSize: 12, color: 'var(--destructive, #dc2626)', borderColor: 'var(--destructive, #dc2626)' }}
-                  >
-                    {accessBusyEmail === a.accountEmail ? '…' : 'Revoke'}
-                  </button>
-                </div>
-              </div>
-            ))}
-            {accessError && <p className="scanny-error" style={{ margin: 0 }}>{accessError}</p>}
-          </div>
-
-          <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 10px' }}>Grant access</h3>
-          <form onSubmit={handleGrantAccess} style={{ display: 'grid', gap: 10 }}>
-            <label style={{ display: 'grid' }}>
-              <span style={fieldLabelStyle}>Email</span>
-              <input className="scanny-input" type="email" value={grantEmail} onChange={(e) => setGrantEmail(e.target.value)} style={fieldInputStyle} placeholder="manager@email.com" disabled={grantingAccess} />
-            </label>
-            <label style={{ display: 'grid' }}>
-              <span style={fieldLabelStyle}>Role</span>
-              <div style={fieldSelectWrapStyle}>
-                <select value={grantRole} onChange={(e) => setGrantRole(e.target.value)} style={fieldSelectStyle} disabled={grantingAccess}>
-                  <option value="MANAGER">Manager</option>
-                  <option value="OWNER_MANAGER">Owner manager</option>
-                  <option value="OWNER">Owner</option>
-                </select>
-                <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
-              </div>
-            </label>
-            {grantError && <p className="scanny-error">{grantError}</p>}
-            {grantOk && <p className="scanny-hint scanny-hint-ok">Access granted.</p>}
-            <button type="submit" disabled={grantingAccess} style={btnPrimaryStyle}>
-              {grantingAccess ? 'Granting…' : 'Grant access'}
-            </button>
-          </form>
-        </div>
-      )}
-
       {/* ── Add unit modal ───────────────────────────────────────────────── */}
       {showAddUnit && (
         <div
@@ -677,7 +532,8 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>Security Deposit Required</div>
                   <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>
-                    When checked, "Security deposit required" will be shown on the vacant units page
+                    One of the months a tenant pays is held as a security deposit — e.g. 5 months paid = 4 months rent + 1 month deposit.
+                    It is refunded when they vacate, minus any damage to the house. Shown on the vacant units page.
                   </div>
                 </div>
               </label>

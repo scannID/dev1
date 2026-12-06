@@ -43,6 +43,13 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
   const [cfgSaving, setCfgSaving] = useState(false)
   const [cfgSaveOk, setCfgSaveOk] = useState(false)
   const [cfgSaveError, setCfgSaveError] = useState<string | null>(null)
+  const [utilType, setUtilType] = useState('UTILITY')
+  const [utilLabel, setUtilLabel] = useState('')
+  const [utilAmount, setUtilAmount] = useState('')
+  const [utilDue, setUtilDue] = useState(() => new Date().toISOString().slice(0, 10))
+  const [utilBusy, setUtilBusy] = useState(false)
+  const [utilMsg, setUtilMsg] = useState<string | null>(null)
+  const [utilErr, setUtilErr] = useState<string | null>(null)
   const cfgSeededRef = useRef<string | null>(null)
 
   function seedConfig(pd: PropertyDashboard) {
@@ -68,6 +75,8 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
     setCfgOverdueDays(String(p.overdueAfterDays ?? 0))
     setCfgViewingsPaused(p.viewingsPaused ?? false)
     setCfgViewingFee(String(p.viewingFeeUgx ?? 0))
+    setUtilMsg(null)
+    setUtilErr(null)
   }
 
   async function handleSaveConfig(e: FormEvent, propertyId: string) {
@@ -560,6 +569,87 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
                   onFeeChange={setCfgViewingFee}
                   disabled={cfgSaving}
                 />
+              </div>
+
+              <div style={{ ...sectionCard, gridColumn: '1 / -1' }}>
+                <div>
+                  <p style={sectionTitle}>Utility / other charges</p>
+                  <p style={sectionHint}>
+                    Bill every occupied unit on this property the same amount (water, power, garbage…). Vacant units are skipped.
+                  </p>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }} className="config-fields-3">
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Type</span>
+                    <div style={fieldSelectWrapStyle}>
+                      <select value={utilType} onChange={(e) => setUtilType(e.target.value)} style={fieldSelectStyle} disabled={utilBusy}>
+                        <option value="UTILITY">Utility</option>
+                        <option value="OTHER">Other</option>
+                      </select>
+                      <ChevronDown size={16} aria-hidden="true" style={selectChevronStyle} />
+                    </div>
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Amount (UGX)</span>
+                    <input className="scanny-input" type="number" min={1} value={utilAmount} onChange={(e) => setUtilAmount(e.target.value)} style={fieldInputStyle} disabled={utilBusy} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={fieldLabelStyle}>Due date</span>
+                    <input className="scanny-input" type="date" value={utilDue} onChange={(e) => setUtilDue(e.target.value)} style={fieldInputStyle} disabled={utilBusy} />
+                  </label>
+                </div>
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span style={fieldLabelStyle}>Label</span>
+                  <input className="scanny-input" value={utilLabel} onChange={(e) => setUtilLabel(e.target.value)} maxLength={255} placeholder="e.g. Water — December" style={fieldInputStyle} disabled={utilBusy} />
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground)' }}>
+                    {activeConfigPd
+                      ? `${activeConfigPd.occupiedUnits} occupied unit${activeConfigPd.occupiedUnits !== 1 ? 's' : ''} will be billed`
+                      : 'Select a property'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={utilBusy || !activeConfigPd || activeConfigPd.occupiedUnits < 1}
+                    style={{ ...btnSecondaryStyle, minWidth: 200 }}
+                    onClick={() => {
+                      void (async () => {
+                        if (!activeConfigPd) return
+                        const amt = Math.round(Number(utilAmount))
+                        if (!amt || amt < 1) {
+                          setUtilErr('Enter an amount of at least 1')
+                          setUtilMsg(null)
+                          return
+                        }
+                        if (!window.confirm(
+                          `Bill ${activeConfigPd.occupiedUnits} occupied unit${activeConfigPd.occupiedUnits !== 1 ? 's' : ''} ${amt.toLocaleString()} UGX each?`,
+                        )) return
+                        setUtilBusy(true)
+                        setUtilErr(null)
+                        setUtilMsg(null)
+                        try {
+                          const res = await rentDashboardApi.createUtilityChargeForOccupied(activeConfigPd.property.id, {
+                            amount: amt,
+                            chargeType: utilType,
+                            label: utilLabel.trim() || undefined,
+                            dueDate: utilDue || undefined,
+                          })
+                          setUtilMsg(`Created ${res.chargedUnits} charge${res.chargedUnits !== 1 ? 's' : ''} · ${res.amountEach.toLocaleString()} UGX each`)
+                          setUtilAmount('')
+                          await onSaved()
+                        } catch (e) {
+                          setUtilErr(e instanceof Error ? e.message : 'Could not create utility charges')
+                        } finally {
+                          setUtilBusy(false)
+                        }
+                      })()
+                    }}
+                  >
+                    {utilBusy ? 'Billing…' : 'Bill all occupied units'}
+                  </button>
+                </div>
+                {utilErr && <p className="scanny-error" style={{ margin: 0 }}>{utilErr}</p>}
+                {utilMsg && <p className="scanny-hint scanny-hint-ok" style={{ margin: 0 }}>{utilMsg}</p>}
               </div>
 
               <div

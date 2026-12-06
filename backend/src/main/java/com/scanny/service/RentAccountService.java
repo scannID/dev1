@@ -207,6 +207,11 @@ public class RentAccountService {
         });
     }
 
+    @Transactional
+    public RentAccount save(RentAccount account) {
+        return accountRepository.save(account);
+    }
+
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private static String extractEmail(Jwt jwt) {

@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -177,8 +178,24 @@ public class RentOpsService {
                 depositLedgerRepository.findByUnitIdOrderByCreatedAtDesc(unitId).stream()
                         .map(RentDtos.DepositLedgerEntryResponse::from)
                         .toList();
+        long received = depositLedgerRepository.sumByUnitIdAndEntryType(unitId, "RECEIVED");
+        long refunded = depositLedgerRepository.sumByUnitIdAndEntryType(unitId, "REFUND");
+        long deducted = depositLedgerRepository.sumByUnitIdAndEntryType(unitId, "DEDUCTION");
+        long held = depositLedgerRepository.sumHeldByUnitId(unitId);
+        String status;
+        if (received <= 0 && held <= 0) {
+            status = "NONE";
+        } else if (held <= 0 && refunded > 0) {
+            status = "REFUNDED";
+        } else if (held > 0 && (refunded > 0 || deducted > 0) && held < received) {
+            status = "PARTIAL";
+        } else if (held > 0) {
+            status = "HELD";
+        } else {
+            status = "NONE";
+        }
         return new RentDtos.DepositLedgerResponse(
-                propertyId, unitId, depositLedgerRepository.sumHeldByUnitId(unitId), entries);
+                propertyId, unitId, held, received, refunded, deducted, status, entries);
     }
 
     // ── Vacancy pipeline (viewing leads) ──────────────────────────────────────
@@ -327,6 +344,52 @@ public class RentOpsService {
                 Map.of("propertyId", propertyId, "unitId", unit.getId(), "tenantId", tenant.getId(),
                        "chargeType", type, "amount", req.amount(), "by", account.getEmail()));
         return result;
+    }
+
+    /**
+     * Bills every occupied unit on the property the same utility/other amount
+     * (property-level config action — not per-unit).
+     */
+    @Transactional
+    public RentDtos.PropertyUtilityChargeResponse createUtilityChargeForOccupied(
+            RentAccount account, String propertyId, RentDtos.PropertyUtilityChargeRequest req) {
+
+        RentProperty property = propertyService.requireProperty(propertyId);
+        propertyService.requireManagerAccess(account, property);
+
+        String type = req.chargeType() != null && !req.chargeType().isBlank()
+                ? req.chargeType().trim().toUpperCase()
+                : "UTILITY";
+        if (!type.equals("UTILITY") && !type.equals("OTHER")) {
+            throw new ApiException(400, "chargeType must be UTILITY or OTHER");
+        }
+        if (req.amount() < 1) {
+            throw new ApiException(400, "Amount must be at least 1");
+        }
+
+        List<RentUnit> occupied = unitRepository.findByPropertyIdWithTenants(propertyId).stream()
+                .filter(u -> u.getActiveTenant() != null)
+                .toList();
+        if (occupied.isEmpty()) {
+            throw new ApiException(400, "No occupied units to bill on this property");
+        }
+
+        List<RentDtos.ChargeResponse> created = new ArrayList<>();
+        for (RentUnit unit : occupied) {
+            RentTenant tenant = unit.getActiveTenant();
+            created.add(createAdhocCharge(account, propertyId, new RentDtos.AdhocChargeRequest(
+                    tenant.getId(),
+                    unit.getId(),
+                    req.amount(),
+                    type,
+                    req.label(),
+                    req.dueDate())));
+        }
+
+        auditService.success("RENT_PROPERTY_UTILITY_CHARGED", "rent_property", propertyId,
+                Map.of("chargedUnits", created.size(), "amountEach", req.amount(),
+                       "chargeType", type, "by", account.getEmail()));
+        return new RentDtos.PropertyUtilityChargeResponse(created.size(), req.amount(), created);
     }
 
     // ── Move-in / move-out checklists ─────────────────────────────────────────

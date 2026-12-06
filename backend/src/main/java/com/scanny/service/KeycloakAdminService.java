@@ -91,6 +91,18 @@ public class KeycloakAdminService {
      * UPDATE_PASSWORD + VERIFY_EMAIL actions so they set up credentials.
      */
     public UUID createOrInviteStaffUser(String email, String displayName) {
+        return createOrInviteUserWithRole(email, displayName, "STAFF");
+    }
+
+    /**
+     * Invite a rent-property staff member (same flow as restaurant staff,
+     * but with the {@code RENT_MANAGER} realm role so they can open the rent dashboard).
+     */
+    public UUID createOrInviteRentManagerUser(String email, String displayName) {
+        return createOrInviteUserWithRole(email, displayName, "RENT_MANAGER");
+    }
+
+    private UUID createOrInviteUserWithRole(String email, String displayName, String roleName) {
         try {
             RealmResource realmResource = keycloak.realm(keycloakConfig.getRealm());
             UsersResource usersResource = realmResource.users();
@@ -100,11 +112,11 @@ public class KeycloakAdminService {
             String userId;
             if (!existing.isEmpty()) {
                 userId = existing.get(0).getId();
-                ensureRealmRole(userId, "STAFF");
+                ensureRealmRole(userId, roleName);
             } else {
                 String firstName = displayName;
                 String lastName = "";
-                String[] parts = displayName.trim().split("\\s+", 2);
+                String[] parts = displayName != null ? displayName.trim().split("\\s+", 2) : new String[0];
                 if (parts.length >= 1 && !parts[0].isBlank()) {
                     firstName = parts[0];
                 }
@@ -115,7 +127,7 @@ public class KeycloakAdminService {
                 UserRepresentation user = new UserRepresentation();
                 user.setEmail(trimmedEmail);
                 user.setUsername(trimmedEmail);
-                user.setFirstName(firstName);
+                user.setFirstName(firstName != null && !firstName.isBlank() ? firstName : trimmedEmail);
                 user.setLastName(lastName);
                 user.setEnabled(true);
                 user.setEmailVerified(false);
@@ -123,23 +135,23 @@ public class KeycloakAdminService {
                 Response response = usersResource.create(user);
                 if (response.getStatus() != 201) {
                     String error = response.readEntity(String.class);
-                    logger.error("Failed to create Keycloak staff user: {}", error);
-                    throw new ApiException(500, "Failed to create staff user in Keycloak: " + error);
+                    logger.error("Failed to create Keycloak user: {}", error);
+                    throw new ApiException(500, "Failed to create user in Keycloak: " + error);
                 }
                 String locationHeader = response.getHeaderString("Location");
                 userId = locationHeader.substring(locationHeader.lastIndexOf('/') + 1);
                 response.close();
-                assignRoleToUser(userId, "STAFF");
+                assignRoleToUser(userId, roleName);
             }
 
             sendPasswordSetupEmail(userId);
-            logger.info("Invited Keycloak staff user: {}", trimmedEmail);
+            logger.info("Invited Keycloak user {} with role {}", trimmedEmail, roleName);
             return UUID.fromString(userId);
         } catch (ApiException e) {
             throw e;
         } catch (Exception e) {
-            logger.error("Error creating Keycloak staff user", e);
-            throw new ApiException(500, "Failed to invite staff: " + e.getMessage());
+            logger.error("Error inviting Keycloak user with role {}", roleName, e);
+            throw new ApiException(500, "Failed to invite user: " + e.getMessage());
         }
     }
 

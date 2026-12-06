@@ -4,8 +4,11 @@
 
 /* Hero */
 .th-hero { position:relative; overflow:hidden; border-radius:24px; padding:18px 18px 20px; color:#fff;
-  background:radial-gradient(120% 90% at 100% 0%, var(--th-ink2) 0%, var(--th-ink) 62%);
-  box-shadow:0 14px 34px -14px rgba(232,106,23,.45); }
+  /* Mostly deep slate with just a soft orange glow in the corner (orange stays as an accent) */
+  background:
+    radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--th-ink) 38%, transparent) 0%, transparent 70%),
+    linear-gradient(160deg, #1f2937 0%, #111827 100%);
+  box-shadow:0 14px 34px -14px rgba(17,24,39,.55); }
 .th-hero::after { content:""; position:absolute; right:-60px; bottom:-60px; width:180px; height:180px; border-radius:50%;
   border:28px solid rgba(255,255,255,.04); pointer-events:none; }
 
@@ -74,6 +77,31 @@
 }
 .th-hero-meta-total > span { opacity:.9; font-weight:700; }
 .th-hero-meta-total > strong { font-size:14px; }
+
+.th-deposit-ledger {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.06);
+  display: grid;
+  gap: 6px;
+}
+.th-deposit-ledger-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  align-items: flex-start;
+}
+.th-deposit-ledger-row > span {
+  opacity: .78;
+  min-width: 0;
+  line-height: 1.35;
+}
+.th-deposit-ledger-row > strong {
+  font-weight: 700;
+  white-space: nowrap;
+}
 .th-hero-due-badge {
   display:inline-block;
   margin-left:6px;
@@ -195,6 +223,93 @@
   font-size: 12px;
   line-height: 1.5;
   color: #92400e;
+}
+
+/* Inbox — notice to vacate (only when manager has sent one) */
+.th-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.th-inbox-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--rp-text, #111827);
+}
+
+.th-inbox-item {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--rp-card, #fff);
+  border: 1px solid color-mix(in srgb, var(--rp-text, #111827) 10%, transparent);
+  color: var(--rp-text, #111827);
+}
+
+.th-inbox-item-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.th-inbox-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #dc2626 12%, transparent);
+  color: #dc2626;
+  flex-shrink: 0;
+}
+
+.th-inbox-item strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.th-inbox-item small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--rp-muted, #6b7280);
+}
+
+.th-inbox-item p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--rp-muted, #4b5563);
+}
+
+.th-inbox-item p b {
+  color: var(--rp-text, #111827);
+  font-weight: 700;
+}
+
+.th-inbox-reason {
+  margin: 10px 0 0 !important;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--rp-text, #111827) 4%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--rp-text, #111827) !important;
+}
+
+.th-inbox-reason span {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rp-muted, #6b7280);
 }
 
 /* Expired / pending lease states inside the hero */

@@ -70,6 +70,154 @@ public class RentReportService {
         this.auditService = auditService;
     }
 
+    // ── Rent book series ──────────────────────────────────────────────────────
+
+    /**
+     * Portfolio rent-book activity series: one point per month ending at
+     * {@code period} (default: current month). Totals come from charges for
+     * those period labels — never one point per property.
+     */
+    @Transactional(readOnly = true)
+    public RentDtos.RentBookSeriesResponse getRentBookSeries(
+            RentAccount account, String period, Integer months) {
+
+        YearMonth end;
+        try {
+            end = (period == null || period.isBlank())
+                    ? YearMonth.now(KAMPALA)
+                    : YearMonth.parse(period.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ApiException(400, "Invalid period (expected YYYY-MM): " + period);
+        }
+
+        int span = months == null ? 12 : Math.min(24, Math.max(2, months));
+        List<YearMonth> monthsList = new ArrayList<>(span);
+        for (int i = span - 1; i >= 0; i--) {
+            monthsList.add(end.minusMonths(i));
+        }
+        List<String> periodLabels = monthsList.stream().map(YearMonth::toString).toList();
+
+        List<RentProperty> properties = resolveProperties(account, null);
+        if (properties.isEmpty()) {
+            return emptyRentBook(end.toString(), "UGX", monthsList);
+        }
+
+        Set<String> currencies = properties.stream()
+                .map(RentProperty::getCurrency).collect(Collectors.toSet());
+        String currency = currencies.size() == 1 ? currencies.iterator().next() : "MIXED";
+
+        List<String> ids = properties.stream().map(RentProperty::getId).toList();
+        List<RentCharge> charges = chargeRepository
+                .findByPropertyIdsAndPeriodLabelsWithPayments(ids, periodLabels);
+
+        Map<String, long[]> byPeriod = new LinkedHashMap<>();
+        for (String label : periodLabels) {
+            byPeriod.put(label, new long[] {0L, 0L, 0L}); // billed, cashCollected, arrears
+        }
+        for (RentCharge c : charges) {
+            long[] row = byPeriod.get(c.getPeriodLabel());
+            if (row == null) continue;
+            long billed = c.getAmount();
+            row[0] += billed;
+            if (c.getStatus() == RentChargeStatus.OVERDUE) {
+                row[2] += Math.max(0, billed - c.getPaidAmount());
+            }
+        }
+
+        // Cash collected by when money was received (paidAt) — prepaid N months
+        // at assignment all land in the month they were paid (N × rent, not 1 ×).
+        Instant cashFrom = monthsList.get(0).atDay(1).atStartOfDay(KAMPALA).toInstant();
+        Instant cashTo = end.plusMonths(1).atDay(1).atStartOfDay(KAMPALA).toInstant();
+        List<RentPayment> cashPayments = paymentRepository
+                .findCompletedByPropertyIdsAndPaidAtBetween(ids, cashFrom, cashTo);
+        for (RentPayment p : cashPayments) {
+            if (p.getPaidAt() == null) continue;
+            String key = YearMonth.from(p.getPaidAt().atZone(KAMPALA).toLocalDate()).toString();
+            long[] row = byPeriod.get(key);
+            if (row == null) continue;
+            row[1] += p.getAmount();
+        }
+
+        // Listed rent fallback ONLY for billed on the real current calendar month.
+        // Never invent "collected" from monthly listed rent — that under-counts prepaid.
+        YearMonth now = YearMonth.now(KAMPALA);
+        long liveAll = 0;
+        if (periodLabels.contains(now.toString())) {
+            List<RentUnit> units = unitRepository.findByPropertyIdsWithTenants(ids);
+            for (RentUnit u : units) {
+                liveAll += u.getMonthlyAmount();
+            }
+        }
+
+        // Occupied · Collected: prepaid months × rent on current leases ONLY.
+        // Never use all-time payment sums — that skyrockets the card with history.
+        long assignmentCollected = leaseRepository.sumAssignmentCollectedByPropertyIds(ids);
+
+        // Deposits held = recorded deposit on current active/pending occupants only
+        // (not the whole property ledger, which still holds vacated tenants' RECEIVED rows).
+        long depositsHeld = leaseRepository.sumDepositsHeldByPropertyIds(ids);
+        long depositsHeldCount = leaseRepository.countDepositsHeldByPropertyIds(ids);
+        long depositsRefunded = depositLedgerRepository.sumRefundedByPropertyIds(ids);
+        List<com.scanny.entity.RentDepositLedgerEntry> refundRows =
+                depositLedgerRepository.findByPropertyIdInAndEntryTypeOrderByCreatedAtDesc(ids, "REFUND");
+        long depositsRefundedCount = refundRows.size();
+        Map<String, String> unitNumbers = unitRepository.findByPropertyIdsWithTenants(ids).stream()
+                .collect(Collectors.toMap(RentUnit::getId, RentUnit::getUnitNumber, (a, b) -> a));
+        List<RentDtos.DepositRefundDetail> recentRefunds = refundRows.stream()
+                .limit(20)
+                .map(e -> new RentDtos.DepositRefundDetail(
+                        e.getId(), e.getPropertyId(), e.getUnitId(),
+                        unitNumbers.getOrDefault(e.getUnitId(), e.getUnitId()),
+                        e.getTenantId(),
+                        e.getAmount(), e.getNote(), e.getCreatedAt(), e.getCreatedBy()))
+                .toList();
+
+        List<RentDtos.RentBookPoint> points = new ArrayList<>(span);
+        for (YearMonth ym : monthsList) {
+            String key = ym.toString();
+            long[] row = byPeriod.get(key);
+            long billed = row[0];
+            long paid = row[1];
+            long arrears = row[2];
+            // Portfolio "All Units Rent" must stay listed book for the live month —
+            // a single Dec charge of 650k must not replace ~85M listed rent.
+            if (ym.equals(now) && liveAll > 0) {
+                billed = Math.max(billed, liveAll);
+            }
+            long vacant = Math.max(0, billed - paid);
+            points.add(new RentDtos.RentBookPoint(
+                    key,
+                    rentBookLabel(ym),
+                    billed,
+                    paid,
+                    arrears,
+                    vacant));
+        }
+
+        return new RentDtos.RentBookSeriesResponse(
+                end.toString(), currency, points,
+                assignmentCollected, depositsHeld, depositsHeldCount, depositsRefunded,
+                depositsRefundedCount, recentRefunds);
+    }
+
+    private static RentDtos.RentBookSeriesResponse emptyRentBook(
+            String period, String currency, List<YearMonth> monthsList) {
+        List<RentDtos.RentBookPoint> points = monthsList.stream()
+                .map(ym -> new RentDtos.RentBookPoint(
+                        ym.toString(), rentBookLabel(ym), 0, 0, 0, 0))
+                .toList();
+        return new RentDtos.RentBookSeriesResponse(
+                period, currency, points, 0L, 0L, 0L, 0L, 0L, List.of());
+    }
+
+    private static String rentBookLabel(YearMonth ym) {
+        String[] shortMonths = {
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+        };
+        return shortMonths[ym.getMonthValue() - 1] + " " + String.valueOf(ym.getYear()).substring(2);
+    }
+
     // ── Reports ───────────────────────────────────────────────────────────────
 
     /**

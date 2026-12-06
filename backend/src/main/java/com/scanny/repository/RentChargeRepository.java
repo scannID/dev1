@@ -98,6 +98,16 @@ public interface RentChargeRepository extends JpaRepository<RentCharge, Long> {
     /** Platform-wide count by status — used by the admin summary. */
     long countByStatus(RentChargeStatus status);
 
+    /** Open charges for property accounting (payments loaded for outstanding calc). */
+    @Query("""
+        SELECT DISTINCT c FROM RentCharge c
+        JOIN FETCH c.unit u
+        LEFT JOIN FETCH c.payments
+        WHERE u.property.id = :propertyId
+          AND c.status IN ('UNPAID', 'PARTIAL', 'OVERDUE')
+        """)
+    List<RentCharge> findOpenWithPaymentsByPropertyId(@Param("propertyId") String propertyId);
+
     /**
      * Platform-wide overdue charges — UNPAID or PARTIAL with due date before today.
      * Used by the scheduler to bulk-update status to OVERDUE.
@@ -183,6 +193,21 @@ public interface RentChargeRepository extends JpaRepository<RentCharge, Long> {
             @Param("propertyId") String propertyId,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    /**
+     * Charges across properties for a set of period labels, with payments loaded
+     * so paid/outstanding can be aggregated without N+1 (OSIV off).
+     */
+    @Query("""
+        SELECT DISTINCT c FROM RentCharge c
+        JOIN FETCH c.unit u
+        LEFT JOIN FETCH c.payments
+        WHERE u.property.id IN :propertyIds
+          AND c.periodLabel IN :periodLabels
+        """)
+    List<RentCharge> findByPropertyIdsAndPeriodLabelsWithPayments(
+            @Param("propertyIds") java.util.Collection<String> propertyIds,
+            @Param("periodLabels") java.util.Collection<String> periodLabels);
 
     /** Charge with unit → property, tenant and payments loaded. */
     @Query("""

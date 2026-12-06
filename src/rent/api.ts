@@ -35,16 +35,24 @@ import type {
   PatchMaintenanceRequest,
   LeaseResponse,
   ReportsResponse,
+  RentBookSeriesResponse,
   StatementResponse,
   CollectionItem,
-  DepositLedgerRequest,
-  DepositLedgerResponse,
   ViewingLead,
   CreateViewingLeadRequest,
   UpdateViewingLeadRequest,
   AdhocChargeRequest,
+  PropertyUtilityChargeRequest,
+  PropertyUtilityChargeResponse,
+  DepositLedgerRequest,
+  DepositLedgerResponse,
   UpdateAccessRequest,
   Checklist,
+  TenantBroadcastMessage,
+  PropertyAccountingSummary,
+  PropertyAccountingLedgerResponse,
+  CreatePropertyExpenseRequest,
+  PropertyExpenseResponse,
 } from './types'
 
 // ── Base URL ──────────────────────────────────────────────────────────────────
@@ -238,6 +246,16 @@ export const rentPublicApi = {
   listMyMaintenance: (token: string): Promise<MaintenanceRequest[]> =>
     publicGet(`/public/rent/maintenance/${encodeURIComponent(token)}`),
 
+  /** Unread manager broadcasts for this pay token (vanish after read). */
+  listMyBroadcasts: (
+    token: string,
+  ): Promise<{ broadcasts: TenantBroadcastMessage[]; unreadCount: number }> =>
+    publicGet(`/public/rent/pay/${encodeURIComponent(token)}/broadcasts`),
+
+  /** Acknowledge a broadcast — removes it from the unread inbox. */
+  markBroadcastRead: (token: string, receiptId: string): Promise<void> =>
+    publicPost(`/public/rent/pay/${encodeURIComponent(token)}/broadcasts/${encodeURIComponent(receiptId)}/read`),
+
   /** Initiate a MoMo rent payment. */
   initiatePayment: (
     token: string,
@@ -351,8 +369,52 @@ export const rentDashboardApi = {
   updateTenant: (propertyId: string, unitId: string, tenantId: string, req: UpdateTenantRequest): Promise<TenantSummary> =>
     post(`/public/rent/dashboard/properties/${propertyId}/units/${unitId}/tenants/${tenantId}/update`, req),
 
-  grantAccess: (propertyId: string, email: string, role: string): Promise<void> =>
-    post(`/public/rent/dashboard/properties/${propertyId}/access`, { email, role }),
+  grantAccess: (
+    propertyId: string,
+    email: string,
+    role: string,
+    displayName?: string,
+  ): Promise<PropertyAccessEntry> =>
+    post(`/public/rent/dashboard/properties/${propertyId}/access`, {
+      email,
+      role,
+      displayName: displayName || undefined,
+    }),
+
+  getAccountingSummary: (
+    propertyId: string,
+    from?: string,
+    to?: string,
+  ): Promise<PropertyAccountingSummary> => {
+    const qs = new URLSearchParams()
+    if (from) qs.set('from', from)
+    if (to) qs.set('to', to)
+    const q = qs.toString()
+    return get(
+      `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/accounting/summary${q ? `?${q}` : ''}`,
+    )
+  },
+
+  getAccountingLedger: (
+    propertyId: string,
+    opts?: { from?: string; to?: string; page?: number; size?: number },
+  ): Promise<PropertyAccountingLedgerResponse> => {
+    const qs = new URLSearchParams()
+    if (opts?.from) qs.set('from', opts.from)
+    if (opts?.to) qs.set('to', opts.to)
+    if (opts?.page != null) qs.set('page', String(opts.page))
+    if (opts?.size != null) qs.set('size', String(opts.size))
+    const q = qs.toString()
+    return get(
+      `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/accounting/ledger${q ? `?${q}` : ''}`,
+    )
+  },
+
+  createExpense: (
+    propertyId: string,
+    req: CreatePropertyExpenseRequest,
+  ): Promise<PropertyExpenseResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/accounting/expenses`, req),
 
   listAccess: (propertyId: string): Promise<PropertyAccessEntry[]> =>
     get(`/public/rent/dashboard/properties/${propertyId}/access`),
@@ -489,6 +551,18 @@ export const rentDashboardApi = {
     return get(`/public/rent/dashboard/reports${qs}`)
   },
 
+  /**
+   * Portfolio rent-book month series ending at `period` (YYYY-MM).
+   * One point per month — not per property.
+   */
+  getRentBook: (period?: string, months = 12): Promise<RentBookSeriesResponse> => {
+    const params = new URLSearchParams()
+    if (period) params.set('period', period)
+    if (months) params.set('months', String(months))
+    const qs = params.toString()
+    return get(`/public/rent/dashboard/rent-book${qs ? `?${qs}` : ''}`)
+  },
+
   /** JSON statement rows for a month; the UI renders print/CSV output. */
   getStatement: (propertyId: string, period?: string): Promise<StatementResponse> => {
     const qs = period ? `?period=${encodeURIComponent(period)}` : ''
@@ -502,8 +576,11 @@ export const rentDashboardApi = {
   renewLease: (propertyId: string, leaseId: string, termMonths: number): Promise<LeaseResponse> =>
     post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/renew`, { termMonths }),
 
-  giveNotice: (propertyId: string, leaseId: string, effectiveDate: string): Promise<LeaseResponse> =>
-    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/give-notice`, { effectiveDate }),
+  giveNotice: (propertyId: string, leaseId: string, effectiveDate: string, reason: string): Promise<LeaseResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/give-notice`, {
+      effectiveDate,
+      reason,
+    }),
 
   terminateLease: (propertyId: string, leaseId: string, reason?: string): Promise<LeaseResponse> =>
     post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/terminate`, { reason: reason || null }),
@@ -529,12 +606,6 @@ export const rentDashboardApi = {
   patchMaintenance: (propertyId: string, requestId: string, req: PatchMaintenanceRequest): Promise<MaintenanceRequest> =>
     patch(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/maintenance/${encodeURIComponent(requestId)}`, req),
 
-  listDepositLedger: (propertyId: string, unitId: string): Promise<DepositLedgerResponse> =>
-    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/deposit-ledger`),
-
-  addDepositLedgerEntry: (propertyId: string, unitId: string, req: DepositLedgerRequest): Promise<DepositLedgerResponse> =>
-    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/deposit-ledger`, req),
-
   listViewingLeads: (propertyId: string, status?: string): Promise<ViewingLead[]> => {
     const qs = status ? `?status=${encodeURIComponent(status)}` : ''
     return get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/viewing-leads${qs}`)
@@ -550,13 +621,30 @@ export const rentDashboardApi = {
   createAdhocCharge: (propertyId: string, req: AdhocChargeRequest): Promise<RentCharge> =>
     post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/charges/adhoc`, req),
 
+  /** Bill every occupied unit the same utility/other amount (property Config). */
+  createUtilityChargeForOccupied: (
+    propertyId: string,
+    req: PropertyUtilityChargeRequest,
+  ): Promise<PropertyUtilityChargeResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/charges/utility-all`, req),
+
+  getDepositLedger: (propertyId: string, unitId: string): Promise<DepositLedgerResponse> =>
+    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/deposit-ledger`),
+
+  addDepositLedgerEntry: (
+    propertyId: string,
+    unitId: string,
+    req: DepositLedgerRequest,
+  ): Promise<DepositLedgerResponse> =>
+    post(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/units/${encodeURIComponent(unitId)}/deposit-ledger`, req),
+
   getChecklist: (propertyId: string, leaseId: string, type: 'MOVE_IN' | 'MOVE_OUT'): Promise<Checklist> =>
     get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/checklist?type=${type}`),
 
   patchChecklistItem: (propertyId: string, leaseId: string, checklistId: string, itemId: string, done: boolean): Promise<Checklist> =>
     patch(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}/checklist/${encodeURIComponent(checklistId)}/items/${encodeURIComponent(itemId)}`, { done }),
 
-  // ── Broadcast endpoints ──────────────────────────────────────────────────
+  // ── Broadcast endpoints (rent dashboard — create messages for tenants) ───
 
   /** Create a broadcast to tenants (property manager). */
   createBroadcast: (
@@ -571,7 +659,6 @@ export const rentDashboardApi = {
       title?: string
     },
   ): Promise<unknown> => {
-    // Transform frontend format to backend format
     const backendReq = {
       title: req.title?.trim() || `Broadcast - ${new Date().toLocaleDateString()}`,
       body: req.message,
@@ -580,44 +667,55 @@ export const rentDashboardApi = {
       sendEmail: req.channels.includes('EMAIL'),
       scheduledFor: req.scheduledFor || null,
       targetAudience: req.targetAudience,
-      targetUnitIds: req.targetUnitIds || []
+      targetUnitIds: req.targetUnitIds || [],
     }
-    return post(`/api/properties/${propertyId}/broadcasts`, backendReq)
+    return post(
+      `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts`,
+      backendReq,
+    )
   },
 
   /** List broadcasts for a property (manager view). */
-  listBroadcasts: (propertyId: string): Promise<unknown[]> =>
-    get(`/api/properties/${propertyId}/broadcasts`),
+  listBroadcasts: (propertyId: string): Promise<unknown> =>
+    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts`),
 
   /** Get broadcast details with read tracking. */
   getBroadcast: (propertyId: string, broadcastId: string): Promise<unknown> =>
-    get(`/api/properties/${propertyId}/broadcasts/${broadcastId}`),
+    get(
+      `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts/${encodeURIComponent(broadcastId)}`,
+    ),
 
   /** Get broadcast read receipts. */
   getBroadcastReceipts: (propertyId: string, broadcastId: string): Promise<unknown> =>
-    get(`/api/properties/${propertyId}/broadcasts/${broadcastId}/receipts`),
+    get(
+      `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts/${encodeURIComponent(broadcastId)}/receipts`,
+    ),
 
   /** Get broadcast analytics/stats. */
   getBroadcastStats: (propertyId: string): Promise<unknown> =>
-    get(`/api/properties/${propertyId}/broadcasts/stats`),
+    get(`/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts-stats`),
 
   /** Cancel a scheduled broadcast. */
   cancelBroadcast: (propertyId: string, broadcastId: string): Promise<void> =>
-    post(`/api/properties/${propertyId}/broadcasts/${broadcastId}`, { status: 'CANCELLED' }),
+    post(
+      `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts/${encodeURIComponent(broadcastId)}/cancel`,
+    ),
 
   /** Get admin broadcasts for property managers. */
   listAdminBroadcasts: (): Promise<unknown[]> =>
-    authRequest('/api/auth/property-manager/broadcasts'),
+    authRequest('/auth/property-manager/broadcasts'),
 }
 
-// ── Tenant broadcast API ──────────────────────────────────────────────────────
+// ── Tenant broadcast API (pay-token inbox) ────────────────────────────────────
 
 export const tenantBroadcastApi = {
-  /** List broadcasts for a tenant (tenant id). */
-  listBroadcasts: (tenantId: string): Promise<{ broadcasts: Array<{ readAt: string | null }>; unreadCount: number }> =>
-    publicGet(`/tenants/${encodeURIComponent(tenantId)}/broadcasts`),
+  /** Unread broadcasts for this pay token — read ones are omitted. */
+  listBroadcasts: (
+    token: string,
+  ): Promise<{ broadcasts: TenantBroadcastMessage[]; unreadCount: number }> =>
+    rentPublicApi.listMyBroadcasts(token),
 
-  /** Mark a broadcast as read. */
-  markRead: (tenantId: string, receiptId: string): Promise<void> =>
-    publicPost(`/tenants/${encodeURIComponent(tenantId)}/broadcasts/${receiptId}/read`),
+  /** Mark as read — message vanishes from the inbox. */
+  markRead: (token: string, receiptId: string): Promise<void> =>
+    rentPublicApi.markBroadcastRead(token, receiptId),
 }

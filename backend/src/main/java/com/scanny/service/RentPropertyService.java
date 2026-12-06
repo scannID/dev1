@@ -49,6 +49,7 @@ public class RentPropertyService {
     private final RentChargeRepository chargeRepository;
     private final RentPaymentRepository paymentRepository;
     private final RentAccountService accountService;
+    private final KeycloakAdminService keycloakAdminService;
     private final AuditService auditService;
     private final LeaseService leaseService;
 
@@ -63,6 +64,7 @@ public class RentPropertyService {
             RentChargeRepository chargeRepository,
             RentPaymentRepository paymentRepository,
             RentAccountService accountService,
+            KeycloakAdminService keycloakAdminService,
             AuditService auditService,
             LeaseService leaseService) {
         this.propertyRepository = propertyRepository;
@@ -72,6 +74,7 @@ public class RentPropertyService {
         this.chargeRepository = chargeRepository;
         this.paymentRepository = paymentRepository;
         this.accountService = accountService;
+        this.keycloakAdminService = keycloakAdminService;
         this.auditService = auditService;
         this.leaseService = leaseService;
     }
@@ -252,7 +255,21 @@ public class RentPropertyService {
                 .filter(c -> c.getStatus() == RentChargeStatus.UNPAID || c.getStatus() == RentChargeStatus.PARTIAL)
                 .count();
         long overdueCount = chargeRepository.countOverdueByPropertyId(propertyId, LocalDate.now());
-        long totalCollected = paymentRepository.sumCollectedByPropertyIdAndPeriod(propertyId, currentPeriod);
+        // Cash received in the selected calendar month (paidAt) — prepaid N months
+        // at assignment all count in the month money arrived, not one charge period only.
+        YearMonth collectedYm;
+        try {
+            collectedYm = YearMonth.parse(currentPeriod);
+        } catch (java.time.format.DateTimeParseException e) {
+            collectedYm = YearMonth.now();
+        }
+        java.time.ZoneId zone = java.time.ZoneId.of(
+                property.getTimezone() != null && !property.getTimezone().isBlank()
+                        ? property.getTimezone() : "Africa/Kampala");
+        Instant collectedFrom = collectedYm.atDay(1).atStartOfDay(zone).toInstant();
+        Instant collectedTo = collectedYm.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
+        long totalCollected = paymentRepository.sumCollectedByPropertyIdsBetween(
+                List.of(propertyId), collectedFrom, collectedTo);
 
         List<RentDtos.PaymentSummary> recentPayments = paymentRepository
                 .findRecentCompletedByPropertyId(propertyId, PageRequest.of(0, 20))
@@ -339,11 +356,12 @@ public class RentPropertyService {
     // ── Access management ─────────────────────────────────────────────────────
 
     /**
-     * Grants (or updates) an account's access to a property.
+     * Grants (or updates) an account's access to a property and invites them
+     * via Keycloak (restaurant-style staff invite: verify email + set password).
      * Requires that the requesting account has MANAGER or OWNER_MANAGER role.
      */
     @Transactional
-    public void grantAccessByEmail(
+    public RentDtos.PropertyAccessResponse grantAccessByEmail(
             RentAccount requestingAccount,
             String propertyId,
             RentDtos.GrantAccessRequest req) {
@@ -352,11 +370,32 @@ public class RentPropertyService {
         requireManagerAccess(requestingAccount, property);
 
         PropertyAccessRole role = parseRole(req.role());
-        RentAccount target = accountService.findOrCreateByEmail(req.email());
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        String displayName = req.displayName() != null && !req.displayName().isBlank()
+                ? req.displayName().trim()
+                : email;
+
+        RentAccount target = accountService.findOrCreateByEmail(email);
+        if (target.getName() == null || target.getName().isBlank() || target.getName().equals(email)) {
+            target.setName(displayName);
+        }
+
+        // Invite / ensure Keycloak login (RENT_MANAGER), same pattern as restaurant staff.
+        UUID keycloakUserId = keycloakAdminService.createOrInviteRentManagerUser(email, displayName);
+        if (target.getKeycloakUserId() == null) {
+            target.setKeycloakUserId(keycloakUserId);
+        }
+        accountService.save(target);
+
         grantAccess(target, property, role, requestingAccount);
         auditService.success("RENT_ACCESS_GRANTED", "rent_property_access", propertyId,
-                Map.of("grantedTo", req.email(), "role", role.name(),
+                Map.of("grantedTo", email, "role", role.name(),
                        "by", requestingAccount.getEmail()));
+
+        return accessRepository.findByAccount_IdAndProperty_Id(target.getId(), propertyId)
+                .map(RentDtos.PropertyAccessResponse::from)
+                .orElseGet(() -> new RentDtos.PropertyAccessResponse(
+                        target.getId(), target.getName(), target.getEmail(), role.name(), Instant.now()));
     }
 
     /**
@@ -480,7 +519,10 @@ public class RentPropertyService {
         unit.setUnitNumber(req.unitNumber().trim());
         unit.setFloor(req.floor() != null ? req.floor().trim() : "");
         unit.setMonthlyAmount(req.monthlyAmount());
-        unit.setDepositAmount(req.depositAmount() != null ? Math.max(0, req.depositAmount()) : 0);
+        // Security deposit = one month of rent (from months paid), not a separate 2× amount.
+        unit.setDepositAmount(req.depositAmount() != null
+                ? Math.max(0, req.depositAmount())
+                : Math.max(0, req.monthlyAmount()));
         // due-day: 1–28, default 5 if not provided
         if (req.dueDayOfMonth() != null) {
             unit.setDueDayOfMonth(req.dueDayOfMonth());
@@ -582,14 +624,24 @@ public class RentPropertyService {
             activationDate = LocalDate.now();
         }
 
-        int prepaidMonths = (req.prepaidMonths() != null && req.prepaidMonths() >= 0)
+        // "Months paid" is everything the tenant handed over, in months of rent.
+        int monthsPaid = (req.prepaidMonths() != null && req.prepaidMonths() >= 0)
                 ? req.prepaidMonths() : 0;
-        // Assign form only collects "months paid" — that is the lease term unless
+        boolean securityDepositReceived = Boolean.TRUE.equals(req.securityDepositReceived());
+        // Security deposit rule: when it is checked, ONE of the months paid is held as the
+        // (refundable) security deposit — it is not rent. E.g. 5 months paid + deposit
+        // = 4 months of rent + 1 month deposit.
+        if (securityDepositReceived && monthsPaid < 1) {
+            throw new ApiException(400,
+                    "The security deposit is one of the months paid — enter at least 1 month paid, "
+                            + "or untick the security deposit.");
+        }
+        int prepaidMonths = securityDepositReceived ? monthsPaid - 1 : monthsPaid;
+        // Assign form only collects "months paid" — the rent months are the lease term unless
         // an explicit termMonths is sent. (Avoids every scan showing ~365 days left.)
         int termMonths = (req.termMonths() != null && req.termMonths() >= 1)
                 ? req.termMonths()
                 : (prepaidMonths >= 1 ? prepaidMonths : 12);
-        boolean securityDepositReceived = Boolean.TRUE.equals(req.securityDepositReceived());
         LocalDate computedLeaseEnd = com.scanny.entity.RentLease
                 .clampedDatePlusMonths(activationDate, termMonths);
 
@@ -620,6 +672,7 @@ public class RentPropertyService {
                 Map.of("unitId", unitId, "propertyId", propertyId,
                        "tenantName", saved.getName(), "by", account.getEmail(),
                        "activationDate", activationDate.toString(), "termMonths", termMonths,
+                       "monthsPaid", monthsPaid,
                        "prepaidMonths", prepaidMonths,
                        "securityDepositReceived", securityDepositReceived));
         return result;

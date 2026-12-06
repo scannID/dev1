@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { BarChart3, Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileText, Home, Landmark, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, Minimize2, Moon, Plus, Search, SlidersHorizontal, Sun, Users, Wallet, Wrench, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { BarChart3, Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileText, Home, Landmark, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, MessageCircleQuestion, Minimize2, Moon, Plus, Search, Shield, SlidersHorizontal, Sun, Users, Wallet, X } from 'lucide-react'
 import { rentDashboardApi } from './api'
 import { logoutRentManager } from '../keycloak'
 import { applyDarkMode, persistDarkMode, readDarkMode } from '../lib/theme'
@@ -34,8 +34,6 @@ import {
   MaintenanceTab,
   ReportsTab,
   CollectionsTab,
-  VacancyPipelineTab,
-  DepositsTab,
   LeasesTab,
   PortfolioList,
   PropertyView,
@@ -44,14 +42,88 @@ import {
   UnitSheet,
   useIsMobile,
   ConfigTab,
+  AccountingTab,
+  StaffRolesTab,
 } from './dashboard'
 import './dashboard/RentDashboard.css'
 
-type SidebarTab = 'overview' | 'units' | 'tenants' | 'rent' | 'maintenance' | 'leases' | 'reports' | 'collections' | 'vacancy' | 'deposits' | 'config'
+type SidebarTab = 'overview' | 'units' | 'tenants' | 'rent' | 'maintenance' | 'leases' | 'reports' | 'accounting' | 'staff' | 'collections' | 'config'
+
+function MiniSparkline({
+  values,
+  color = '#34d399',
+  width = 104,
+  height = 36,
+}: {
+  values: number[]
+  color?: string
+  width?: number
+  height?: number
+}) {
+  const gid = useId().replace(/:/g, '')
+  const pts = useMemo(() => {
+    const raw = values.length >= 2 ? values : values.length === 1 ? [values[0], values[0]] : [0, 0]
+    const min = Math.min(...raw)
+    const max = Math.max(...raw)
+    const span = Math.max(max - min, 1)
+    const padY = 3
+    const step = width / Math.max(raw.length - 1, 1)
+    return raw.map((v, i) => ({
+      x: i * step,
+      y: height - padY - ((v - min) / span) * (height - padY * 2),
+    }))
+  }, [values, width, height])
+
+  const line = useMemo(() => {
+    if (pts.length < 2) return ''
+    let d = `M${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)}`
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1]
+      const cur = pts[i]
+      const mx = (prev.x + cur.x) / 2
+      d += ` C${mx.toFixed(2)},${prev.y.toFixed(2)} ${mx.toFixed(2)},${cur.y.toFixed(2)} ${cur.x.toFixed(2)},${cur.y.toFixed(2)}`
+    }
+    return d
+  }, [pts])
+
+  const last = pts[pts.length - 1]
+  const area = `${line} L${last.x.toFixed(2)},${height} L0,${height} Z`
+
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden style={{ display: 'block', flexShrink: 0 }}>
+      <defs>
+        <linearGradient id={`spark-fill-${gid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={0.28} />
+          <stop offset="100%" stopColor={color} stopOpacity={0.02} />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#spark-fill-${gid})`} stroke="none" />
+      <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={last.x} cy={last.y} r={2.4} fill={color} stroke="var(--card)" strokeWidth={1.2} />
+    </svg>
+  )
+}
+
+function StatRow({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
+  return (
+    <div style={{
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'baseline',
+      gap: 12,
+      padding: '8px 0',
+      borderTop: '1px solid var(--border)',
+      fontSize: 12,
+    }}>
+      <span style={{ color: 'var(--muted-foreground)' }}>{label}</span>
+      <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: muted ? 'var(--muted-foreground)' : 'var(--foreground)' }}>{value}</span>
+    </div>
+  )
+}
 
 export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('overview')
-  const [selectedProperty, setSelectedProperty] = useState<{ id: string; role: string; tab?: 'units' | 'broadcasts' | 'access' } | null>(null)
+  const [selectedProperty, setSelectedProperty] = useState<{ id: string; role: string; tab?: 'units' | 'broadcasts' } | null>(null)
   const [activePropId, setActivePropId] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
@@ -113,7 +185,31 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   const [notifyingUnitId, setNotifyingUnitId] = useState<string | null>(null)
   const [notifyFlash, setNotifyFlash] = useState<string | null>(null)
   const [maintenanceOpenCount, setMaintenanceOpenCount] = useState(0)
-
+  /** YYYY-MM for rent-book chart + dashboard loads (backend period). */
+  const [bookPeriod, setBookPeriod] = useState(() => currentPeriod())
+  const [bookPeriodLoading, setBookPeriodLoading] = useState(false)
+  /** Month series from GET /rent-book — portfolio totals, not per-property. */
+  const [rentBookSeries, setRentBookSeries] = useState<
+    { label: string; allUnits: number; occupied: number; arrears: number; vacant: number }[]
+  >([])
+  /** Security deposits held for current occupants. */
+  const [depositsHeld, setDepositsHeld] = useState(0)
+  const [depositsHeldCount, setDepositsHeldCount] = useState(0)
+  const [depositsRefunded, setDepositsRefunded] = useState(0)
+  const [depositsRefundedCount, setDepositsRefundedCount] = useState(0)
+  const [recentRefunds, setRecentRefunds] = useState<
+    {
+      id: string
+      propertyId: string
+      unitId: string
+      unitNumber: string | null
+      amount: number
+      note: string | null
+      createdAt: string
+      createdBy: string
+    }[]
+  >([])
+  const [refundsOpen, setRefundsOpen] = useState(false)
   const isMobile = useIsMobile()
   const handleMaintenanceOpenCount = useCallback((count: number) => {
     setMaintenanceOpenCount(count)
@@ -198,14 +294,14 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   }, [])
 
   // Load dashboard for the active overview property
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (opts?: { silent?: boolean }) => {
     if (!activePropId) {
       setDashboard(null)
       return
     }
-    setDashLoading(true)
+    if (!opts?.silent) setDashLoading(true)
     try {
-      const d = await rentDashboardApi.getPropertyDashboard(activePropId)
+      const d = await rentDashboardApi.getPropertyDashboard(activePropId, bookPeriod)
       setDashboard(d)
       // Keep allDashboards in sync: replace or insert the freshly-loaded entry
       // so the Tenants/Rent/Leases tabs don't stale-read old data.
@@ -220,11 +316,13 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
         return [...prev, d]
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load property overview')
+      if (!opts?.silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load property overview')
+      }
     } finally {
-      setDashLoading(false)
+      if (!opts?.silent) setDashLoading(false)
     }
-  }, [activePropId])
+  }, [activePropId, bookPeriod])
 
   // Load all property dashboards for the unit map (full unit lists).
   // Search / occupancy filtering is done client-side in the matrix so it stays
@@ -233,13 +331,66 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     if (portfolio.length === 0) return
     try {
       const loaded = await Promise.all(
-        portfolio.map((p) => rentDashboardApi.getPropertyDashboard(p.propertyId)),
+        portfolio.map((entry) => rentDashboardApi.getPropertyDashboard(entry.propertyId, bookPeriod)),
       )
       setAllDashboards(loaded)
     } catch {
       // non-fatal
     }
-  }, [portfolio])
+  }, [portfolio, bookPeriod])
+
+  /** Rent-book chart: month series from BE for the selected period (no property points). */
+  const loadRentBook = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setBookPeriodLoading(true)
+    try {
+      const res = await rentDashboardApi.getRentBook(bookPeriod, 12)
+      setRentBookSeries(
+        (res.points ?? []).map((p) => ({
+          label: p.label,
+          allUnits: p.allUnits,
+          occupied: p.occupied,
+          arrears: p.arrears,
+          vacant: p.vacant,
+        })),
+      )
+      setDepositsHeld(Number(res.depositsHeld) || 0)
+      setDepositsHeldCount(Number(res.depositsHeldCount) || 0)
+      setDepositsRefunded(Number(res.depositsRefunded) || 0)
+      setDepositsRefundedCount(Number(res.depositsRefundedCount) || 0)
+      setRecentRefunds(
+        (res.recentRefunds ?? []).map((r) => ({
+          id: r.id,
+          propertyId: r.propertyId,
+          unitId: r.unitId,
+          unitNumber: r.unitNumber ?? null,
+          amount: r.amount,
+          note: r.note,
+          createdAt: r.createdAt,
+          createdBy: r.createdBy,
+        })),
+      )
+    } catch {
+      if (!opts?.silent) {
+        setRentBookSeries([])
+        setDepositsHeld(0)
+        setDepositsHeldCount(0)
+        setDepositsRefunded(0)
+        setDepositsRefundedCount(0)
+        setRecentRefunds([])
+      }
+    } finally {
+      if (!opts?.silent) setBookPeriodLoading(false)
+    }
+  }, [bookPeriod])
+
+  /** Refresh portfolio money + units without flashing loaders. */
+  const refreshLive = useCallback(async () => {
+    await Promise.all([
+      loadDashboard({ silent: true }),
+      loadAllDashboards(),
+      loadRentBook({ silent: true }),
+    ])
+  }, [loadDashboard, loadAllDashboards, loadRentBook])
 
   useEffect(() => {
     void loadDashboard()
@@ -249,7 +400,30 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     void loadAllDashboards()
   }, [loadAllDashboards])
 
-  // Keep the Maintenance sidebar badge up to date even when that tab isn't open.
+  useEffect(() => {
+    void loadRentBook()
+  }, [loadRentBook])
+
+  // Auto-update cards / tabs while the dashboard is open (no manual refresh).
+  useEffect(() => {
+    if (portfolio.length === 0) return
+    const tick = () => {
+      if (document.hidden) return
+      void refreshLive()
+    }
+    const id = window.setInterval(tick, 12_000)
+    const onFocus = () => void refreshLive()
+    const onVis = () => { if (!document.hidden) void refreshLive() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [portfolio.length, refreshLive])
+
+  // Keep the Queries sidebar badge up to date even when that tab isn't open.
   useEffect(() => {
     if (portfolio.length === 0) {
       setMaintenanceOpenCount(0)
@@ -323,11 +497,23 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       .map((r) => ({ ...r, propertyName: pd.property.name, currency: pd.property.currency }))
   )
 
-  const rentStatusOrder = ['OVERDUE', 'UNPAID', 'PARTIAL', 'PAID', 'WAIVED']
+  const rentStatusOrder = ['OVERDUE', 'UNPAID', 'PARTIAL', 'PAID', 'WAIVED', 'NONE']
+  // Occupied units always show — missing currentCharge = not billed yet for this period.
   const rentRows = tabDashboards.flatMap((pd) =>
-    pd.units.filter((r) => r.unit.activeTenant != null && r.currentCharge != null)
-      .map((r) => ({ ...r, propertyName: pd.property.name, currency: pd.property.currency }))
-  ).sort((a, b) => rentStatusOrder.indexOf(a.currentCharge!.status) - rentStatusOrder.indexOf(b.currentCharge!.status))
+    pd.units
+      .filter((r) => r.unit.activeTenant != null)
+      .map((r) => ({
+        ...r,
+        propertyId: pd.property.id,
+        propertyName: pd.property.name,
+        currency: pd.property.currency,
+      }))
+  ).sort((a, b) => {
+    // Occupied with no period charge = already paid at assignment.
+    const sa = a.currentCharge?.status ?? 'PAID'
+    const sb = b.currentCharge?.status ?? 'PAID'
+    return rentStatusOrder.indexOf(sa) - rentStatusOrder.indexOf(sb)
+  })
 
   const leaseRows = tabDashboards.flatMap((pd) =>
     pd.units.filter((r) => r.unit.activeTenant != null).map((r) => {
@@ -354,12 +540,12 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     { key: 'units', label: 'Properties', icon: Building2, badge: portfolio.length },
     { key: 'tenants', label: 'Tenants', icon: Users },
     { key: 'rent', label: 'Rent', icon: Wallet },
-    { key: 'maintenance', label: 'Maintenance', icon: Wrench, badge: maintenanceOpenCount },
+    { key: 'maintenance', label: 'Queries', icon: MessageCircleQuestion, badge: maintenanceOpenCount },
     { key: 'leases', label: 'Leases', icon: FileText },
     { key: 'reports', label: 'Reports', icon: BarChart3 },
+    { key: 'accounting', label: 'Accounting', icon: Landmark },
+    { key: 'staff', label: 'Staff & roles', icon: Shield },
     { key: 'collections', label: 'Collections', icon: AlertTriangle },
-    { key: 'vacancy', label: 'Vacancy', icon: Home },
-    { key: 'deposits', label: 'Deposits', icon: Landmark },
     { key: 'config', label: 'Config', icon: SlidersHorizontal },
   ]
 
@@ -593,7 +779,10 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                     onClick={() => { 
                       setViewAllLocations(false)
                       setSidebarTab('units')
-                      setSelectedProperty({ id: pd.property.id, role: 'OWNER' })
+                      setSelectedProperty({
+                        id: pd.property.id,
+                        role: portfolio.find((p) => p.propertyId === pd.property.id)?.role ?? 'OWNER_MANAGER',
+                      })
                     }}
                     style={{ ...btnPrimaryStyle, width: '100%', padding: '8px 16px', fontSize: 13 }}
                   >
@@ -777,10 +966,43 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     const occupiedUnitsAll = allD.reduce((s, pd) => s + pd.occupiedUnits, 0)
     const vacantAll = totalUnitsAll - occupiedUnitsAll
     const occupancyPct = totalUnitsAll > 0 ? Math.round((occupiedUnitsAll / totalUnitsAll) * 100) : 0
-    const collected = allD.reduce((s, pd) => s + pd.totalCollectedThisPeriod, 0)
-    const expected = allD.reduce((s, pd) => s + pd.units.reduce((a, r) => a + (r.unit.activeTenant ? r.unit.monthlyAmount : 0), 0), 0)
-    const overdueAmount = allD.reduce((s, pd) => s + pd.units.reduce((a, r) => a + (r.currentCharge?.status === 'OVERDUE' ? r.currentCharge.outstandingAmount : 0), 0), 0)
+    // Prefer selected-month rent-book totals from BE; fall back to live listed rent.
+    const bookEnd = rentBookSeries.length > 0 ? rentBookSeries[rentBookSeries.length - 1] : null
+    const billedFromCharges = allD.reduce(
+      (s, pd) => s + pd.units.reduce((a, r) => a + (r.currentCharge?.amount || 0), 0),
+      0,
+    )
+    const listedAll = allD.reduce(
+      (s, pd) => s + pd.units.reduce((a, r) => a + (r.unit.monthlyAmount || 0), 0),
+      0,
+    )
+    const listedOccupied = allD.reduce(
+      (s, pd) => s + pd.units.reduce((a, r) => a + (r.unit.activeTenant ? (r.unit.monthlyAmount || 0) : 0), 0),
+      0,
+    )
+    // All Units = listed portfolio rent (never a sparse month charge total like 650k).
+    const allUnitsRent = listedAll > 0 ? listedAll : (bookEnd?.allUnits || billedFromCharges)
+    // Occupied headline = monthly rent of occupied units (leased book).
+    const depositTotal = depositsHeld
+    const moneyInTotal = listedOccupied
+    const vacantRentBook = Math.max(0, allUnitsRent - listedOccupied)
+    const avgUnitRent = totalUnitsAll > 0 ? Math.round(allUnitsRent / totalUnitsAll) : 0
+    const overdueAmount =
+      bookEnd?.arrears ||
+      allD.reduce(
+        (s, pd) =>
+          s +
+          pd.units.reduce(
+            (a, r) => a + (r.currentCharge?.status === 'OVERDUE' ? r.currentCharge.outstandingAmount || 0 : 0),
+            0,
+          ),
+        0,
+      )
     const overdueTenantCount = allD.reduce((s, pd) => s + pd.units.filter((r) => r.currentCharge?.status === 'OVERDUE').length, 0)
+    const unpaidOpenCount = allD.reduce(
+      (s, pd) => s + pd.units.filter((r) => r.currentCharge?.status === 'UNPAID' || r.currentCharge?.status === 'PARTIAL').length,
+      0,
+    )
     const overdueItems = allD.flatMap((pd) =>
       pd.units.filter((r) => r.currentCharge && (r.currentCharge.status === 'OVERDUE' || r.currentCharge.status === 'UNPAID') && r.unit.activeTenant)
         .map((r) => ({ ...r, propId: pd.property.id, propName: pd.property.name, propCur: pd.property.currency }))
@@ -936,6 +1158,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                     type="button"
                     onClick={() => {
                       if (isVacant) {
+                        setSelectedUnitId(null)
                         openAssignTenant(propDash, row.unit)
                         return
                       }
@@ -1022,7 +1245,10 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             {isVacant ? (
               <button
                 type="button"
-                onClick={() => openAssignTenant(selectedDash, selectedRow.unit)}
+                onClick={() => {
+                  setSelectedUnitId(null)
+                  openAssignTenant(selectedDash, selectedRow.unit)
+                }}
                 style={{ ...btnPrimaryStyle, fontSize: 11, padding: '5px 12px' }}
               >
                 Assign tenant
@@ -1042,10 +1268,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       )
     }
 
-    const now = new Date()
-    const monthLabel = now.toLocaleDateString([], { month: 'long', year: 'numeric' })
-    const buildingNames = allD.map((pd) => pd.property.name).join(', ')
-
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
@@ -1054,11 +1276,8 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em' }}>Portfolio Overview</h1>
-              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', padding: '2px 8px', borderRadius: 4, background: 'oklch(0.55 0.18 30)', color: '#fff' }}>LIVE</span>
+              <span className="scanny-live-badge">LIVE</span>
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
-              {monthLabel} · {allD.length} building{allD.length !== 1 ? 's' : ''} · {totalUnitsAll} units total ({buildingNames})
-            </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" onClick={() => rentDashboardApi.triggerCsvExport(d.property.id)} style={{ ...btnSecondaryStyle, fontSize: 12, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1067,79 +1286,142 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           </div>
         </div>
 
-        {/* ── Stat cards ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          {/* Gross Scheduled Rent */}
-          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '18px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Gross Scheduled Rent</span>
-              <DollarSign size={14} color="var(--muted-foreground)" />
-            </div>
-            <p style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>{money(expected, currency)}</p>
-            <div style={{ display: 'flex', gap: 12, marginTop: 8, fontSize: 11 }}>
+        {/* ── Stat cards: hero + sparkline + detail rows (no duplicate occupied book) ── */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '16px 18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
               <div>
-                <p style={{ margin: 0, color: 'var(--muted-foreground)', fontSize: 10 }}>Collected</p>
-                <p style={{ margin: 0, fontWeight: 700, color: 'var(--primary)' }}>{money(collected, currency)}</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  <Building2 size={13} color="var(--muted-foreground)" />
+                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>All Units Rent</span>
+                </div>
+                <p style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em' }}>{money(allUnitsRent, currency)}</p>
               </div>
+              <MiniSparkline values={rentBookSeries.map((p) => p.allUnits)} color="#5ac8fa" />
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <StatRow label="Units" value={`${totalUnitsAll} · ${allD.length} propert${allD.length !== 1 ? 'ies' : 'y'}`} />
+              <StatRow label="Vacant book" value={money(vacantRentBook, currency)} />
+              <StatRow label="Avg / unit" value={money(avgUnitRent, currency)} />
+              <StatRow label="Occupancy" value={`${occupiedUnitsAll} leased · ${vacantAll} vacant · ${occupancyPct}%`} />
+            </div>
+          </div>
+
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '16px 18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
               <div>
-                <p style={{ margin: 0, color: 'var(--muted-foreground)', fontSize: 10 }}>Outstanding</p>
-                <p style={{ margin: 0, fontWeight: 700 }}>{money(expected - collected, currency)}</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  <DollarSign size={13} color="var(--muted-foreground)" />
+                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Occupied · Monthly book</span>
+                </div>
+                <p style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--primary)' }}>{money(moneyInTotal, currency)}</p>
+              </div>
+              <MiniSparkline values={rentBookSeries.map((p) => p.occupied)} color="#34d399" />
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <StatRow label="Leased units" value={String(occupiedUnitsAll)} />
+              <StatRow
+                label={`Security held (1 mo × ${depositsHeldCount})`}
+                value={money(depositTotal, currency)}
+              />
+              <div style={{ borderTop: '1px solid var(--border)', padding: '8px 0' }}>
+                <button
+                  type="button"
+                  onClick={() => setRefundsOpen((v) => !v)}
+                  disabled={depositsRefunded <= 0 && recentRefunds.length === 0}
+                  style={{
+                    display: 'flex',
+                    width: '100%',
+                    justifyContent: 'space-between',
+                    alignItems: 'baseline',
+                    gap: 12,
+                    padding: 0,
+                    border: 'none',
+                    background: 'none',
+                    cursor: depositsRefunded > 0 || recentRefunds.length > 0 ? 'pointer' : 'default',
+                    fontSize: 12,
+                    fontFamily: 'inherit',
+                    color: 'inherit',
+                  }}
+                >
+                  <span style={{ color: 'var(--muted-foreground)' }}>
+                    Security refunded
+                    {depositsRefundedCount > 0 ? ` · ${depositsRefundedCount}` : ''}
+                    {(depositsRefunded > 0 || recentRefunds.length > 0) ? (refundsOpen ? ' ▾' : ' ▸') : ''}
+                  </span>
+                  <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                    {money(depositsRefunded, currency)}
+                  </span>
+                </button>
+                {refundsOpen && recentRefunds.length > 0 && (
+                  <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+                    {recentRefunds.map((r) => {
+                      const unitLabel =
+                        r.unitNumber
+                        || allD.flatMap((pd) => pd.units ?? []).find((row) => row.unit.id === r.unitId)?.unit.unitNumber
+                        || r.unitId.slice(0, 8)
+                      const propName =
+                        allD.find((pd) => pd.property.id === r.propertyId)?.property.name
+                        ?? 'Property'
+                      return (
+                        <div
+                          key={r.id}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            background: 'var(--muted)',
+                            display: 'grid',
+                            gap: 3,
+                            fontSize: 11,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <span style={{ fontWeight: 700 }}>
+                              {propName} · Unit {unitLabel}
+                            </span>
+                            <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                              {money(r.amount, currency)}
+                            </span>
+                          </div>
+                          <span style={{ color: 'var(--muted-foreground)' }}>
+                            {r.createdAt
+                              ? new Date(r.createdAt).toLocaleDateString(undefined, {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—'}
+                            {r.createdBy ? ` · ${r.createdBy}` : ''}
+                          </span>
+                          {r.note?.trim() && (
+                            <span style={{ color: 'var(--muted-foreground)', lineHeight: 1.35 }}>
+                              {r.note.trim()}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Occupancy Performance */}
-          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '18px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Occupancy Performance</span>
-              <Home size={14} color="var(--muted-foreground)" />
-            </div>
-            <p style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>{occupancyPct}%</p>
-            <div style={{ height: 6, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', margin: '8px 0' }}>
-              <div style={{ height: '100%', width: `${occupancyPct}%`, background: 'var(--primary)', borderRadius: 99 }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--muted-foreground)' }}>
-              <span>{occupiedUnitsAll} Leased</span>
-              <span>|</span>
-              <span>1 Notice</span>
-              <span>|</span>
-              <span>{vacantAll} Vacant</span>
-            </div>
-          </div>
-
-          {/* Arrears & Delinquency */}
-          <div style={{ background: 'var(--card)', border: `1px solid ${overdueAmount > 0 ? 'oklch(0.55 0.18 30 / 0.5)' : 'var(--border)'}`, borderRadius: 12, padding: '18px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Arrears & Delinquency</span>
-              <AlertTriangle size={14} color={overdueAmount > 0 ? 'oklch(0.55 0.18 30)' : 'var(--muted-foreground)'} />
-            </div>
-            <p style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em', color: overdueAmount > 0 ? 'oklch(0.55 0.18 30)' : 'inherit' }}>
-              {money(overdueAmount, currency)}
-            </p>
-            <div style={{ marginTop: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, marginBottom: 4 }}>
-                <span style={{ color: 'var(--muted-foreground)' }}>Delinquent Amount</span>
-                <span style={{ fontWeight: 700 }}>{overdueTenantCount} Tenant{overdueTenantCount !== 1 ? 's' : ''}</span>
+          <div style={{ background: 'var(--card)', border: `1px solid ${overdueAmount > 0 ? 'oklch(0.55 0.18 30 / 0.45)' : 'var(--border)'}`, borderRadius: 12, padding: '16px 18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  <AlertTriangle size={13} color={overdueAmount > 0 ? 'oklch(0.55 0.18 30)' : 'var(--muted-foreground)'} />
+                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Arrears</span>
+                </div>
+                <p style={{ margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: overdueAmount > 0 ? 'oklch(0.55 0.18 30)' : 'inherit' }}>{money(overdueAmount, currency)}</p>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10 }}>
-                <span style={{ color: 'var(--muted-foreground)' }}>Due Now</span>
-                <span style={{ fontWeight: 700, color: 'oklch(0.55 0.18 30)' }}>{money(overdueAmount, currency)}</span>
-              </div>
+              <MiniSparkline values={rentBookSeries.map((p) => p.arrears)} color="#f07848" />
             </div>
-          </div>
-
-          {/* Service Orders */}
-          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '18px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Service Orders Queue</span>
-              <Wrench size={14} color="var(--muted-foreground)" />
+            <div style={{ marginTop: 4 }}>
+              <StatRow label="Overdue tenants" value={String(overdueTenantCount)} />
+              <StatRow label="Open unpaid" value={String(unpaidOpenCount)} />
             </div>
-            <p style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>7</p>
-            <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 9, fontWeight: 700, background: '#dc2626', color: '#fff', borderRadius: 4, padding: '2px 6px' }}>2 Emergency / High</span>
-              <span style={{ fontSize: 9, fontWeight: 700, background: 'var(--muted)', color: 'var(--muted-foreground)', borderRadius: 4, padding: '2px 6px' }}>5 Standard</span>
-            </div>
-            <p style={{ margin: '6px 0 0', fontSize: 10, color: 'var(--muted-foreground)' }}>Avg resolution: 14.2 hrs</p>
           </div>
         </div>
 
@@ -1152,26 +1434,15 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             {/* ── Rent Roll Pie Chart & Unit Floorplan Matrix Row ── */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, alignItems: 'start' }}>
               
-              {/* Rent Roll & Payment Status Pie Chart */}
-              <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
-                <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-                  <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>Rent Roll & Payment Ledger</p>
-                  <p style={{ margin: 0, fontSize: 10, color: 'var(--muted-foreground)' }}>Real-time settlement status across all tenants</p>
-                </div>
-                <div style={{ flex: 1, padding: '20px', display: 'flex', alignItems: 'center' }}>
-                  {(() => {
-                    const allUnitsWithTenants = allD.flatMap((pd) => pd.units.filter((r) => r.unit.activeTenant))
-                    const slices = [
-                      { name: 'Paid', value: allUnitsWithTenants.filter((r) => r.currentCharge?.status === 'PAID').length, color: '#10b981' },
-                      { name: 'Partial', value: allUnitsWithTenants.filter((r) => r.currentCharge?.status === 'PARTIAL').length, color: '#f59e0b' },
-                      { name: 'Unpaid', value: allUnitsWithTenants.filter((r) => r.currentCharge?.status === 'UNPAID').length, color: '#94a3b8' },
-                      { name: 'Overdue', value: allUnitsWithTenants.filter((r) => r.currentCharge?.status === 'OVERDUE').length, color: '#dc2626' },
-                      { name: 'No Charge', value: allUnitsWithTenants.filter((r) => !r.currentCharge).length, color: '#64748b' },
-                    ]
-                    return <RentRollDonut slices={slices} />
-                  })()}
-                </div>
-              </div>
+              {/* Rent book — month series from BE (portfolio totals, not properties) */}
+              <RentRollDonut
+                key={bookPeriod}
+                series={rentBookSeries}
+                currency={currency}
+                period={bookPeriod}
+                loading={bookPeriodLoading}
+                onPeriodChange={setBookPeriod}
+              />
 
             {/* ── Unit Floorplan Matrix ── */}
             <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -1236,6 +1507,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                               type="button"
                               onClick={() => {
                                 if (isVacant) {
+                                  setSelectedUnitId(null)
                                   openAssignTenant(propDash, row.unit)
                                   return
                                 }
@@ -1545,6 +1817,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                             type="button"
                             onClick={() => {
                               if (isVacant) {
+                                setSelectedUnitId(null)
                                 openAssignTenant(propDash, row.unit)
                                 return
                               }
@@ -1801,31 +2074,20 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           </div>
         )}
 
-        {selectedRow && selectedDash && !matrixFullscreen && !singlePropertyView && (
+        {selectedRow && selectedDash && (
           <UnitSheet
             row={selectedRow}
             propertyId={selectedDash.property.id}
             currency={selectedDash.property.currency}
             onClose={() => setSelectedUnitId(null)}
-            onChanged={() => void loadDashboard()}
-            onRequestAddTenant={(unit) =>
+            onChanged={() => { void refreshLive() }}
+            onRequestAddTenant={(unit) => {
               setOverviewAddTenant({
                 propertyId: selectedDash.property.id,
                 unit,
                 currency: selectedDash.property.currency,
               })
-            }
-          />
-        )}
-
-        {overviewAddTenant && (
-          <AddTenantModal
-            propertyId={overviewAddTenant.propertyId}
-            unit={overviewAddTenant.unit}
-            currency={overviewAddTenant.currency}
-            onClose={() => setOverviewAddTenant(null)}
-            onAdded={async () => {
-              await Promise.all([loadDashboard(), loadAllDashboards()])
+              setSelectedUnitId(null)
             }}
           />
         )}
@@ -1904,18 +2166,36 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     if (loading) return (
       <CenteredDanceLoader label="Loading rent data…" size={100} />
     )
-    const paid = rentRows.filter((r) => r.currentCharge!.status === 'PAID').length
-    const overdue = rentRows.filter((r) => r.currentCharge!.status === 'OVERDUE').length
-    const unpaid = rentRows.filter((r) => r.currentCharge!.status === 'UNPAID').length
-    const partial = rentRows.filter((r) => r.currentCharge!.status === 'PARTIAL').length
-    const collected = tabDashboards.reduce((s, pd) => s + pd.totalCollectedThisPeriod, 0)
-    const cur = dashboard?.property.currency ?? 'UGX'
-    const period = tabDashboards[0]?.currentPeriod ? (() => { try { const [y, m] = tabDashboards[0].currentPeriod.split('-'); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' }) } catch { return tabDashboards[0].currentPeriod } })() : ''
+    // Assignment = already paid. Missing period charge still counts as Paid.
+    const rentStatus = (r: (typeof rentRows)[number]) => r.currentCharge?.status ?? 'PAID'
+    const paid = rentRows.filter((r) => rentStatus(r) === 'PAID' || rentStatus(r) === 'WAIVED').length
+    const overdue = rentRows.filter((r) => rentStatus(r) === 'OVERDUE').length
+    const unpaid = rentRows.filter((r) => rentStatus(r) === 'UNPAID').length
+    const partial = rentRows.filter((r) => rentStatus(r) === 'PARTIAL').length
+    const collected = rentRows.reduce((s, r) => {
+      const charge = r.currentCharge
+      if (charge) {
+        if (charge.status === 'PAID' || charge.status === 'WAIVED') return s + (charge.paidAmount || charge.amount || 0)
+        return s + (charge.paidAmount || 0)
+      }
+      return s + (r.unit.monthlyAmount || 0)
+    }, 0)
+    const cur = dashboard?.property.currency ?? tabDashboards[0]?.property.currency ?? 'UGX'
+    const period = (() => {
+      try {
+        const [y, m] = bookPeriod.split('-')
+        return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' })
+      } catch {
+        return bookPeriod
+      }
+    })()
     return (
       <div>
         <div style={{ marginBottom: 16 }}>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Rent</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>{period}</p>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>
+            {period} · {rentRows.length} occupied unit{rentRows.length !== 1 ? 's' : ''}
+          </p>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px,1fr))', gap: 10, marginBottom: 16 }}>
           {[
@@ -1948,25 +2228,58 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
             <TableBody>
               {rentPg.pageItems.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">No charges for this period.</TableCell>
+                  <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
+                    No occupied units yet.
+                  </TableCell>
                 </TableRow>
               ) : rentPg.pageItems.map(({ unit, currentCharge, propertyName, currency: rowCur }) => {
-                const charge = currentCharge!
-                const sc = charge.status
-                const col = sc === 'PAID' ? '#059669' : sc === 'OVERDUE' ? '#dc2626' : sc === 'PARTIAL' ? '#d97706' : sc === 'UNPAID' ? '#2563eb' : '#6b7280'
+                const amt = currentCharge?.amount ?? unit.monthlyAmount ?? 0
+                const paidAmt = currentCharge
+                  ? (currentCharge.status === 'PAID' || currentCharge.status === 'WAIVED'
+                      ? (currentCharge.paidAmount || currentCharge.amount || 0)
+                      : currentCharge.paidAmount)
+                  : amt
+                const balance = currentCharge ? currentCharge.outstandingAmount : 0
+                const sc = currentCharge?.status ?? 'PAID'
+                const col = sc === 'PAID' || sc === 'WAIVED' ? '#059669' : sc === 'OVERDUE' ? '#dc2626' : sc === 'PARTIAL' ? '#d97706' : sc === 'UNPAID' ? '#2563eb' : '#059669'
+                const statusLabel =
+                  sc === 'PAID' || sc === 'WAIVED' ? '✓ Paid'
+                    : sc === 'OVERDUE' ? '! Overdue'
+                      : sc === 'PARTIAL' ? '~ Partial'
+                        : sc === 'UNPAID' ? 'Unpaid'
+                          : '✓ Paid'
                 return (
-                  <TableRow key={charge.id} className="border-b border-border hover:bg-muted/40">
+                  <TableRow key={unit.id} className="border-b border-border hover:bg-muted/40">
                     <TableCell className="pl-5 py-2.5 text-sm font-medium text-foreground">{unit.activeTenant!.name}</TableCell>
                     <TableCell className="text-sm text-foreground">{unit.unitNumber}</TableCell>
                     <TableCell className="text-sm text-foreground">{propertyName}</TableCell>
-                    <TableCell className="text-sm font-mono font-medium text-foreground">{money(charge.amount, rowCur)}</TableCell>
-                    <TableCell className="text-sm font-mono text-foreground">{money(charge.paidAmount, rowCur)}</TableCell>
-                    <TableCell className="text-sm font-mono text-foreground">{money(charge.outstandingAmount, rowCur)}</TableCell>
+                    <TableCell className="text-sm font-mono font-medium text-foreground">
+                      {money(amt, rowCur)}
+                    </TableCell>
+                    <TableCell className="text-sm font-mono text-foreground">
+                      {money(paidAmt, rowCur)}
+                    </TableCell>
+                    <TableCell className="text-sm font-mono text-foreground">
+                      {money(balance, rowCur)}
+                    </TableCell>
                     <TableCell>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: col, background: `${col}18`, border: `1px solid ${col}33`, borderRadius: 5, padding: '2px 7px' }}>{sc === 'PAID' ? '✓ Paid' : sc === 'OVERDUE' ? '! Overdue' : sc === 'PARTIAL' ? '~ Partial' : sc === 'UNPAID' ? 'Unpaid' : sc}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: col, background: `${col}18`, border: `1px solid ${col}33`, borderRadius: 5, padding: '2px 7px' }}>
+                        {statusLabel}
+                      </span>
                     </TableCell>
                     <TableCell className="pr-5 text-sm text-foreground">
-                      {charge.dueDate ? new Date(charge.dueDate).toLocaleDateString([], { day: 'numeric', month: 'short' }) : <span className="text-muted-foreground">—</span>}
+                      {(() => {
+                        const raw = currentCharge?.dueDate
+                          ?? (() => {
+                            const [y, m] = bookPeriod.split('-').map(Number)
+                            if (!y || !m) return null
+                            const day = Math.min(28, Math.max(1, unit.dueDayOfMonth || 1))
+                            return `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+                          })()
+                        return raw
+                          ? new Date(raw).toLocaleDateString([], { day: 'numeric', month: 'short' })
+                          : '—'
+                      })()}
                     </TableCell>
                   </TableRow>
                 )
@@ -1981,7 +2294,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     )
   }
 
-  // ── Maintenance tab ───────────────────────────────────────────────────────
+  // ── Queries tab (maintenance requests) ────────────────────────────────────
 
   function renderMaintenance() {
     const properties = portfolio.length > 0
@@ -1991,8 +2304,10 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     return (
       <div>
         <div style={{ marginBottom: 16 }}>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Maintenance</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>Tenant repair requests across all properties</p>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Queries</h1>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted-foreground)' }}>
+            Tenant queries across all properties — assign a member and their contact shows to the tenant live.
+          </p>
         </div>
         <MaintenanceTab properties={properties} onOpenCountChange={handleMaintenanceOpenCount} />
       </div>
@@ -2006,7 +2321,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       <LeasesTab
         rows={leaseRows}
         loading={loading}
-        onChanged={() => { void loadDashboard(); void loadAllDashboards() }}
+        onChanged={() => { void refreshLive() }}
       />
     )
   }
@@ -2033,11 +2348,11 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               <Menu size={22} />
             </button>
             <span style={{ fontSize: 15, fontWeight: 700 }}>
-              {sidebarTab === 'overview' ? 'Overview' : sidebarTab === 'units' ? 'Properties' : sidebarTab === 'tenants' ? 'Tenants' : sidebarTab === 'rent' ? 'Rent' : sidebarTab === 'maintenance' ? 'Maintenance' : sidebarTab === 'config' ? 'Config' : sidebarTab === 'reports' ? 'Reports' : sidebarTab === 'collections' ? 'Collections' : sidebarTab === 'vacancy' ? 'Vacancy pipeline' : sidebarTab === 'deposits' ? 'Deposits' : 'Leases'}
+              {sidebarTab === 'overview' ? 'Overview' : sidebarTab === 'units' ? 'Properties' : sidebarTab === 'tenants' ? 'Tenants' : sidebarTab === 'rent' ? 'Rent' : sidebarTab === 'maintenance' ? 'Queries' : sidebarTab === 'config' ? 'Config' : sidebarTab === 'reports' ? 'Reports' : sidebarTab === 'accounting' ? 'Accounting' : sidebarTab === 'staff' ? 'Staff & roles' : sidebarTab === 'collections' ? 'Collections' : 'Leases'}
             </span>
           </div>
         )}
-        <div style={{ padding: '20px 24px 60px', flex: 1 }}>
+        <div className="rent-main-content" style={{ padding: isMobile ? '14px 14px calc(60px + env(safe-area-inset-bottom))' : '20px 24px 60px', flex: 1, minWidth: 0 }}>
           {error && <p className="scanny-error" style={{ marginBottom: 16 }}>{error}</p>}
           {sidebarTab === 'units' && (selectedProperty ? (
             <PropertyView 
@@ -2046,12 +2361,10 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               initialTab={selectedProperty.tab}
               onBack={() => setSelectedProperty(null)}
               onDataChanged={() => {
-                // Refresh portfolio, main dashboard, and all dashboards when data changes
                 rentDashboardApi.getPortfolio()
                   .then(setPortfolio)
                   .catch(() => {})
-                void loadDashboard()
-                void loadAllDashboards()
+                void refreshLive()
               }}
             />
           ) : (
@@ -2063,6 +2376,18 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           {sidebarTab === 'maintenance' && renderMaintenance()}
           {sidebarTab === 'leases' && renderLeases()}
           {sidebarTab === 'reports' && <ReportsTab properties={propertyOptions} />}
+          {sidebarTab === 'accounting' && (
+            <AccountingTab
+              properties={propertyOptions}
+              portfolioRoles={Object.fromEntries(portfolio.map((p) => [p.propertyId, p.role]))}
+            />
+          )}
+          {sidebarTab === 'staff' && (
+            <StaffRolesTab
+              properties={propertyOptions}
+              portfolioRoles={Object.fromEntries(portfolio.map((p) => [p.propertyId, p.role]))}
+            />
+          )}
           {sidebarTab === 'collections' && (
             <CollectionsTab
               properties={propertyOptions}
@@ -2072,23 +2397,38 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               }}
             />
           )}
-          {sidebarTab === 'vacancy' && <VacancyPipelineTab dashboards={tabDashboards} />}
-          {sidebarTab === 'deposits' && <DepositsTab dashboards={tabDashboards} />}
           {sidebarTab === 'config' && (
             <ConfigTab
               dashboards={tabDashboards}
               loading={loading}
-              onSaved={loadAllDashboards}
+              onSaved={() => { void refreshLive() }}
             />
           )}
         </div>
       </main>
       {showAdd && <AddPropertyModal onCreated={handleCreatedProperty} onClose={() => setShowAdd(false)} />}
+
+      {overviewAddTenant && (
+        <AddTenantModal
+          propertyId={overviewAddTenant.propertyId}
+          unit={overviewAddTenant.unit}
+          currency={overviewAddTenant.currency}
+          onClose={() => setOverviewAddTenant(null)}
+          onAdded={async () => {
+            await refreshLive()
+          }}
+        />
+      )}
       
       {showLogoutConfirm && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }} onClick={() => setShowLogoutConfirm(false)}>
-          <div style={{ background: 'var(--card)', borderRadius: 16, padding: '24px', maxWidth: 360, width: '100%' }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 800 }}>Log out?</h3>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div role="dialog" aria-modal="true" aria-label="Log out" style={{ background: 'var(--card)', borderRadius: 16, padding: '24px', maxWidth: 360, width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0 0 8px' }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Log out?</h3>
+              <button type="button" onClick={() => setShowLogoutConfirm(false)} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: 4, margin: -4, display: 'flex' }}>
+                <X size={18} />
+              </button>
+            </div>
             <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--muted-foreground)' }}>You'll need to sign in again to access the dashboard.</p>
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" onClick={() => setShowLogoutConfirm(false)} style={{ flex: 1, padding: '10px', borderRadius: 10, border: '1px solid var(--border)', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 600 }}>Cancel</button>
