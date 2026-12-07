@@ -7,6 +7,8 @@ RUN npm ci
 WORKDIR /app
 COPY shared ./shared
 COPY admin-console ./admin-console
+# shared/ imports resolve from /app/shared, so expose admin deps at /app/node_modules.
+RUN ln -s /app/admin-console/node_modules /app/node_modules
 WORKDIR /app/admin-console
 
 ARG VITE_API_BASE_URL
