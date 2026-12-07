@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/table'
 import { PaginationBar } from '../components/PaginationBar'
 import { SplitBillPanel } from '../operations/SplitBillPanel'
-import { usePagination } from '../hooks/usePagination'
 import { useServerPagination } from '../hooks/useServerPagination'
 import { formatRemovedIngredients } from '../lib/catalogCart'
 import { dailySeries } from '../lib/orderAnalytics'

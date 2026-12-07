@@ -133,8 +133,8 @@ services:
 
   admin:
     build:
-      context: ./admin-console
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: admin-console/Dockerfile
       args:
         VITE_API_BASE_URL: https://api.kodte.com/api
         VITE_KEYCLOAK_URL: https://auth.kodte.com

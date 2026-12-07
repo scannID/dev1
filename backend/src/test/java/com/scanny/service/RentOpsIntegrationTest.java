@@ -15,8 +15,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scanny.config.TestJwtConfig;
 import com.scanny.dto.RentDtos;
 import com.scanny.exception.ApiException;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+
 import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -24,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -42,7 +47,15 @@ class RentOpsIntegrationTest {
     @Autowired private RentMaintenanceService maintenanceService;
     @Autowired private PropertyViewPaymentService viewPaymentService;
 
+    @MockitoBean private KeycloakAdminService keycloakAdminService;
+
     private String key;
+
+    @BeforeEach
+    void stubKeycloakInvites() {
+        lenient().when(keycloakAdminService.inviteRentManagerUser(anyString(), anyString()))
+                .thenAnswer(invocation -> new KeycloakAdminService.InviteResult(UUID.randomUUID()));
+    }
 
     private ResultActions call(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder b, Object body)
             throws Exception {

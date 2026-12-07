@@ -8,7 +8,6 @@ import {
 } from '@/components/ui/select'
 import { PaginationBar } from '../components/PaginationBar'
 import { BookedRoomsTab } from '../components/BookedRoomsTab'
-import { usePagination } from '../hooks/usePagination'
 import { useServerPagination } from '../hooks/useServerPagination'
 import { businessCategories } from '../lib/catalogCategories'
 import { getCategoryImage } from '../lib/categoryImages'

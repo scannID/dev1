@@ -100,7 +100,6 @@ export default function TenantHome({
       ? diffDays(today, startOfDay(new Date(ctx.dueDate)))
       : diffDays(today, end)
 
-  const overdue = remaining < 0
   const isPaid = statusKey === 'paid'
 
   // When a unit has a tenant but no charge has been generated yet (balance = null / 0

@@ -26,19 +26,23 @@ jobs:
   admin:
     name: Admin frontend
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: admin-console
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: admin-console/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            admin-console/package-lock.json
+      # shared/ lives at the repo root, so its imports resolve against root node_modules.
       - run: npm ci
+      - run: npm ci
+        working-directory: admin-console
       - run: npm run typecheck
+        working-directory: admin-console
       - run: npm run build
+        working-directory: admin-console
 
   backend:
     name: Backend
@@ -62,7 +66,7 @@ jobs:
       - name: Build merchant image
         run: docker build -f Dockerfile .
       - name: Build admin image
-        run: docker build -f admin-console/Dockerfile admin-console
+        run: docker build -f admin-console/Dockerfile .
 
   naming-scan:
     name: Naming and secret scan

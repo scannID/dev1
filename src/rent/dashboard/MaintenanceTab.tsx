@@ -61,7 +61,10 @@ export function MaintenanceTab({
 
   const propertyKey = properties.map((p) => p.id).join(',')
   const propertiesRef = useRef(properties)
-  propertiesRef.current = properties
+
+  useEffect(() => {
+    propertiesRef.current = properties
+  }, [properties])
 
   useEffect(() => {
     onOpenCountChange?.(countOpenMaintenance(byProp))

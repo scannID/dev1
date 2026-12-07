@@ -13,9 +13,6 @@ import {
   btnSecondaryStyle,
   fieldInputStyle,
   fieldLabelStyle,
-  fieldSelectStyle,
-  fieldSelectWrapStyle,
-  selectChevronStyle,
 } from './styles'
 import { QRCodePanel } from './QRCodePanel'
 import { UnitRow } from './UnitRow'

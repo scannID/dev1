@@ -24,12 +24,6 @@ function shortDate(iso: string) {
   })
 }
 
-function merchantPayoutOf(order: Order) {
-  if (typeof order.merchantPayout === 'number' && order.merchantPayout > 0) return order.merchantPayout
-  if (typeof order.subtotal === 'number' && order.subtotal > 0) return order.subtotal
-  return order.total
-}
-
 function exportCSV(orders: Order[], rangeLabel: string) {
   const header = ['Order ID', 'Date', 'Customer', 'Items', 'Total', 'Payment', 'Method', 'Status']
   const rows = orders.map((o) => [

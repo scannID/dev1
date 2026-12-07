@@ -27,7 +27,6 @@ import { useBusinessData } from './hooks/useBusinessData'
 import { useCatalog } from './hooks/useCatalog'
 import { useMerchantBroadcasts } from './hooks/useMerchantBroadcasts'
 import { useOrders } from './hooks/useOrders'
-import { useServerPagination } from './hooks/useServerPagination'
 import type {
   Business as ApiBusiness,
   CatalogItem as ApiCatalogItem,
