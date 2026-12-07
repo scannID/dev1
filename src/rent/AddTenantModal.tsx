@@ -1,9 +1,11 @@
-import { type CSSProperties, type FormEvent, useState } from 'react'
+import { type CSSProperties, type FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { rentDashboardApi } from './api'
 import { DatePicker } from '../components/ui/date-picker'
-import type { RentUnit } from './types'
+import type { RentUnit, TenantScreeningResult } from './types'
+import { TenantScreeningHistory } from './dashboard/TenantScreeningHistory'
+import { unlockScreeningAudio } from './dashboard/screeningAlert'
 import { SECURITY_DEPOSIT_RULE_MANAGER, monthsPaidBreakdown, splitMonthsPaid } from './securityDeposit'
 
 function money(amount: number, currency: string) {
@@ -83,6 +85,10 @@ export default function AddTenantModal({
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [nin, setNin] = useState('')
+  const [screening, setScreening] = useState<TenantScreeningResult | null>(null)
+  const [screeningBusy, setScreeningBusy] = useState(false)
+  const [screeningError, setScreeningError] = useState<string | null>(null)
   // Prefill from the unit’s listed rent — editable for this assignment.
   const [monthlyAmount, setMonthlyAmount] = useState(String(unit.monthlyAmount || ''))
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10))
@@ -95,6 +101,43 @@ export default function AddTenantModal({
   const monthsPaidNum = Math.max(0, Math.min(36, Number(monthsPaid) || 0))
   const { rentMonths: rentMonthsPaid } = splitMonthsPaid(monthsPaidNum, depositPaid)
   const rentAmount = Math.max(0, Math.round(Number(monthlyAmount) || 0))
+  const normalizedNin = nin.replace(/[\s-]/g, '').toUpperCase()
+
+  useEffect(() => {
+    if (normalizedNin.length < 5) {
+      setScreening(null)
+      setScreeningError(null)
+      setScreeningBusy(false)
+      return
+    }
+    let cancelled = false
+    setScreeningBusy(true)
+    const timer = window.setTimeout(() => {
+      void rentDashboardApi.screenTenant(nin, propertyId)
+        .then((result) => {
+          if (cancelled) return
+          setScreening(result)
+          setScreeningError(null)
+          if (result.found) {
+            if (result.tenantName) setName((current) => current.trim() ? current : result.tenantName || '')
+            if (result.tenantPhone) setPhone((current) => current.trim() ? current : result.tenantPhone || '')
+            if (result.tenantEmail) setEmail((current) => current.trim() ? current : result.tenantEmail || '')
+          }
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return
+          setScreening(null)
+          setScreeningError(err instanceof Error ? err.message : 'Could not screen this NIN')
+        })
+        .finally(() => {
+          if (!cancelled) setScreeningBusy(false)
+        })
+    }, 400)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [nin, normalizedNin, propertyId])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -105,6 +148,10 @@ export default function AddTenantModal({
     }
     if (!email.trim()) {
       setError('Email is required')
+      return
+    }
+    if (normalizedNin.length < 5) {
+      setError('NIN is required so this tenant can be screened later')
       return
     }
     if (rentAmount <= 0) {
@@ -120,6 +167,7 @@ export default function AddTenantModal({
       setError('The security deposit is one of the months paid — enter at least 1 month paid, or untick the security deposit.')
       return
     }
+    unlockScreeningAudio()
     setBusy(true)
     try {
       // Persist edited rent on the unit before creating the lease/charges.
@@ -130,6 +178,7 @@ export default function AddTenantModal({
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim(),
+        nationalIdNumber: nin.trim(),
         activationDate: startDate,
         prepaidMonths: prepaid,
         securityDepositReceived: depositPaid,
@@ -162,7 +211,7 @@ export default function AddTenantModal({
         aria-label={`Add tenant — Unit ${unit.unitNumber}`}
         style={{
           width: '100%',
-          maxWidth: 440,
+          maxWidth: 520,
           background: 'var(--card)',
           borderRadius: 16,
           padding: 24,
@@ -190,6 +239,30 @@ export default function AddTenantModal({
 
         <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }} noValidate>
           <label style={{ display: 'grid' }}>
+            <span style={fieldLabelStyle}>NIN (National ID) *</span>
+            <input
+              id="add-tenant-nin"
+              name="nationalIdNumber"
+              className="scanny-input"
+              value={nin}
+              onChange={(e) => {
+                unlockScreeningAudio()
+                setNin(e.target.value)
+              }}
+              style={fieldInputStyle}
+              disabled={busy}
+              autoFocus
+              placeholder="CM123456789012"
+              autoComplete="off"
+              inputMode="text"
+            />
+          </label>
+          {screeningBusy && (
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground)' }}>Checking last property history…</p>
+          )}
+          {screeningError && <p className="scanny-error" style={{ margin: 0 }}>{screeningError}</p>}
+          {screening && <TenantScreeningHistory result={screening} />}
+          <label style={{ display: 'grid' }}>
             <span style={fieldLabelStyle}>Name *</span>
             <input
               className="scanny-input"
@@ -197,7 +270,6 @@ export default function AddTenantModal({
               onChange={(e) => setName(e.target.value)}
               style={fieldInputStyle}
               disabled={busy}
-              autoFocus
             />
           </label>
           <label style={{ display: 'grid' }}>

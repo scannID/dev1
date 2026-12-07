@@ -93,14 +93,42 @@ class RentOpsIntegrationTest {
                 "activationDate", LocalDate.now().minusDays(70).toString(), "termMonths", 12)), 201);
         String tid = tenant.get("id").asText();
 
+        ok(call(post(BASE + "/tenant-screening"), java.util.Map.of("nin", "x")), 400);
+        JsonNode unknown = ok(call(post(BASE + "/tenant-screening"), java.util.Map.of(
+                "nin", "CM000000000000", "propertyId", pid)), 200);
+        assertFalse(unknown.get("found").asBoolean());
+
+        JsonNode unit2 = ok(call(post(BASE + "/properties/" + pid + "/units"), java.util.Map.of(
+                "unitNumber", "A2", "monthlyAmount", 120000, "depositAmount", 120000)), 201);
+        JsonNode screened = ok(call(post(BASE + "/properties/" + pid + "/units/" + unit2.get("id").asText() + "/tenants"),
+                java.util.Map.of(
+                        "name", "Nia Screened",
+                        "phone", "0700333444",
+                        "email", "nia@example.com",
+                        "nationalIdNumber", "CM-1234 5678 9012",
+                        "activationDate", LocalDate.now().minusDays(40).toString(),
+                        "termMonths", 12,
+                        "prepaidMonths", 1)), 201);
+        assertEquals("Nia Screened", screened.get("name").asText());
+
+        JsonNode history = ok(call(post(BASE + "/tenant-screening"), java.util.Map.of(
+                "nin", "cm123456789012", "propertyId", pid)), 200);
+        assertTrue(history.get("found").asBoolean());
+        assertEquals("Nia Screened", history.get("tenantName").asText());
+        assertEquals("Ops Court", history.get("propertyName").asText());
+        assertEquals("A2", history.get("unitNumber").asText());
+        assertEquals("CM123456789012", history.get("nin").asText());
+        assertTrue(history.get("charges").size() >= 1);
+        assertTrue(history.get("stayCount").asInt() >= 1);
+
         JsonNode lease = ok(call(get(BASE + "/properties/" + pid + "/units/" + uid + "/lease"), null), 200);
         String leaseId = lease.get("id").asText();
 
         // reports + collections
         JsonNode report = ok(call(get(BASE + "/reports").param("propertyId", pid), null), 200);
-        assertEquals(1, report.get("totalUnits").asInt());
+        assertEquals(2, report.get("totalUnits").asInt());
         assertEquals(100.0, report.get("occupancyPct").asDouble());
-        assertEquals(1, report.get("activeLeases").asInt());
+        assertEquals(2, report.get("activeLeases").asInt());
         assertTrue(report.get("overdueCount").asInt() >= 1);
         assertTrue(report.get("overdueAmount").asLong() >= 100000);
         assertTrue(report.get("agingBuckets").has("61_plus") && report.get("agingBuckets").has("0_30"));

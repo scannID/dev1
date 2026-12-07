@@ -38,6 +38,7 @@ import type {
   RentBookSeriesResponse,
   StatementResponse,
   CollectionItem,
+  TenantScreeningResult,
   ViewingLead,
   CreateViewingLeadRequest,
   UpdateViewingLeadRequest,
@@ -706,6 +707,9 @@ export const rentDashboardApi = {
   /** Get admin broadcasts for property managers. */
   listAdminBroadcasts: (): Promise<unknown[]> =>
     authRequest('/auth/property-manager/broadcasts'),
+
+  screenTenant: (nin: string, propertyId?: string): Promise<TenantScreeningResult> =>
+    post('/public/rent/dashboard/tenant-screening', { nin, propertyId: propertyId || undefined }),
 }
 
 // ── Tenant broadcast API (pay-token inbox) ────────────────────────────────────

@@ -19,6 +19,14 @@ public interface RentChargeRepository extends JpaRepository<RentCharge, Long> {
 
     List<RentCharge> findByTenant_IdOrderByDueDateDesc(String tenantId);
 
+    /** Tenant charges with payments loaded so paid/outstanding can be computed (OSIV off). */
+    @Query("""
+        SELECT DISTINCT c FROM RentCharge c
+        LEFT JOIN FETCH c.payments
+        WHERE c.tenant.id = :tenantId
+        """)
+    List<RentCharge> findByTenantIdWithPayments(@Param("tenantId") String tenantId);
+
     List<RentCharge> findByUnit_IdOrderByDueDateDesc(String unitId);
 
     List<RentCharge> findByTenant_IdAndStatus(String tenantId, RentChargeStatus status);

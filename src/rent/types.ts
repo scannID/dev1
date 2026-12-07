@@ -154,6 +154,42 @@ export interface TenantSummary {
   active: boolean
 }
 
+export interface TenantScreeningCharge {
+  periodLabel: string
+  dueDate: string
+  amount: number
+  paidAmount: number
+  outstandingAmount: number
+  status: string
+  chargeType: string
+  label: string | null
+}
+
+export interface TenantScreeningResult {
+  found: boolean
+  nin: string
+  message: string
+  stayCount: number
+  tenantName: string | null
+  tenantPhone: string | null
+  tenantEmail: string | null
+  tenantActive: boolean | null
+  propertyId: string | null
+  propertyName: string | null
+  city: string | null
+  unitNumber: string | null
+  moveInDate: string | null
+  leaseEnd: string | null
+  leaseStatus: string | null
+  monthlyAmount: number | null
+  currency: string | null
+  paidCharges: number
+  overdueCharges: number
+  unpaidCharges: number
+  outstandingAmount: number
+  charges: TenantScreeningCharge[]
+}
+
 export interface RentCharge {
   id: number
   tenantId: string
@@ -397,6 +433,8 @@ export interface CreateTenantRequest {
   /** Lease term in months (min 1, default max(12, prepaidMonths)). */
   termMonths?: number
   moveInDate?: string
+  /** National ID number used for tenant screening. */
+  nationalIdNumber?: string
   /** ISO date string — optional fixed lease end date (computed automatically from activationDate + termMonths). */
   leaseEnd?: string
   /**

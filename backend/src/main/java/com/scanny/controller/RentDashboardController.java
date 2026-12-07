@@ -21,6 +21,7 @@ import com.scanny.service.RentOpsService;
 import com.scanny.service.RentPropertyService;
 import com.scanny.service.RentQrService;
 import com.scanny.service.RentReportService;
+import com.scanny.service.RentTenantScreeningService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
@@ -86,6 +87,7 @@ public class RentDashboardController {
     private final RentOpsService opsService;
     private final PropertyBroadcastService broadcastService;
     private final RentAccountingService accountingService;
+    private final RentTenantScreeningService tenantScreeningService;
 
     @Value("${scanny.customer-url}")
     private String customerUrl;
@@ -103,7 +105,8 @@ public class RentDashboardController {
             RentReportService reportService,
             RentOpsService opsService,
             PropertyBroadcastService broadcastService,
-            RentAccountingService accountingService) {
+            RentAccountingService accountingService,
+            RentTenantScreeningService tenantScreeningService) {
         this.accountService = accountService;
         this.propertyService = propertyService;
         this.chargeService = chargeService;
@@ -117,6 +120,7 @@ public class RentDashboardController {
         this.opsService = opsService;
         this.broadcastService = broadcastService;
         this.accountingService = accountingService;
+        this.tenantScreeningService = tenantScreeningService;
     }
 
     // ── Auth resolution ───────────────────────────────────────────────────────
@@ -882,6 +886,16 @@ public class RentDashboardController {
             @PathVariable String leaseId,
             @RequestParam(defaultValue = "MOVE_IN") String type) {
         return opsService.getChecklist(resolveAccount(jwt, accessKey), propertyId, leaseId, type);
+    }
+
+    // ── Tenant screening ──────────────────────────────────────────────────────
+
+    @PostMapping("/tenant-screening")
+    public RentDtos.TenantScreeningResponse screenTenant(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ACCESS_KEY_HEADER, required = false) String accessKey,
+            @Valid @RequestBody RentDtos.TenantScreeningRequest request) {
+        return tenantScreeningService.screen(resolveAccount(jwt, accessKey), request);
     }
 
     @PatchMapping("/properties/{propertyId}/leases/{leaseId}/checklist/{checklistId}/items/{itemId}")

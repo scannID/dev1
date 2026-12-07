@@ -1317,4 +1317,47 @@ public final class RentDtos {
             int totalCount,
             List<ChecklistItemResponse> items
     ) {}
+
+    // ── Property-side tenant screening ────────────────────────────────────────
+
+    public record TenantScreeningRequest(
+            @jakarta.validation.constraints.NotBlank @Size(max = 64) String nin,
+            String propertyId
+    ) {}
+
+    public record TenantScreeningCharge(
+            String periodLabel,
+            java.time.LocalDate dueDate,
+            long amount,
+            long paidAmount,
+            long outstandingAmount,
+            String status,
+            String chargeType,
+            String label
+    ) {}
+
+    public record TenantScreeningResponse(
+            boolean found,
+            String nin,
+            String message,
+            int stayCount,
+            String tenantName,
+            String tenantPhone,
+            String tenantEmail,
+            Boolean tenantActive,
+            String propertyId,
+            String propertyName,
+            String city,
+            String unitNumber,
+            java.time.LocalDate moveInDate,
+            java.time.LocalDate leaseEnd,
+            String leaseStatus,
+            Long monthlyAmount,
+            String currency,
+            int paidCharges,
+            int overdueCharges,
+            int unpaidCharges,
+            long outstandingAmount,
+            java.util.List<TenantScreeningCharge> charges
+    ) {}
 }

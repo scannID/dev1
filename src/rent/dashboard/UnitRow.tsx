@@ -23,7 +23,7 @@ export function UnitRow({
   const isVacant = !tenant
   
   return (
-    <TableRow className={`border-b border-border hover:bg-muted/40 ${isVacant ? 'vacant-unit-pulse' : ''}`}>
+    <TableRow className={`${isVacant ? 'vacant-unit-pulse' : 'border-b border-border'} hover:bg-muted/40`}>
       <TableCell className="pl-5 py-2.5">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span className="text-sm font-bold text-foreground">{unit.unitNumber}</span>

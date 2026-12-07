@@ -26,7 +26,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
   const [error, setError] = useState<string | null>(null)
   const [period, setPeriod] = useState<string>(currentPeriod())
   const [activeTab, setActiveTab] = useState<PropertyViewTab>(initialTab ?? 'units')
-
   // Add unit inline form
   const [showAddUnit, setShowAddUnit] = useState(false)
   const [addUnitNum, setAddUnitNum] = useState('')
