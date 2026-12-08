@@ -14,7 +14,6 @@ export function DoneStep({
   orderStatus,
   trackingLoading,
   trackingError,
-  marketingOptIn,
   onOpenRewards,
   onOrderMore,
 }: {
@@ -27,7 +26,6 @@ export function DoneStep({
   orderStatus: OrderStatus
   trackingLoading?: boolean
   trackingError?: string | null
-  marketingOptIn?: boolean
   onOpenRewards?: () => void
   onOrderMore: () => void
 }) {

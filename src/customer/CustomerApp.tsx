@@ -1772,7 +1772,6 @@ export default function CustomerApp({
           orderStatus={trackedOrder?.status ?? fulfillmentStatus}
           trackingLoading={trackingLoading}
           trackingError={trackingError}
-          marketingOptIn={marketingOptIn}
           onOpenRewards={
             businessSupportsOffers(business.type)
             && welcome?.enabled
