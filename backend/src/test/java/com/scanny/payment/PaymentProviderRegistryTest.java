@@ -27,7 +27,17 @@ class PaymentProviderRegistryTest {
     }
 
     @Test
-    void mapsMtnAliasToStubWhenNotConfigured() {
+    void mapsMtnAliasToMtnMomoStubProvider() {
+        // Default mode=stub → branded MTN provider is available without live credentials.
+        PaymentProvider provider = registry().resolve("MTN");
+        assertEquals("mtn-momo", provider.id());
+    }
+
+    @Test
+    void fallsBackToStubWhenMtnLiveNotReady() {
+        properties.getMtnMomo().setMode("live");
+        properties.getMtnMomo().setEnabled(true);
+        // No credentials → not live-ready → isAvailable() false → stub fallback.
         PaymentProvider provider = registry().resolve("MTN");
         assertEquals("stub", provider.id());
     }
