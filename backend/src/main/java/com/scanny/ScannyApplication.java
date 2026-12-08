@@ -1,5 +1,6 @@
 package com.scanny;
 
+import com.scanny.config.DotEnvBootstrap;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -21,6 +22,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class ScannyApplication {
 
     public static void main(String[] args) {
+        DotEnvBootstrap.load();
         SpringApplication.run(ScannyApplication.class, args);
     }
 }

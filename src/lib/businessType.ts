@@ -30,3 +30,8 @@ export function normalizeBusinessType(raw: string | null | undefined): BusinessT
 export function isHotelBusiness(type: string | null | undefined): boolean {
   return normalizeBusinessType(type) === 'Hotel'
 }
+
+/** First-visit offers / CRM gifts — restaurants only (not hotels). */
+export function businessSupportsOffers(type: string | null | undefined): boolean {
+  return normalizeBusinessType(type) === 'Restaurant'
+}

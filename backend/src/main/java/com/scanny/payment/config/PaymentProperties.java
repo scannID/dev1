@@ -76,12 +76,34 @@ public class PaymentProperties {
     }
 
     public static class ProviderConfig {
+        /**
+         * {@code stub} (default) = simulate success locally.
+         * {@code live} = call real provider APIs (requires enabled + credentials).
+         */
+        private String mode = "stub";
         private boolean enabled;
         private String apiUrl = "";
         private String apiKey = "";
         private String apiSecret = "";
         private String subscriptionKey = "";
         private String callbackUrl = "";
+
+        public String getMode() {
+            return mode;
+        }
+
+        public void setMode(String mode) {
+            this.mode = mode != null && !mode.isBlank() ? mode.trim() : "stub";
+        }
+
+        public boolean isStubMode() {
+            return !"live".equalsIgnoreCase(mode);
+        }
+
+        /** True only when mode=live and credentials are present. */
+        public boolean isLiveReady() {
+            return !isStubMode() && isConfigured();
+        }
 
         public boolean isEnabled() {
             return enabled;

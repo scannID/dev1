@@ -10,15 +10,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Nightly job that scans every hotel's rooms and marks any OCCUPIED or BOOKED
- * room whose checkout date has passed as {@code CHECKOUT_PENDING}.
+ * Nightly hotel sweep: when a booked/occupied stay period ends without renewal,
+ * free the room ({@code VACANT}) so it shows again for customer rebooking.
+ * If another future booking exists, keep it {@code BOOKED}/{@code OCCUPIED}.
  *
- * Front-desk staff then confirm checkout (→ VACANT) or extend the stay.
- * The job intentionally does NOT free rooms automatically, because a guest
- * may have verbally agreed to extend without the system being updated yet.
- *
- * Default: runs at 00:15 each night. Override with:
- * {@code scanny.hotel.checkout-cron} in application properties.
+ * Default: 00:15 each night. Override with {@code scanny.hotel.checkout-cron}.
  */
 @Component
 public class HotelCheckoutScheduler {
@@ -43,24 +39,29 @@ public class HotelCheckoutScheduler {
             return;
         }
 
-        int totalMarked = 0;
+        int totalReleased = 0;
         for (Business hotel : hotels) {
             try {
-                int marked = hotelOpsService.markOverdueCheckouts(hotel.getId());
-                if (marked > 0) {
-                    log.info("Hotel checkout sweep: marked {} room(s) as CHECKOUT_PENDING for business {}",
-                            marked, hotel.getId());
-                    totalMarked += marked;
+                int changed = hotelOpsService.markOverdueCheckouts(hotel.getId());
+                if (changed > 0) {
+                    log.info(
+                            "Hotel stay sweep: updated {} room(s) for business {}",
+                            changed,
+                            hotel.getId()
+                    );
+                    totalReleased += changed;
                 }
             } catch (Exception ex) {
-                // Log but don't abort — process remaining hotels.
-                log.error("Hotel checkout sweep failed for business {}: {}", hotel.getId(), ex.getMessage(), ex);
+                log.error("Hotel stay sweep failed for business {}: {}", hotel.getId(), ex.getMessage(), ex);
             }
         }
 
-        if (totalMarked > 0) {
-            log.info("Hotel checkout sweep complete: {} room(s) flagged across {} hotel(s)",
-                    totalMarked, hotels.size());
+        if (totalReleased > 0) {
+            log.info(
+                    "Hotel stay sweep complete: {} room(s) updated across {} hotel(s)",
+                    totalReleased,
+                    hotels.size()
+            );
         }
     }
 }

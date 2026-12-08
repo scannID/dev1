@@ -59,6 +59,8 @@ export interface Business {
   latitude?: number | null
   /** Restaurant longitude — used for event-promo radius matching. */
   longitude?: number | null
+  /** Optional Google review / Maps URL shown after order feedback. */
+  googleReviewUrl?: string
 }
 
 export interface CreateBusinessRequest {
@@ -230,6 +232,10 @@ export interface CreateOrderRequest {
   tableQrToken?: string
   /** "MOMO" (default) or "CASH" */
   paymentMethod?: 'MOMO' | 'CASH'
+  /** Explicit opt-in for offers / rewards via WhatsApp. */
+  marketingOptIn?: boolean
+  /** Existing diner referral code. */
+  referralCode?: string
 }
 
 export interface UpdateOrderStatusRequest {

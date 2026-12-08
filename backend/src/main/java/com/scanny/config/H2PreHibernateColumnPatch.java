@@ -52,7 +52,10 @@ public class H2PreHibernateColumnPatch {
                     "INTEGER NOT NULL DEFAULT 0");
             ensureColumn(stmt, "rent_charges", "charge_type",
                     "VARCHAR(16) NOT NULL DEFAULT 'RENT'");
-            log.info("[H2PreHibernateColumnPatch] Ensured broadcast + order + rent ops columns before Hibernate");
+            // CRM overlay (V79): NOT NULL on populated businesses
+            ensureColumn(stmt, "businesses", "google_review_url",
+                    "VARCHAR(2000) NOT NULL DEFAULT ''");
+            log.info("[H2PreHibernateColumnPatch] Ensured broadcast + order + rent ops + CRM columns before Hibernate");
         } catch (Exception e) {
             throw new RuntimeException("Failed to patch H2 NOT NULL columns before Hibernate", e);
         }

@@ -8,5 +8,10 @@ public interface OrderFeedbackRepository extends JpaRepository<OrderFeedback, Lo
 
     boolean existsByOrderId(String orderId);
 
-    List<OrderFeedback> findByBusinessIdOrderByCreatedAtDesc(String businessId);
+    List<OrderFeedback> findByBusiness_IdOrderByCreatedAtDesc(String businessId);
+
+    /** @deprecated use {@link #findByBusiness_IdOrderByCreatedAtDesc(String)} */
+    default List<OrderFeedback> findByBusinessIdOrderByCreatedAtDesc(String businessId) {
+        return findByBusiness_IdOrderByCreatedAtDesc(businessId);
+    }
 }

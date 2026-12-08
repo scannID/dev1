@@ -5,6 +5,11 @@ import keycloak from '../keycloak'
 
 const STAFF_BUSINESS_KEY = 'scanny-staff-business-id'
 
+type FetchApiOptions = RequestInit & {
+  /** Skip Keycloak/staff headers — required for guest customer checkout. */
+  skipAuth?: boolean
+}
+
 /** Use same host as the page (works on phone via LAN IP, not only localhost). */
 function resolveApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
@@ -43,6 +48,28 @@ export function clearStaffSession() {
   localStorage.removeItem('scanny-staff-session')
 }
 
+function friendlyNetworkMessage(raw: string): string {
+  // WebKit (Safari / iOS) often reports network failures as plain "Load failed".
+  if (
+    raw === 'Load failed'
+    || raw === 'Failed to fetch'
+    || raw === 'NetworkError when attempting to fetch resource.'
+    || raw === 'Network request failed'
+  ) {
+    return 'Could not reach the server. Check your connection and try again.'
+  }
+  return raw
+}
+
+function isRetryableNetworkMessage(raw: string): boolean {
+  return (
+    raw === 'Load failed'
+    || raw === 'Failed to fetch'
+    || raw === 'NetworkError when attempting to fetch resource.'
+    || raw === 'Network request failed'
+  )
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -70,18 +97,21 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 
 async function fetchApi<T>(
   endpoint: string,
-  options?: RequestInit,
+  options?: FetchApiOptions,
   _retry = true,
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`
-  const authHeaders = await getAuthHeaders()
+  const { skipAuth, headers: optionHeaders, ...rest } = options ?? {}
+  const authHeaders = skipAuth
+    ? { 'Content-Type': 'application/json' }
+    : await getAuthHeaders()
 
   try {
     const response = await fetch(url, {
-      ...options,
+      ...rest,
       headers: {
         ...authHeaders,
-        ...options?.headers,
+        ...optionHeaders,
       },
     })
 
@@ -89,7 +119,7 @@ async function fetchApi<T>(
       // On a 401 try once to refresh the token and repeat the request.
       // This handles the race where the token expired between the updateToken
       // call above and the server receiving the request.
-      if (response.status === 401 && _retry && keycloak.authenticated) {
+      if (response.status === 401 && _retry && !skipAuth && keycloak.authenticated) {
         try {
           await keycloak.updateToken(-1) // force an immediate refresh
         } catch {
@@ -120,16 +150,15 @@ async function fetchApi<T>(
       throw error
     }
 
-    // "Failed to fetch" (status 0) can happen when the browser briefly drops
-    // the connection during a background token refresh. Retry once after a
-    // short pause before surfacing the error to the user.
+    // "Failed to fetch" / WebKit "Load failed" can happen when the browser briefly
+    // drops the connection during a background token refresh. Retry once.
     const message = error instanceof Error ? error.message : 'Network error'
-    if (_retry && (message === 'Failed to fetch' || message === 'NetworkError when attempting to fetch resource.' || message === 'Network request failed')) {
+    if (_retry && isRetryableNetworkMessage(message)) {
       await new Promise((resolve) => setTimeout(resolve, 400))
       return fetchApi<T>(endpoint, options, false)
     }
 
-    throw new ApiError(message, 0)
+    throw new ApiError(friendlyNetworkMessage(message), 0)
   }
 }
 
@@ -147,13 +176,18 @@ export const api = {
   },
 
   getPublic: <T>(endpoint: string, options?: RequestInit) =>
-    fetchApi<T>(endpoint, { ...options, headers: { ...(options?.headers ?? {}) } }),
+    fetchApi<T>(endpoint, { ...options, skipAuth: true, headers: { ...(options?.headers ?? {}) } }),
 
-  postPublic: <T>(endpoint: string, data?: unknown) =>
+  postPublic: <T>(endpoint: string, data?: unknown, options?: RequestInit) =>
     fetchApi<T>(endpoint, {
       method: 'POST',
       body: data !== undefined ? JSON.stringify(data) : undefined,
-      headers: { 'Content-Type': 'application/json' },
+      skipAuth: true,
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options?.headers ?? {}),
+      },
     }),
 
   post: <T>(endpoint: string, data?: unknown, options?: RequestInit) =>

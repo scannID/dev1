@@ -366,32 +366,64 @@ public class HotelOpsService {
     // ── Scheduler-facing method ───────────────────────────────────────────────
 
     /**
-     * Called by {@link com.scanny.service.HotelCheckoutScheduler} each night.
-     * Marks all OCCUPIED/BOOKED rooms whose checkout date has passed as CHECKOUT_PENDING.
+     * Called by {@link HotelCheckoutScheduler} each night.
+     * When a stay window has ended (no active booking for today) and the guest did not renew:
+     * <ul>
+     *   <li>If another future booking exists → set BOOKED for the next guest</li>
+     *   <li>Otherwise → set VACANT so the room reappears for customer rebooking</li>
+     * </ul>
+     * Also clears leftover {@link RoomStatus#CHECKOUT_PENDING} rooms the same way.
+     *
+     * @return number of rooms whose status changed
      */
     @Transactional
     public int markOverdueCheckouts(String businessId) {
         LocalDate today = LocalDate.now();
         List<CatalogItem> rooms = catalogItemRepository.findNonVacantLodgingByBusinessId(businessId);
-        int marked = 0;
+        int changed = 0;
         for (CatalogItem room : rooms) {
-            if (room.getRoomStatus() != RoomStatus.OCCUPIED && room.getRoomStatus() != RoomStatus.BOOKED) {
+            RoomStatus current = room.getRoomStatus();
+            if (current != RoomStatus.OCCUPIED
+                    && current != RoomStatus.BOOKED
+                    && current != RoomStatus.CHECKOUT_PENDING) {
                 continue;
             }
-            // Find the latest active line for this room.
-            List<OrderLineItem> lines = orderRepository.findActiveBookingLinesForItem(
-                    room.getId(), today, OrderStatus.Cancelled, PaymentStatus.Refunded);
-            // If no line has today inside its window, the guest should have left.
-            if (lines.isEmpty()) {
-                room.setRoomStatus(RoomStatus.CHECKOUT_PENDING);
-                catalogItemRepository.save(room);
-                marked++;
+
+            OrderLineItem active = findActiveLine(room.getId(), today);
+            if (active != null) {
+                // Stay still covers today — promote BOOKED → OCCUPIED when paid window started.
+                RoomStatus desired = desiredStatusForBooking(active, today);
+                if (current == RoomStatus.BOOKED && desired == RoomStatus.OCCUPIED) {
+                    room.setRoomStatus(RoomStatus.OCCUPIED);
+                    catalogItemRepository.save(room);
+                    changed++;
+                }
+                continue;
             }
+
+            // Period expired (or never arrived). Renew = another open/future booking.
+            OrderLineItem nextStay = findLatestFutureLine(room.getId());
+            RoomStatus next = nextStay != null
+                    ? desiredStatusForBooking(nextStay, today)
+                    : RoomStatus.VACANT;
+            if (current == next) {
+                continue;
+            }
+            room.setRoomStatus(next);
+            catalogItemRepository.save(room);
+            changed++;
+            logger.info(
+                    "Room {} in business {} auto-released after stay ended → {}{}",
+                    room.getId(),
+                    businessId,
+                    next,
+                    nextStay != null ? " (next booking retained)" : " (available to rebook)"
+            );
         }
-        if (marked > 0) {
+        if (changed > 0) {
             businessService.evictMenuCache(businessId);
         }
-        return marked;
+        return changed;
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

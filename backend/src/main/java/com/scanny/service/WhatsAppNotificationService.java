@@ -6,6 +6,7 @@ import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+import com.scanny.crm.CrmWhatsAppTemplates;
 import com.scanny.entity.Ticket;
 import com.scanny.util.PhoneUtils;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -52,6 +53,9 @@ public class WhatsAppNotificationService {
     private final String mediaUploadUrl;
     private final String configuredTemplate;
     private final boolean enabled;
+    private final String crmLanguage;
+    private final boolean crmFallbackToSample;
+    private final Map<String, String> crmTemplates;
 
     public WhatsAppNotificationService(
             @Value("${scanny.whatsapp.api-url:}") String apiUrl,
@@ -59,6 +63,14 @@ public class WhatsAppNotificationService {
             @Value("${scanny.whatsapp.from-number:}") String fromNumber,
             @Value("${scanny.whatsapp.enabled:false}") boolean enabled,
             @Value("${scanny.whatsapp.ticket-template:}") String ticketTemplate,
+            @Value("${scanny.whatsapp.crm-language:en_US}") String crmLanguage,
+            @Value("${scanny.whatsapp.crm-fallback-to-sample:true}") boolean crmFallbackToSample,
+            @Value("${scanny.whatsapp.crm-templates.welcome:kode_crm_welcome_v1}") String crmWelcome,
+            @Value("${scanny.whatsapp.crm-templates.feedback:kode_crm_feedback_v1}") String crmFeedback,
+            @Value("${scanny.whatsapp.crm-templates.unused_offer:kode_crm_unused_offer_v1}") String crmUnusedOffer,
+            @Value("${scanny.whatsapp.crm-templates.winback:kode_crm_winback_v1}") String crmWinback,
+            @Value("${scanny.whatsapp.crm-templates.campaign:kode_crm_campaign_v1}") String crmCampaign,
+            @Value("${scanny.whatsapp.crm-templates.history_otp:kode_crm_otp_v1}") String crmHistoryOtp,
             ObjectMapper objectMapper
     ) {
         this.apiUrl = apiUrl;
@@ -66,12 +78,82 @@ public class WhatsAppNotificationService {
         this.enabled = enabled;
         this.objectMapper = objectMapper;
         this.configuredTemplate = ticketTemplate == null ? "" : ticketTemplate.trim();
+        this.crmLanguage = blank(crmLanguage, "en_US");
+        this.crmFallbackToSample = crmFallbackToSample;
+        this.crmTemplates = Map.of(
+                CrmWhatsAppTemplates.WELCOME, blank(crmWelcome, "kode_crm_welcome_v1"),
+                CrmWhatsAppTemplates.FEEDBACK, blank(crmFeedback, "kode_crm_feedback_v1"),
+                CrmWhatsAppTemplates.UNUSED_OFFER, blank(crmUnusedOffer, "kode_crm_unused_offer_v1"),
+                CrmWhatsAppTemplates.WINBACK, blank(crmWinback, "kode_crm_winback_v1"),
+                CrmWhatsAppTemplates.CAMPAIGN, blank(crmCampaign, "kode_crm_campaign_v1"),
+                CrmWhatsAppTemplates.HISTORY_OTP, blank(crmHistoryOtp, "kode_crm_otp_v1")
+        );
         this.restClient = RestClient.create();
         this.mediaUploadUrl = deriveMediaUploadUrl(apiUrl);
     }
 
     public void sendText(String toPhone, String message) {
         log.info("WhatsApp text skipped (templates only) to {}: {}", PhoneUtils.normalize(toPhone), message);
+    }
+
+    /**
+     * Restaurant CRM template send via Meta Cloud API.
+     * Uses configured CRM templates; falls back to the approved sample order template when
+     * the custom template is missing/unapproved (so live WhatsApp still delivers).
+     *
+     * @return provider message id (wamid), or empty when dry-run / unavailable
+     */
+    public String sendCrmTemplate(
+            String toPhone,
+            String templateKey,
+            List<String> bodyParams,
+            String bodyPreview
+    ) {
+        String phone = PhoneUtils.normalize(toPhone);
+        if (phone.isBlank()) {
+            throw new IllegalArgumentException("Missing phone");
+        }
+        String logical = CrmWhatsAppTemplates.normalizeKey(templateKey);
+        String metaName = crmTemplates.getOrDefault(logical, blank(templateKey, RELIABLE_FALLBACK_TEMPLATE));
+        List<String> params = sanitizeCrmParams(bodyParams);
+        String preview = blank(bodyPreview, String.join(" | ", params));
+
+        if (!enabled || apiUrl.isBlank() || apiToken.isBlank()) {
+            log.info("CRM WhatsApp dry-run to {} key={} template={} params={} body={}",
+                    phone, logical, metaName, params, preview);
+            return "";
+        }
+
+        try {
+            String response = postTemplate(phone, metaName, List.of(bodyComponent(params)), crmLanguage);
+            String messageId = extractMessageId(response);
+            log.info("CRM WhatsApp template OK to {} key={} template={} messageId={}",
+                    phone, logical, metaName, messageId);
+            writeDebug("CRM SEND ok phone=" + phone + " key=" + logical + " template=" + metaName
+                    + " messageId=" + messageId + " response=" + response);
+            return messageId.isBlank() ? "ok" : messageId;
+        } catch (org.springframework.web.client.RestClientResponseException ex) {
+            if (crmFallbackToSample && isTemplateUnavailable(ex)) {
+                log.warn("CRM template {} unavailable; falling back to {}", metaName, RELIABLE_FALLBACK_TEMPLATE);
+                writeDebug("CRM SEND fallback phone=" + phone + " from=" + metaName
+                        + " to=" + RELIABLE_FALLBACK_TEMPLATE + " cause=" + ex.getResponseBodyAsString());
+                String name = params.isEmpty() ? "there" : params.get(0);
+                String line = truncate(preview, 60);
+                String link = params.size() >= 3 ? truncate(params.get(params.size() - 1), 200) : "open Kode";
+                String response = sendOrderConfirmationTemplate(phone, name, line, link);
+                String messageId = extractMessageId(response);
+                log.info("CRM WhatsApp fallback OK to {} key={} messageId={}", phone, logical, messageId);
+                return messageId.isBlank() ? "ok" : messageId;
+            }
+            String err = "HTTP " + ex.getStatusCode().value() + " — " + ex.getResponseBodyAsString();
+            writeDebug("CRM SEND fail phone=" + phone + " key=" + logical + " " + err);
+            throw new IllegalStateException("CRM WhatsApp send failed: " + err, ex);
+        }
+    }
+
+    /** @deprecated prefer {@link #sendCrmTemplate(String, String, List, String)} */
+    public String sendCrmTemplate(String toPhone, String templateName, String bodyPreview) {
+        return sendCrmTemplate(toPhone, templateName, List.of(), bodyPreview);
     }
 
     public void sendOrderStatusUpdate(String toPhone, String businessName, String orderId, String status) {
@@ -276,9 +358,18 @@ public class WhatsAppNotificationService {
     }
 
     private String postTemplate(String phone, String templateName, List<Map<String, Object>> components) {
+        return postTemplate(phone, templateName, components, "en_US");
+    }
+
+    private String postTemplate(
+            String phone,
+            String templateName,
+            List<Map<String, Object>> components,
+            String languageCode
+    ) {
         Map<String, Object> template = new LinkedHashMap<>();
         template.put("name", templateName);
-        template.put("language", Map.of("code", "en_US"));
+        template.put("language", Map.of("code", blank(languageCode, "en_US")));
         template.put("components", components);
 
         Map<String, Object> body = new LinkedHashMap<>();
@@ -294,6 +385,48 @@ public class WhatsAppNotificationService {
                 .body(body)
                 .retrieve()
                 .body(String.class);
+    }
+
+    private Map<String, Object> bodyComponent(List<String> bodyParams) {
+        List<Map<String, String>> parameters = new ArrayList<>();
+        for (String param : bodyParams) {
+            parameters.add(textParam(truncate(param, 200)));
+        }
+        Map<String, Object> bodyComponent = new LinkedHashMap<>();
+        bodyComponent.put("type", "body");
+        bodyComponent.put("parameters", parameters);
+        return bodyComponent;
+    }
+
+    private String extractMessageId(String response) {
+        if (response == null || response.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode root = objectMapper.readTree(response);
+            String id = root.path("messages").path(0).path("id").asText("");
+            if (!id.isBlank()) {
+                return id;
+            }
+            return root.path("messages").path(0).path("message_status").asText("");
+        } catch (Exception ex) {
+            log.debug("Could not parse WhatsApp message id from response: {}", ex.toString());
+            return "";
+        }
+    }
+
+    private static List<String> sanitizeCrmParams(List<String> bodyParams) {
+        if (bodyParams == null || bodyParams.isEmpty()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(bodyParams.size());
+        for (String raw : bodyParams) {
+            String value = raw == null || raw.isBlank() ? "-" : raw.trim();
+            // Meta rejects newlines / tabs in template parameters.
+            value = value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ');
+            out.add(value);
+        }
+        return List.copyOf(out);
     }
 
     private String uploadMedia(byte[] png, String filename) {

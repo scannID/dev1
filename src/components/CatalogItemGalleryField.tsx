@@ -218,7 +218,7 @@ export function CatalogItemGalleryField({
   )
 
   return (
-    <div className="catalog-image-side flex h-full min-h-0 flex-col gap-3">
+    <div className="catalog-image-side catalog-image-side--gallery flex h-full min-h-0 flex-col gap-4">
       <div className="catalog-image-top">
         <div className="catalog-image-preview relative">
           {cover ? (
@@ -233,13 +233,13 @@ export function CatalogItemGalleryField({
             </div>
           )}
           {imageUrls.length > 0 ? (
-            <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
               {activeIndex === 0 ? 'Cover' : `Photo ${activeIndex + 1}`} · {imageUrls.length}/{MAX_GALLERY}
             </span>
           ) : null}
         </div>
         {imageUrls.length > 1 ? (
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="catalog-image-thumbs">
             {imageUrls.map((url, index) => (
               <button
                 key={`${index}-${url.slice(0, 24)}`}
@@ -264,7 +264,7 @@ export function CatalogItemGalleryField({
       </div>
 
       {searchOpen ? (
-        <div className="smart-image-finder grid min-h-0 flex-1 gap-3 rounded-2xl border border-border bg-card p-3">
+        <div className="smart-image-finder grid min-h-0 flex-1 gap-3 rounded-2xl border border-border bg-card p-3.5">
           <p className="smart-image-finder-title">Smart image finder</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input

@@ -294,6 +294,22 @@ public final class OperationsDtos {
         ) {}
     }
 
+    /** OTP-gated diner rewards for one restaurant (points, referral, open offer codes). */
+    public record CustomerRewardsResponse(
+            String membershipId,
+            int points,
+            int rewardThreshold,
+            String referralCode,
+            boolean marketingConsent,
+            List<OpenOfferCode> openOffers
+    ) {
+        public record OpenOfferCode(
+                String code,
+                String title,
+                Instant expiresAt
+        ) {}
+    }
+
     public record CreateSplitPaymentRequest(
             @NotBlank @Size(max = 255) String payerName,
             @Size(max = 32) String payerPhone,

@@ -1503,6 +1503,31 @@ html.cm-app #root {
   cursor: default;
 }
 
+.cm-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--cm-border, #d1d5db);
+  background: transparent;
+  color: var(--cm-fg, #111);
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cm-secondary:active {
+  transform: translateY(1px);
+}
+
+.cm-done-rewards {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 8px 0 4px;
+}
+
 .cm-full {
   width: 100%;
   margin-top: 8px;
@@ -1700,6 +1725,19 @@ html.cm-app #root {
   box-shadow: none;
 }
 
+.cm-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 18px;
+  margin: 4px 0 14px;
+}
+
+.cm-check-row .cm-check {
+  margin: 0;
+  flex: 1 1 180px;
+}
+
 .cm-check {
   display: flex;
   gap: 10px;
@@ -1712,6 +1750,7 @@ html.cm-app #root {
 
 .cm-check input {
   margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .cm-ref {

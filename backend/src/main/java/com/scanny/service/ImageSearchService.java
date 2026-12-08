@@ -72,25 +72,29 @@ public class ImageSearchService {
 
         int safePerPage = Math.min(Math.max(perPage, 1), 24);
         String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8);
+        // Prefer landscape/portrait-friendly results; square orientation often returns empty for food terms.
         URI uri = URI.create(
-                "https://api.pexels.com/v1/search?query=" + encoded + "&per_page=" + safePerPage + "&orientation=square"
+                "https://api.pexels.com/v1/search?query=" + encoded + "&per_page=" + safePerPage
         );
 
         try {
             HttpRequest request = HttpRequest.newBuilder(uri)
                     .timeout(TIMEOUT)
                     .header("Authorization", apiKey)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "KodeCatalog/1.0")
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403) {
-                throw new ApiException(502, "Pexels rejected the API key.");
+                logger.warn("Pexels rejected API key: HTTP {}", response.statusCode());
+                throw new ApiException(502, "Pexels rejected the API key. Check PEXELS_API_KEY.");
             }
             if (response.statusCode() == 429) {
                 throw new ApiException(429, "Photo search rate limit reached. Try again shortly.");
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                logger.warn("Pexels search failed: HTTP {}", response.statusCode());
+                logger.warn("Pexels search failed: HTTP {} body={}", response.statusCode(), abbreviate(response.body()));
                 throw new ApiException(502, "Photo search failed. Try again.");
             }
 
@@ -144,7 +148,7 @@ public class ImageSearchService {
             throw new ApiException(400, "Image URL must be http(s).");
         }
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-        if (!ALLOWED_HOSTS.contains(host)) {
+        if (!isAllowedPexelsHost(host)) {
             throw new ApiException(400, "Only Pexels image URLs can be imported.");
         }
 
@@ -222,6 +226,25 @@ public class ImageSearchService {
             g.dispose();
         }
         return rgb;
+    }
+
+    private static boolean isAllowedPexelsHost(String host) {
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        if (ALLOWED_HOSTS.contains(host)) {
+            return true;
+        }
+        // CDN / regional hosts: *.pexels.com
+        return host.endsWith(".pexels.com");
+    }
+
+    private static String abbreviate(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        String trimmed = body.replaceAll("\\s+", " ").trim();
+        return trimmed.length() <= 240 ? trimmed : trimmed.substring(0, 240) + "…";
     }
 
     private static String text(JsonNode node, String field) {

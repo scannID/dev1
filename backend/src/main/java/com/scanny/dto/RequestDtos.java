@@ -28,8 +28,15 @@ public final class RequestDtos {
             String tableId,
             String tableQrToken,
             /** "MOMO" (default) or "CASH" */
-            String paymentMethod
+            String paymentMethod,
+            /** Explicit checkout opt-in for offers / rewards WhatsApp. */
+            Boolean marketingOptIn,
+            /** Optional diner referral code from an existing membership. */
+            String referralCode
     ) {
+        public boolean marketingOptInOrFalse() {
+            return Boolean.TRUE.equals(marketingOptIn);
+        }
     }
 
     public record CustomerRequest(

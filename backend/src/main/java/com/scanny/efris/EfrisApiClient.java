@@ -98,7 +98,9 @@ public class EfrisApiClient {
         // ── Stub mode ──────────────────────────────────────────────────────────
         boolean useStub = !props.isEnabled() || config == null;
         if (useStub) {
-            String fakeFdn = "STUB-" + order.getId().toUpperCase().replace("-", "").substring(0, 12);
+            // Order ids like ORD-A3A2E5D0 are only 11 chars after stripping dashes.
+            String idKey = order.getId() == null ? "UNKNOWN" : order.getId().toUpperCase().replace("-", "");
+            String fakeFdn = "STUB-" + idKey.substring(0, Math.min(12, idKey.length()));
             String fakeQr  = "https://efris.ura.go.ug/verify?fdn=" + fakeFdn;
             log.info("EfrisApiClient: STUB mode — fake FDN {} for order {}", fakeFdn, order.getId());
             return new EfrisResult(true, true, fakeFdn, fakeQr, null, "{\"stub\":true}", 0, null);

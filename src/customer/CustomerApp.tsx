@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Clock3, Megaphone, Package, Receipt, ShoppingCart, Ticket, X } from 'lucide-react'
+import { ArrowLeft, Clock3, Gift, Megaphone, Package, Receipt, ShoppingCart, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
-import { businessApi, devicesApi, feesApi, fxApi, ordersApi, announcementsApi, funnelApi } from '../api/services'
+import {
+  businessApi,
+  devicesApi,
+  feesApi,
+  fxApi,
+  ordersApi,
+  announcementsApi,
+  funnelApi,
+  crmApi,
+  type DeviceWelcome,
+} from '../api/services'
 import { operationsApi } from '../api/operations'
 import type { Business, CatalogItem, OrderStatus, RegisteredDevice } from '../api/types'
 import type { BusinessAnnouncement } from '../api/types'
@@ -10,7 +20,7 @@ import { BottomBar } from './BottomBar'
 import { payments, type PaymentProvider, type PaymentStatus } from './payments'
 import { KoddlyMark } from './KoddlyMark'
 import { usePageMeta } from '../hooks/usePageMeta'
-import { OrderHistoryPanel } from './OrderHistoryPanel'
+import { WelcomeOfferBanner, WelcomeOfferPanel } from './WelcomeOfferPanel'
 import {
   clearActiveOrder,
   clearCheckoutDraft,
@@ -34,7 +44,6 @@ import { OrderTrackingPanel } from './OrderTrackingPanel'
 import { ReceiptsPanel } from './ReceiptsPanel'
 import { AnnouncementsCustomerPanel } from './AnnouncementsCustomerPanel'
 import { FunnelNudge } from './FunnelNudge'
-import { EventsNearbyPanel, NearbyEventsBanner } from './EventsNearbyPanel'
 import {
   cartLineKey,
   isLodgingItem,
@@ -43,11 +52,13 @@ import {
   parseCartLineKey,
 } from '../lib/catalogCart'
 import { effectivePrice } from '../lib/catalogPricing'
-import { isHotelBusiness, normalizeBusinessType } from '../lib/businessType'
+import { businessSupportsOffers, isHotelBusiness, normalizeBusinessType } from '../lib/businessType'
 import {
   buildReceipt,
   deleteReceipt,
+  getUnreadReceiptCount,
   loadReceipts,
+  markReceiptSeen,
   saveReceipt,
   updateReceiptStatus,
   type CustomerReceipt,
@@ -170,6 +181,7 @@ export default function CustomerApp({
   const [saveNumber, setSaveNumber] = useState(draft?.saveNumber ?? true)
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [feeConsent, setFeeConsent] = useState(false)
+  const [marketingOptIn, setMarketingOptIn] = useState(false)
 
   const [deviceKnown, setDeviceKnown] = useState(false)
   const [savedDevice, setSavedDevice] = useState<RegisteredDevice | null>(null)
@@ -191,15 +203,16 @@ export default function CustomerApp({
   const [fulfillmentStatus, setFulfillmentStatus] = useState<OrderStatus>('Pending')
   const [showTracking, setShowTracking] = useState(false)
   const [showReceipts, setShowReceipts] = useState(false)
-  const [showHistory, setShowHistory] = useState(false)
+  const [showWelcome, setShowWelcome] = useState(false)
+  const [welcome, setWelcome] = useState<DeviceWelcome | null>(null)
   const [announcements, setAnnouncements] = useState<BusinessAnnouncement[]>([])
   const [showAnnouncements, setShowAnnouncements] = useState(false)
-  const [showEvents, setShowEvents] = useState(false)
 
   // ── Funnel nudge state ─────────────────────────────────────────────────────
   const [nudgeStep, setNudgeStep] = useState<string | null>(null)
   const nudgeFetchedRef = useRef(false)
   const [receipts, setReceipts] = useState<CustomerReceipt[]>(() => loadReceipts())
+  const [unreadReceiptCount, setUnreadReceiptCount] = useState(() => getUnreadReceiptCount())
   const receiptCount = receipts.length
   const [ordersPaused, setOrdersPaused] = useState(false)
   const [accountSuspended, setAccountSuspended] = useState(false)
@@ -290,6 +303,7 @@ export default function CustomerApp({
       })
       const next = saveReceipt(receipt)
       setReceipts(next)
+      setUnreadReceiptCount(getUnreadReceiptCount())
     },
     [business, customerName, phone, provider, serviceFeeUgx, orderPublicId],
   )
@@ -509,6 +523,27 @@ export default function CustomerApp({
       }
     })
   }, [businessId, business])
+
+  // Optional first-visit gift — restaurants only; bound to this device (no OTP / email).
+  useEffect(() => {
+    if (!business?.id || !businessSupportsOffers(business.type)) {
+      setWelcome(null)
+      return
+    }
+    let cancelled = false
+    const deviceId = getOrCreateDeviceId()
+    crmApi
+      .claimDeviceWelcome(business.id, deviceId)
+      .then((result) => {
+        if (!cancelled) setWelcome(result)
+      })
+      .catch(() => {
+        if (!cancelled) setWelcome(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [business?.id, business?.type])
 
   // ── Funnel: fetch pending nudge once after business loads ──────────────────
   // Calling this endpoint marks the nudge as notified server-side (shown once).
@@ -763,6 +798,7 @@ export default function CustomerApp({
   const removeReceipt = useCallback((receiptId: string) => {
     const next = deleteReceipt(receiptId)
     setReceipts(next)
+    setUnreadReceiptCount(getUnreadReceiptCount())
     toast.success('Receipt deleted')
   }, [])
 
@@ -1069,6 +1105,12 @@ export default function CustomerApp({
         setError('Enter your mobile money number so we can detect your network')
         return
       }
+    } else if (marketingOptIn) {
+      const phoneIssue = validatePhone(phone)
+      if (phoneIssue) {
+        setPhoneError(phoneIssue || 'Phone is required to join offers')
+        return
+      }
     }
 
     if (!feeConsent) {
@@ -1101,6 +1143,8 @@ export default function CustomerApp({
         ? url.searchParams.get('tableQr') || url.searchParams.get('tqr') || undefined
         : undefined
 
+      const referralCode = new URL(window.location.href).searchParams.get('ref') || undefined
+
       const order = await ordersApi.create(business.id, {
         customer: {
           name: customerName.trim(),
@@ -1118,6 +1162,8 @@ export default function CustomerApp({
         tableId,
         tableQrToken,
         paymentMethod,
+        marketingOptIn,
+        referralCode,
       })
 
       setPlacedOrderId(order.id)
@@ -1471,15 +1517,6 @@ export default function CustomerApp({
           ) : null}
           <button
             type="button"
-            className={`cm-events-btn${showEvents ? ' active' : ''}`}
-            onClick={() => setShowEvents(true)}
-            aria-label="What's happening near you"
-            title="What's Happening 🎟️"
-          >
-            <Ticket size={15} />
-          </button>
-          <button
-            type="button"
             className={`cm-track-btn${showAnnouncements ? ' active' : ''}${announcements.length > 0 ? ' cm-ann-btn--has' : ''}`}
             onClick={() => setShowAnnouncements(true)}
             aria-label={`${announcements.length} announcement${announcements.length === 1 ? '' : 's'}`}
@@ -1489,6 +1526,20 @@ export default function CustomerApp({
               <span className="cm-badge">{announcements.length}</span>
             ) : null}
           </button>
+          {businessSupportsOffers(business.type) ? (
+            <button
+              type="button"
+              className={`cm-track-btn${showWelcome ? ' active' : ''}${welcome?.hasOffer && welcome.status === 'ISSUED' ? ' cm-ann-btn--has' : ''}`}
+              onClick={() => setShowWelcome(true)}
+              aria-label="Welcome gift"
+              title="Welcome gift"
+            >
+              <Gift size={15} />
+              {welcome?.hasOffer && welcome.status === 'ISSUED' ? (
+                <span className="cm-badge">1</span>
+              ) : null}
+            </button>
+          ) : null}
           {orderPublicId ? (
             <button
               type="button"
@@ -1504,10 +1555,16 @@ export default function CustomerApp({
               type="button"
               className={`cm-receipt-btn${showReceipts ? ' active' : ''}`}
               onClick={() => setShowReceipts(true)}
-              aria-label={`${receiptCount} receipts on this device`}
+              aria-label={
+                unreadReceiptCount > 0
+                  ? `${unreadReceiptCount} unopened receipts`
+                  : `${receiptCount} receipts on this device`
+              }
             >
               <Receipt size={15} />
-              <span className="cm-badge">{receiptCount > 99 ? '99+' : receiptCount}</span>
+              {unreadReceiptCount > 0 ? (
+                <span className="cm-badge">{unreadReceiptCount > 99 ? '99+' : unreadReceiptCount}</span>
+              ) : null}
             </button>
           ) : null}
           {step === 'menu' ? (
@@ -1621,11 +1678,13 @@ export default function CustomerApp({
           splitEnabled={splitEnabled}
           splitShares={splitShares}
           feeConsent={feeConsent}
+          marketingOptIn={marketingOptIn}
           paymentMethod={paymentMethod}
           onPaymentMethod={setPaymentMethod}
           onSplitEnabled={setSplitEnabled}
           onSplitShares={setSplitShares}
           onFeeConsent={setFeeConsent}
+          onMarketingOptIn={setMarketingOptIn}
           onProvider={setProvider}
           onPhone={(v) => {
             setPhone(formatUgPhoneHint(v))
@@ -1707,21 +1766,28 @@ export default function CustomerApp({
           businessName={business.name}
           orderId={placedOrderId}
           publicId={orderPublicId}
+          phone={phone}
+          googleReviewUrl={business.googleReviewUrl}
           total={paidTotal}
           orderStatus={trackedOrder?.status ?? fulfillmentStatus}
           trackingLoading={trackingLoading}
           trackingError={trackingError}
+          marketingOptIn={marketingOptIn}
+          onOpenRewards={
+            businessSupportsOffers(business.type)
+            && welcome?.enabled
+            && welcome.hasOffer
+            && welcome.status === 'ISSUED'
+              ? () => setShowWelcome(true)
+              : undefined
+          }
           onOrderMore={orderMore}
         />
       )}
 
-      {step === 'done' && (
-        <NearbyEventsBanner
-          businessId={business?.id}
-          venueLat={business?.latitude}
-          venueLng={business?.longitude}
-        />
-      )}
+      {step === 'menu' && welcome && businessSupportsOffers(business.type) ? (
+        <WelcomeOfferBanner welcome={welcome} onOpen={() => setShowWelcome(true)} />
+      ) : null}
 
       {showBottomMenu && !ordersPaused && (
         <BottomBar count={cartCount} total={payableTotal} label="View cart" onAction={() => setStep('cart')} />
@@ -1788,12 +1854,35 @@ export default function CustomerApp({
         currentBusinessId={business.id}
         onReorder={reorderFromReceipt}
         onDelete={removeReceipt}
-        onSettle={() => setReceipts(loadReceipts())}
+        onSettle={() => {
+          setReceipts(loadReceipts())
+          setUnreadReceiptCount(getUnreadReceiptCount())
+        }}
+        onOpenReceipt={(receiptId) => {
+          setUnreadReceiptCount(markReceiptSeen(receiptId))
+        }}
         onClose={() => setShowReceipts(false)}
       />
 
-      {showHistory ? (
-        <OrderHistoryPanel initialPhone={phone} onClose={() => setShowHistory(false)} />
+      {showWelcome && businessSupportsOffers(business.type) ? (
+        <WelcomeOfferPanel
+          welcome={
+            welcome ?? {
+              enabled: false,
+              firstVisit: false,
+              hasOffer: false,
+              offerId: null,
+              title: null,
+              description: null,
+              rewardKind: null,
+              code: null,
+              status: null,
+              expiresAt: null,
+            }
+          }
+          businessName={business.name}
+          onClose={() => setShowWelcome(false)}
+        />
       ) : null}
 
       {showAnnouncements ? (
@@ -1813,13 +1902,6 @@ export default function CustomerApp({
         />
       ) : null}
 
-      <EventsNearbyPanel
-        open={showEvents}
-        businessId={business?.id}
-        venueLat={business?.latitude}
-        venueLng={business?.longitude}
-        onClose={() => setShowEvents(false)}
-      />
       </div>
       {busyOverlayActive ? (
         <div className="cm-busy-overlay" role="alert" aria-live="assertive" aria-busy="true">

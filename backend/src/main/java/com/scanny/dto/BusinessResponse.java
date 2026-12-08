@@ -32,7 +32,8 @@ public record BusinessResponse(
         String address,
         Double latitude,
         Double longitude,
-        String currency
+        String currency,
+        String googleReviewUrl
 ) {
     public static BusinessResponse from(Business business, String scanBaseUrl, boolean includeItems) {
         return from(business, scanBaseUrl, includeItems, null, null);
@@ -78,7 +79,8 @@ public record BusinessResponse(
                 business.getAddress(),
                 business.getLatitude(),
                 business.getLongitude(),
-                business.getCurrency()
+                business.getCurrency(),
+                business.getGoogleReviewUrl()
         );
     }
 }

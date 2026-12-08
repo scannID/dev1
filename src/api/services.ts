@@ -169,19 +169,19 @@ export const businessApi = {
   },
 
   getByQr: async (qrToken: string): Promise<Business> => {
-    const response = await api.get<BusinessResponse>(`/qr/${qrToken}`)
+    const response = await api.getPublic<BusinessResponse>(`/qr/${qrToken}`)
     return response.business
   },
 
   getMenu: async (businessId: string, qr?: string): Promise<MenuResponse> => {
     const url = `/businesses/${businessId}/menu${qr ? `?qr=${encodeURIComponent(qr)}` : ''}`
-    return api.get<MenuResponse>(url)
+    return api.getPublic<MenuResponse>(url)
   },
 
   /** Record a QR open once (separate from menu GET so remounts don't inflate counts). */
   recordScan: async (businessId: string, qr?: string): Promise<void> => {
     const url = `/businesses/${businessId}/scans${qr ? `?qr=${encodeURIComponent(qr)}` : ''}`
-    await api.post(url, {})
+    await api.postPublic(url, {})
   },
 
   getScansOrders: async (
@@ -302,7 +302,9 @@ export const ordersApi = {
   },
 
   create: async (businessId: string, data: CreateOrderRequest): Promise<Order> => {
-    const response = await api.post<OrderResponse>(`/businesses/${businessId}/orders`, data)
+    // Guest checkout must not send a merchant Keycloak token — expired SSO
+    // on the same browser commonly surfaces as WebKit "Load failed".
+    const response = await api.postPublic<OrderResponse>(`/businesses/${businessId}/orders`, data)
     return response.order
   },
 
@@ -325,7 +327,7 @@ export const ordersApi = {
 
   trackPublic: async (publicId: string, phone: string): Promise<CustomerOrderTracking> => {
     const params = new URLSearchParams({ phone: phone.trim() })
-    const response = await api.get<CustomerOrderTrackingResponse>(
+    const response = await api.getPublic<CustomerOrderTrackingResponse>(
       `/orders/public/${encodeURIComponent(publicId)}?${params}`
     )
     return response.order
@@ -371,15 +373,15 @@ export const ticketsApi = {
 
 export const devicesApi = {
   check: async (deviceId: string): Promise<boolean> => {
-    return api.get<boolean>(`/devices/${encodeURIComponent(deviceId)}/check`)
+    return api.getPublic<boolean>(`/devices/${encodeURIComponent(deviceId)}/check`)
   },
 
   get: async (deviceId: string): Promise<RegisteredDevice> => {
-    return api.get<RegisteredDevice>(`/devices/${encodeURIComponent(deviceId)}`)
+    return api.getPublic<RegisteredDevice>(`/devices/${encodeURIComponent(deviceId)}`)
   },
 
   register: async (data: RegisterDeviceRequest): Promise<RegisteredDevice> => {
-    return api.post<RegisteredDevice>('/devices/register', data)
+    return api.postPublic<RegisteredDevice>('/devices/register', data)
   },
 }
 
@@ -411,7 +413,7 @@ export const quickPaymentsApi = {
 
 export const paymentsApi = {
   providers: async (): Promise<PaymentProvidersResponse> => {
-    return api.get<PaymentProvidersResponse>('/payments/providers')
+    return api.getPublic<PaymentProvidersResponse>('/payments/providers')
   },
 
   initiate: async (
@@ -422,17 +424,17 @@ export const paymentsApi = {
     if (options?.idempotencyKey) {
       headers['Idempotency-Key'] = options.idempotencyKey
     }
-    return api.post<PaymentInitiateResponse>('/payments/initiate', data, { headers })
+    return api.postPublic<PaymentInitiateResponse>('/payments/initiate', data, { headers })
   },
 
   status: async (paymentId: string): Promise<PaymentStatusResponse> => {
-    return api.get<PaymentStatusResponse>(`/payments/${encodeURIComponent(paymentId)}/status`)
+    return api.getPublic<PaymentStatusResponse>(`/payments/${encodeURIComponent(paymentId)}/status`)
   },
 }
 
 export const feesApi = {
   get: async (): Promise<FeeConfig> => {
-    return api.get<FeeConfig>('/fees')
+    return api.getPublic<FeeConfig>('/fees')
   },
 }
 
@@ -527,11 +529,12 @@ export const imagesApi = {
       q: query,
       perPage: String(perPage),
     })
-    return api.get<ImageSearchResponse>(`/images/search?${params.toString()}`)
+    // Public endpoint — skip JWT so a stale merchant token cannot break photo search.
+    return api.getPublic<ImageSearchResponse>(`/images/search?${params.toString()}`)
   },
 
   importFromUrl: async (url: string): Promise<string> => {
-    const response = await api.post<{ imageUrl: string }>('/images/import', { url })
+    const response = await api.postPublic<{ imageUrl: string }>('/images/import', { url })
     return response.imageUrl
   },
 }
@@ -818,6 +821,203 @@ export const funnelApi = {
   },
 }
 
+export interface CrmCustomerRow {
+  membershipId: string
+  customerId: string
+  phone: string
+  name: string
+  orderCount: number
+  firstOrderAt: string
+  lastOrderAt: string
+  marketingConsent: boolean
+  loyaltyPoints: number
+  referralCode?: string | null
+}
+
+export interface CrmAnalytics {
+  registeredCustomers: number
+  returningCustomers: number
+  consentedCustomers: number
+  inactiveCustomers: number
+  offersIssued: number
+  offersRedeemed: number
+  loyaltyPointsIssued: number
+  loyaltyPointsRedeemed: number
+  referralConversions: number
+  messagesSent: number
+}
+
+export interface CrmOffer {
+  id: string
+  businessId: string
+  offerType: string
+  title: string
+  description: string
+  rewardKind: string
+  rewardValue: number
+  expiryDays: number
+  active: boolean
+  createdAt: string
+}
+
+export type WelcomeRewardKind = 'FREE_DRINK' | 'FREE_BITE' | 'FREE_FOOD'
+
+export interface CrmWelcomeSettings {
+  enabled: boolean
+  offerId: string | null
+  rewardKind: WelcomeRewardKind | string
+  title: string
+  description: string
+  expiryDays: number
+}
+
+export interface DeviceWelcome {
+  enabled: boolean
+  firstVisit: boolean
+  hasOffer: boolean
+  offerId: string | null
+  title: string | null
+  description: string | null
+  rewardKind: string | null
+  code: string | null
+  status: string | null
+  expiresAt: string | null
+}
+
+export interface CrmCampaign {
+  id: string
+  businessId: string
+  title: string
+  body: string
+  segment: string
+  status: string
+  scheduledAt?: string | null
+  sentAt?: string | null
+  offerId?: string | null
+  sendCount: number
+  deliveredCount: number
+}
+
+export interface CrmFeedbackItem {
+  id: number
+  orderId: string
+  rating: number
+  comment: string
+  createdAt: string
+}
+
+export const crmApi = {
+  customers: async (businessId: string) => {
+    const res = await api.get<{ customers: CrmCustomerRow[] }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/customers`,
+    )
+    return res.customers
+  },
+  analytics: async (businessId: string) =>
+    api.get<CrmAnalytics>(`/businesses/${encodeURIComponent(businessId)}/crm/analytics`),
+  feedback: async (businessId: string) => {
+    const res = await api.get<{ feedback: CrmFeedbackItem[] }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/feedback`,
+    )
+    return res.feedback
+  },
+  offers: async (businessId: string) => {
+    const res = await api.get<{ offers: CrmOffer[] }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/offers`,
+    )
+    return res.offers
+  },
+  createOffer: async (
+    businessId: string,
+    body: {
+      offerType: string
+      title: string
+      description?: string
+      rewardKind: string
+      rewardValue: number
+      expiryDays?: number
+    },
+  ) => {
+    const res = await api.post<{ offer: CrmOffer }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/offers`,
+      body,
+    )
+    return res.offer
+  },
+  redeem: async (businessId: string, code: string, orderId?: string) => {
+    const res = await api.post<{ issuance: { code: string; status: string } }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/offers/redeem`,
+      { code, orderId: orderId?.trim() || undefined },
+    )
+    return res.issuance
+  },
+  getWelcome: (businessId: string) =>
+    api.get<CrmWelcomeSettings>(`/businesses/${encodeURIComponent(businessId)}/crm/welcome`),
+  saveWelcome: (
+    businessId: string,
+    body: {
+      enabled: boolean
+      rewardKind: WelcomeRewardKind | string
+      title?: string
+      description?: string
+      expiryDays?: number
+    },
+  ) =>
+    api.put<CrmWelcomeSettings>(`/businesses/${encodeURIComponent(businessId)}/crm/welcome`, body),
+  claimDeviceWelcome: (businessId: string, deviceId: string) =>
+    api.postPublic<DeviceWelcome>(`/public/businesses/${encodeURIComponent(businessId)}/welcome/claim`, {
+      deviceId,
+    }),
+  peekDeviceWelcome: (businessId: string, deviceId: string) =>
+    api.getPublic<DeviceWelcome>(
+      `/public/businesses/${encodeURIComponent(businessId)}/welcome?deviceId=${encodeURIComponent(deviceId)}`,
+    ),
+  sendGift: async (
+    businessId: string,
+    body: {
+      membershipId: string
+      offerId?: string
+      title?: string
+      description?: string
+      rewardKind?: string
+      rewardValue?: number
+      expiryDays?: number
+    },
+  ) =>
+    api.post<{
+      issuance: { code: string; status: string; expiresAt: string }
+      whatsappSent: boolean
+    }>(`/businesses/${encodeURIComponent(businessId)}/crm/gifts/send`, body),
+  campaigns: async (businessId: string) => {
+    const res = await api.get<{ campaigns: CrmCampaign[] }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/campaigns`,
+    )
+    return res.campaigns
+  },
+  createCampaign: async (
+    businessId: string,
+    body: { title: string; body?: string; segment?: string; scheduledAt?: string; offerId?: string },
+  ) => {
+    const res = await api.post<{ campaign: CrmCampaign }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/campaigns`,
+      body,
+    )
+    return res.campaign
+  },
+  sendCampaign: async (businessId: string, campaignId: string) => {
+    const res = await api.post<{ campaign: CrmCampaign }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/campaigns/${encodeURIComponent(campaignId)}/send`,
+      {},
+    )
+    return res.campaign
+  },
+  setGoogleReviewUrl: async (businessId: string, googleReviewUrl: string) =>
+    api.put<{ googleReviewUrl: string }>(
+      `/businesses/${encodeURIComponent(businessId)}/crm/google-review-url`,
+      { googleReviewUrl },
+    ),
+}
+
 export const scannyApi = {
   merchant: merchantAuthApi,
   businesses: businessApi,
@@ -835,6 +1035,7 @@ export const scannyApi = {
   promotions: promotionsApi,
   accounting: accountingApi,
   funnel: funnelApi,
+  crm: crmApi,
 }
 
 export default scannyApi

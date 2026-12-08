@@ -214,6 +214,7 @@ export function ReceiptsPanel({
   onReorder,
   onDelete,
   onSettle,
+  onOpenReceipt,
   onClose,
 }: {
   open: boolean
@@ -222,6 +223,8 @@ export function ReceiptsPanel({
   onReorder?: (receipt: CustomerReceipt) => void
   onDelete?: (receiptId: string) => void
   onSettle?: (orderId: string) => void
+  /** Fired when a receipt detail is opened — used to decrement the unread badge. */
+  onOpenReceipt?: (receiptId: string) => void
   onClose: () => void
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -234,6 +237,11 @@ export function ReceiptsPanel({
     () => receipts.find((receipt) => receipt.id === selectedId) ?? null,
     [receipts, selectedId],
   )
+
+  function openReceipt(receiptId: string) {
+    setSelectedId(receiptId)
+    onOpenReceipt?.(receiptId)
+  }
 
   const handleDelete = (receiptId: string) => {
     onDelete?.(receiptId)
@@ -284,7 +292,7 @@ export function ReceiptsPanel({
               <ReceiptCard
                 key={receipt.id}
                 receipt={receipt}
-                onOpen={() => setSelectedId(receipt.id)}
+                onOpen={() => openReceipt(receipt.id)}
                 onDelete={
                   onDelete
                     ? () => {

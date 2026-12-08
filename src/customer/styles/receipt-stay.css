@@ -729,6 +729,98 @@
   color: #991b1b;
 }
 
+.cm-welcome-banner {
+  position: sticky;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  margin: 0 14px 10px;
+  width: calc(100% - 28px);
+  max-width: 520px;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--cm-accent, #0f766e) 35%, var(--cm-border));
+  background: color-mix(in srgb, var(--cm-accent, #0f766e) 10%, #fff);
+  color: var(--cm-text);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cm-welcome-banner span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cm-welcome-banner strong {
+  font-size: 0.92rem;
+}
+
+.cm-welcome-banner em {
+  font-style: normal;
+  font-size: 0.78rem;
+  color: var(--cm-muted);
+}
+
+.cm-welcome-sheet .cm-welcome-card,
+.cm-welcome-sheet .cm-welcome-empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 8px 0 4px;
+}
+
+.cm-welcome-empty {
+  place-items: center;
+  text-align: center;
+  padding: 28px 12px;
+  width: 100%;
+}
+
+.cm-welcome-empty p {
+  margin: 0;
+  font-weight: 650;
+}
+
+.cm-welcome-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cm-muted);
+}
+
+.cm-welcome-card h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+
+.cm-welcome-code {
+  margin-top: 6px;
+  width: 100%;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.55rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  padding: 18px 14px;
+  border-radius: 14px;
+  border: 1px dashed var(--cm-border);
+  background: color-mix(in srgb, var(--cm-muted) 8%, #fff);
+}
+
+.cm-welcome-hint {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
 .customer-overlay {
   position: fixed;
   inset: 0;
@@ -804,5 +896,40 @@
   padding: 10px 12px;
   border: 1px solid #e5e7eb;
   border-radius: 12px;
+}
+
+.history-rewards {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+.history-rewards-row {
+  font-size: 15px;
+}
+
+.history-referral {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.history-offers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.history-section-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
 }
 

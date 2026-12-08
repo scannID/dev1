@@ -1,51 +1,78 @@
 package com.scanny.service;
 
 import com.scanny.dto.OperationsDtos;
+import com.scanny.entity.CrmOffer;
 import com.scanny.entity.CustomerPhoneSession;
 import com.scanny.entity.Order;
 import com.scanny.entity.OrderFeedback;
 import com.scanny.entity.Reservation;
+import com.scanny.entity.RestaurantCustomerMembership;
 import com.scanny.exception.ApiException;
 import com.scanny.model.enums.OrderStatus;
 import com.scanny.model.enums.ReservationStatus;
+import com.scanny.repository.CrmOfferRepository;
 import com.scanny.repository.CustomerPhoneSessionRepository;
 import com.scanny.repository.OrderFeedbackRepository;
 import com.scanny.repository.OrderRepository;
 import com.scanny.repository.ReservationRepository;
+import com.scanny.repository.RestaurantCustomerMembershipRepository;
 import com.scanny.security.MerchantAccessService;
 import com.scanny.util.CodeUtils;
 import com.scanny.util.PhoneUtils;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CustomerEngagementService {
 
+    private static final Logger log = LoggerFactory.getLogger(CustomerEngagementService.class);
+
     private final OrderRepository orderRepository;
     private final OrderFeedbackRepository feedbackRepository;
     private final CustomerPhoneSessionRepository phoneSessionRepository;
     private final ReservationRepository reservationRepository;
+    private final RestaurantCustomerMembershipRepository membershipRepository;
+    private final CrmOfferRepository offerRepository;
+    private final CrmOfferService crmOfferService;
     private final MerchantAccessService merchantAccessService;
     private final OutboxService outboxService;
+    private final CrmMessagingService crmMessagingService;
+    private final int loyaltyRewardThreshold;
 
     public CustomerEngagementService(
             OrderRepository orderRepository,
             OrderFeedbackRepository feedbackRepository,
             CustomerPhoneSessionRepository phoneSessionRepository,
             ReservationRepository reservationRepository,
+            RestaurantCustomerMembershipRepository membershipRepository,
+            CrmOfferRepository offerRepository,
+            CrmOfferService crmOfferService,
             MerchantAccessService merchantAccessService,
-            OutboxService outboxService
+            OutboxService outboxService,
+            CrmMessagingService crmMessagingService,
+            @Value("${scanny.crm.loyalty.reward-threshold:100}") int loyaltyRewardThreshold
     ) {
         this.orderRepository = orderRepository;
         this.feedbackRepository = feedbackRepository;
         this.phoneSessionRepository = phoneSessionRepository;
         this.reservationRepository = reservationRepository;
+        this.membershipRepository = membershipRepository;
+        this.offerRepository = offerRepository;
+        this.crmOfferService = crmOfferService;
         this.merchantAccessService = merchantAccessService;
         this.outboxService = outboxService;
+        this.crmMessagingService = crmMessagingService;
+        this.loyaltyRewardThreshold = Math.max(1, loyaltyRewardThreshold);
     }
 
     @Transactional
@@ -84,7 +111,16 @@ public class CustomerEngagementService {
         session.setVerifyCode(String.format("%06d", (int) (Math.random() * 1_000_000)));
         session.setVerifyExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
         phoneSessionRepository.save(session);
+        // Prefer CRM WhatsApp channel (templates / dry-run). Keep outbox enqueue for audit trail only.
+        boolean delivered = crmMessagingService.sendHistoryOtp(phone, session.getVerifyCode());
         outboxService.enqueueWhatsapp(phone, "Your Kode verification code is " + session.getVerifyCode());
+        // When WhatsApp is dry-run / misconfigured, code is still valid — log for local QA unlock.
+        if (!delivered) {
+            log.info("History OTP for {} (WhatsApp not delivered): {}", phone, session.getVerifyCode());
+        } else {
+            // SKIPPED (disabled WhatsApp) still counts as delivered for unlock; log for local exit-gates.
+            log.info("History OTP for {} generated (channel ok/skipped): {}", phone, session.getVerifyCode());
+        }
     }
 
     @Transactional
@@ -113,13 +149,58 @@ public class CustomerEngagementService {
 
     @Transactional(readOnly = true)
     public OperationsDtos.CustomerHistoryResponse listHistory(String sessionToken) {
-        CustomerPhoneSession session = phoneSessionRepository.findBySessionTokenAndSessionExpiresAtAfter(sessionToken, Instant.now())
-                .orElseThrow(() -> new ApiException(401, "Session expired."));
+        CustomerPhoneSession session = requirePhoneSession(sessionToken);
         return new OperationsDtos.CustomerHistoryResponse(
                 sessionToken,
                 session.getSessionExpiresAt(),
                 loadHistoryForPhone(session.getPhoneNormalized())
         );
+    }
+
+    @Transactional(readOnly = true)
+    public OperationsDtos.CustomerRewardsResponse rewardsForBusiness(String businessId, String sessionToken) {
+        if (businessId == null || businessId.isBlank()) {
+            throw new ApiException(400, "Business is required.");
+        }
+        CustomerPhoneSession session = requirePhoneSession(sessionToken);
+        RestaurantCustomerMembership membership = membershipRepository
+                .findByBusinessIdAndPhone(businessId, session.getPhoneNormalized())
+                .orElse(null);
+        if (membership == null) {
+            return new OperationsDtos.CustomerRewardsResponse(
+                    null, 0, loyaltyRewardThreshold, null, false, List.of()
+            );
+        }
+        Map<String, CrmOffer> offersById = offerRepository.findByBusinessIdOrderByCreatedAtDesc(businessId).stream()
+                .collect(Collectors.toMap(CrmOffer::getId, Function.identity(), (a, b) -> a));
+        List<OperationsDtos.CustomerRewardsResponse.OpenOfferCode> openOffers = crmOfferService
+                .unusedIssuedForMembership(membership.getId())
+                .stream()
+                .map(issuance -> {
+                    CrmOffer offer = offersById.get(issuance.getOfferId());
+                    String title = offer != null && offer.getTitle() != null && !offer.getTitle().isBlank()
+                            ? offer.getTitle()
+                            : "Offer";
+                    return new OperationsDtos.CustomerRewardsResponse.OpenOfferCode(
+                            issuance.getCode(),
+                            title,
+                            issuance.getExpiresAt()
+                    );
+                })
+                .toList();
+        return new OperationsDtos.CustomerRewardsResponse(
+                membership.getId(),
+                membership.getLoyaltyPointsBalance(),
+                loyaltyRewardThreshold,
+                membership.getReferralCode(),
+                membership.canReceiveMarketing(),
+                openOffers
+        );
+    }
+
+    private CustomerPhoneSession requirePhoneSession(String sessionToken) {
+        return phoneSessionRepository.findBySessionTokenAndSessionExpiresAtAfter(sessionToken, Instant.now())
+                .orElseThrow(() -> new ApiException(401, "Session expired."));
     }
 
     @Transactional

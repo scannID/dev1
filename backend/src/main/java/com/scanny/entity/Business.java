@@ -73,6 +73,9 @@ public class Business {
     @Column(name = "daily_digest_email", nullable = false)
     private String dailyDigestEmail = "";
 
+    @Column(name = "google_review_url", nullable = false, length = 2000)
+    private String googleReviewUrl = "";
+
     @Column(name = "qr_token", nullable = false, unique = true)
     private String qrToken;
 
@@ -254,6 +257,14 @@ public class Business {
 
     public void setDailyDigestEmail(String dailyDigestEmail) {
         this.dailyDigestEmail = dailyDigestEmail != null ? dailyDigestEmail : "";
+    }
+
+    public String getGoogleReviewUrl() {
+        return googleReviewUrl;
+    }
+
+    public void setGoogleReviewUrl(String googleReviewUrl) {
+        this.googleReviewUrl = googleReviewUrl != null ? googleReviewUrl : "";
     }
 
     public String getQrToken() {

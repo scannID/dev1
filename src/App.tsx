@@ -1,5 +1,5 @@
 import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeftRight, Banknote, BarChart3, BedDouble, Bell, CalendarCheck, Check, ChevronDown, ChevronLeft, ChevronRight, Home, Landmark, LayoutDashboard, Megaphone, Menu, Moon, Package, Plus, Scale, Search, Settings2, ShoppingBag, ShoppingCart, Sun, Trash, UtensilsCrossed, Warehouse, X } from 'lucide-react'
+import { ArrowLeftRight, Banknote, BarChart3, BedDouble, Bell, CalendarCheck, Check, ChevronDown, ChevronLeft, ChevronRight, Gift, Home, Landmark, LayoutDashboard, Megaphone, Menu, Moon, Package, Plus, Scale, Search, Settings2, ShoppingBag, ShoppingCart, Sun, Trash, UtensilsCrossed, Warehouse, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import {
@@ -52,7 +52,7 @@ import { FloorPlanPage } from './floor-plan/FloorPlanPage'
 import { hasPermission, type PermissionId } from './operations/roleCatalog'
 import type { StaffRole } from './api/operations'
 import { dailySeries } from './lib/orderAnalytics'
-import { isHotelBusiness } from './lib/businessType'
+import { businessSupportsOffers, isHotelBusiness } from './lib/businessType'
 import { applyDarkMode, persistDarkMode, readDarkMode } from './lib/theme'
 import { AnnouncementsPanel } from './components/AnnouncementsPanel'
 import { BookedRoomsTab } from './components/BookedRoomsTab'
@@ -66,6 +66,7 @@ import {
   NotificationsPanel,
   OverviewPage,
   ReportsPage,
+  CustomersPage,
   SidebarProfile,
   Sparkline,
 } from './merchant'
@@ -159,6 +160,7 @@ export default function App({
       'operations-settings',
       'operations-branches',
       'reports',
+      'customers',
       'inventory',
       'inventory-transfer',
       'inventory-adjust',
@@ -202,6 +204,13 @@ export default function App({
   }, [view, staffMode, staffRole])
 
   const business = selectedBusiness ?? emptyBusiness
+
+  // Offers are restaurant-only — bounce hotels (and other types) off that view.
+  useEffect(() => {
+    if (view === 'customers' && !businessSupportsOffers(business.type)) {
+      setView('account')
+    }
+  }, [view, business.type])
   const operationViews = new Set(['operations', 'operations-roles', 'operations-settings', 'operations-branches'])
   const operationTabByView: Record<string, OperationsTab> = {
     operations: 'roles',
@@ -717,6 +726,9 @@ export default function App({
               ],
             },
             { id: 'reports', label: 'Reports', icon: BarChart3, merchantOnly: true },
+            ...(businessSupportsOffers(business.type)
+              ? [{ id: 'customers', label: 'Offers', icon: Gift, merchantOnly: true as const }]
+              : []),
           ] as Array<{
             id: string
             label: string
@@ -938,6 +950,7 @@ export default function App({
               {!editingItem && !showAddItem && view === 'kitchen' && 'Merchant · Kitchen'}
               {!editingItem && !showAddItem && operationViews.has(view) && 'Merchant · Permissions'}
               {!editingItem && !showAddItem && view === 'reports' && 'Merchant · Reports'}
+              {!editingItem && !showAddItem && view === 'customers' && 'Merchant · Offers'}
             </p>
             <h2>
               {editingItem && (editingItem.itemKind === 'ROOM' || editingItem.itemKind === 'SUITE'
@@ -964,6 +977,7 @@ export default function App({
               {!editingItem && !showAddItem && view === 'operations-branches' && 'Branches'}
               {!editingItem && !showAddItem && view === 'operations' && 'Permissions'}
               {!editingItem && !showAddItem && view === 'reports' && 'Reports'}
+              {!editingItem && !showAddItem && view === 'customers' && 'Offers'}
             </h2>
             {(actionError || sessionError) && (
               <p className="scanny-error" role="alert" style={{ marginTop: 8 }}>{actionError || sessionError}</p>
@@ -980,6 +994,17 @@ export default function App({
             >
               <Menu className="size-3.5" />
             </Button>
+            {!showAddItem && !editingItem && !staffMode && businessSupportsOffers(business.type) && (
+              <Button
+                variant={view === 'customers' ? 'default' : 'outline'}
+                size="icon-sm"
+                title="Offers"
+                aria-label="Offers"
+                onClick={() => setView('customers')}
+              >
+                <Gift className="size-3.5" />
+              </Button>
+            )}
             {!showAddItem && !editingItem && view === 'account' && (
               <Button className="" size="sm" onClick={() => { setAddItemSection('food'); setEditingItem(null); setShowAddItem(true) }}>
                 <Plus className="size-3.5" />
@@ -1325,6 +1350,11 @@ export default function App({
             {view === 'reports' && (
               <div className="page-content">
                 <ReportsPage business={business} orders={businessOrders} />
+              </div>
+            )}
+            {view === 'customers' && businessSupportsOffers(business.type) && (
+              <div className="page-content page-content--crm">
+                <CustomersPage business={business} />
               </div>
             )}
           </>

@@ -47,7 +47,27 @@ export interface CustomerReceipt {
 }
 
 const STORAGE_KEY = 'scanny-receipts'
+const SEEN_STORAGE_KEY = 'scanny-receipts-seen'
 const MAX_RECEIPTS = 100
+
+function readSeenIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(SEEN_STORAGE_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw) as string[]
+    return new Set(Array.isArray(parsed) ? parsed : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function writeSeenIds(ids: Set<string>) {
+  try {
+    localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify([...ids]))
+  } catch {
+    // ignore quota / private mode
+  }
+}
 
 function readAll(): CustomerReceipt[] {
   try {
@@ -78,6 +98,25 @@ export function getReceiptCount(): number {
   return readAll().length
 }
 
+/** Unopened receipts on this device (badge count). */
+export function getUnreadReceiptCount(): number {
+  const seen = readSeenIds()
+  return readAll().filter((receipt) => !seen.has(receipt.id)).length
+}
+
+/** Mark one receipt as opened so the badge decrements. */
+export function markReceiptSeen(receiptId: string): number {
+  const seen = readSeenIds()
+  seen.add(receiptId)
+  // Drop ids for receipts that no longer exist.
+  const existing = new Set(readAll().map((receipt) => receipt.id))
+  for (const id of [...seen]) {
+    if (!existing.has(id)) seen.delete(id)
+  }
+  writeSeenIds(seen)
+  return getUnreadReceiptCount()
+}
+
 export function saveReceipt(receipt: CustomerReceipt): CustomerReceipt[] {
   const existing = readAll()
   if (existing.some((entry) => entry.orderId === receipt.orderId)) {
@@ -92,6 +131,9 @@ export function saveReceipt(receipt: CustomerReceipt): CustomerReceipt[] {
 export function deleteReceipt(receiptId: string): CustomerReceipt[] {
   const next = readAll().filter((entry) => entry.id !== receiptId)
   writeAll(next)
+  const seen = readSeenIds()
+  seen.delete(receiptId)
+  writeSeenIds(seen)
   return loadReceipts()
 }
 

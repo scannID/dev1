@@ -26,6 +26,7 @@ import com.scanny.repository.OrderRepository;
 import com.scanny.security.MerchantAccessService;
 import com.scanny.util.CatalogPricing;
 import com.scanny.util.JsonLists;
+import com.scanny.util.PhoneUtils;
 import com.scanny.util.WaitEstimate;
 import com.scanny.dto.CustomerOrderDtos;
 import java.util.Map;
@@ -67,6 +68,7 @@ public class OrderService {
     private final SystemBusyModeService systemBusyModeService;
     private final LedgerWriterService ledgerWriterService;
     private final AccountingEventPublisher accountingEventPublisher;
+    private final CrmEngagementService crmEngagementService;
 
     public OrderService(
             BusinessService businessService,
@@ -81,7 +83,8 @@ public class OrderService {
             InventoryService inventoryService,
             SystemBusyModeService systemBusyModeService,
             LedgerWriterService ledgerWriterService,
-            AccountingEventPublisher accountingEventPublisher
+            AccountingEventPublisher accountingEventPublisher,
+            CrmEngagementService crmEngagementService
     ) {
         this.businessService = businessService;
         this.orderRepository = orderRepository;
@@ -96,6 +99,7 @@ public class OrderService {
         this.systemBusyModeService = systemBusyModeService;
         this.ledgerWriterService = ledgerWriterService;
         this.accountingEventPublisher = accountingEventPublisher;
+        this.crmEngagementService = crmEngagementService;
     }
 
     @Transactional(readOnly = true)
@@ -315,7 +319,9 @@ public class OrderService {
         order.setPaymentReference(business.getPaymentReference());
         order.setBusinessName(business.getName());
         order.setCustomerName(customerName);
-        order.setCustomerPhone(trimToEmpty(request.customer().phone()));
+        String rawPhone = trimToEmpty(request.customer().phone());
+        String normalizedPhone = PhoneUtils.normalize(rawPhone);
+        order.setCustomerPhone(!normalizedPhone.isBlank() ? normalizedPhone : rawPhone);
         order.setCustomerLocation(trimToEmpty(request.customer().location()));
         order.setCustomerNote(trimToEmpty(request.customer().note()));
         order.setSubtotal(fees.subtotal());
@@ -388,6 +394,7 @@ public class OrderService {
                         business.getName() + ": payment received (cash) for order " + saved.getId() + "."
                 );
             }
+            crmEngagementService.onOrderPaid(saved);
         }
 
         if (hasLodging) {
@@ -410,6 +417,11 @@ public class OrderService {
                     business.getName() + ": we received your order " + saved.getId() + "."
             );
         }
+        crmEngagementService.onOrderCreated(
+                saved,
+                request.marketingOptInOrFalse(),
+                request.referralCode()
+        );
         outboxService.enqueueRealtime("orders:" + businessId, "ORDER_CREATED", businessId, response);
         outboxService.enqueueRealtime(
                 "admin:metrics",
@@ -482,6 +494,9 @@ public class OrderService {
 
         OrderResponse response = OrderResponse.from(orderRepository.save(order));
         notifyOrderStatusChange(order, status);
+        if (status == OrderStatus.Ready || status == OrderStatus.Completed) {
+            crmEngagementService.onOrderReadyOrCompleted(order);
+        }
         outboxService.enqueueRealtime(
                 "orders:" + order.getBusiness().getId(),
                 "ORDER_STATUS_UPDATED",
@@ -600,6 +615,7 @@ public class OrderService {
                         savedOrder.getBusinessName() + ": payment received for order " + savedOrder.getId() + "."
                 );
             }
+            crmEngagementService.onOrderPaid(savedOrder);
         }
 
         // Reverse inventory consumption when an order is refunded
@@ -655,8 +671,9 @@ public class OrderService {
         merchantAccessService.assertOwnsBusinessId(businessId);
         
         List<Order> orders = orderRepository.findByBusinessIdOrderByCreatedAtDesc(businessId);
+        // Retain Completed / Paid orders for CRM purchase history — only clear Cancelled.
         List<Order> toDelete = orders.stream()
-            .filter(order -> order.getStatus() == OrderStatus.Completed || order.getStatus() == OrderStatus.Cancelled)
+            .filter(order -> order.getStatus() == OrderStatus.Cancelled)
             .toList();
 
         if (!toDelete.isEmpty()) {

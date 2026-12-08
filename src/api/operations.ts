@@ -311,6 +311,22 @@ export const operationsApi = {
       headers: { 'X-Customer-Session': sessionToken },
     }),
 
+  getRewards: (businessId: string, sessionToken: string) =>
+    api.getPublic<{
+      membershipId: string | null
+      points: number
+      rewardThreshold: number
+      referralCode: string | null
+      marketingConsent: boolean
+      openOffers: Array<{
+        code: string
+        title: string
+        expiresAt: string
+      }>
+    }>(`/public/businesses/${encodeURIComponent(businessId)}/rewards`, {
+      headers: { 'X-Customer-Session': sessionToken },
+    }),
+
   // ── Hotel room ops ────────────────────────────────────────────────────────
 
   listBookedRooms: (businessId: string) =>

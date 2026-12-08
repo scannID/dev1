@@ -48,6 +48,7 @@ public class H2CatalogDiscountSchemaRunner implements ApplicationRunner {
         // New columns added to existing entities — must be pre-created with defaults so
         // Hibernate's UPDATE DDL (which can't add NOT NULL columns to populated tables) is a no-op.
         ensureColumn("businesses", "geo_query", "VARCHAR(255) NOT NULL DEFAULT ''");
+        ensureColumn("businesses", "google_review_url", "VARCHAR(2000) NOT NULL DEFAULT ''");
         ensureColumn("admin_users", "pending", "BOOLEAN NOT NULL DEFAULT TRUE");
 
         // Broadcast audience (also patched pre-Hibernate; keep here as safety net)

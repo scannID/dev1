@@ -121,11 +121,42 @@ scanny:
     api-token: ${WHATSAPP_API_TOKEN:}
     from-number: ${WHATSAPP_FROM_NUMBER:}
     ticket-template: ${WHATSAPP_TICKET_TEMPLATE:}
+    # Restaurant CRM Meta templates (submit in Meta Business Manager; fallback uses sample order template).
+    crm-language: ${WHATSAPP_CRM_LANGUAGE:en_US}
+    crm-fallback-to-sample: ${WHATSAPP_CRM_FALLBACK_TO_SAMPLE:true}
+    crm-templates:
+      welcome: ${WHATSAPP_CRM_WELCOME_TEMPLATE:kode_crm_welcome_v1}
+      feedback: ${WHATSAPP_CRM_FEEDBACK_TEMPLATE:kode_crm_feedback_v1}
+      unused_offer: ${WHATSAPP_CRM_UNUSED_OFFER_TEMPLATE:kode_crm_unused_offer_v1}
+      winback: ${WHATSAPP_CRM_WINBACK_TEMPLATE:kode_crm_winback_v1}
+      campaign: ${WHATSAPP_CRM_CAMPAIGN_TEMPLATE:kode_crm_campaign_v1}
+      history_otp: ${WHATSAPP_CRM_OTP_TEMPLATE:kode_crm_otp_v1}
   digest:
     cron: ${DAILY_DIGEST_CRON:0 0 21 * * *}
+  crm:
+    winback:
+      inactive-days: ${CRM_WINBACK_INACTIVE_DAYS:7}
+      cron: ${CRM_WINBACK_CRON:0 0 10 * * *}
+    campaign:
+      cron: ${CRM_CAMPAIGN_CRON:0 */5 * * * *}
+    loyalty:
+      points-per-1000-ugx: ${CRM_LOYALTY_POINTS_PER_1000:10}
+      reward-threshold: ${CRM_LOYALTY_REWARD_THRESHOLD:100}
+    sms:
+      # stub = log + accept; live = real gateway (needs URL + API key + client)
+      mode: ${CRM_SMS_MODE:stub}
+      enabled: ${CRM_SMS_ENABLED:true}
+      gateway-url: ${CRM_SMS_GATEWAY_URL:}
+      api-key: ${CRM_SMS_API_KEY:}
+  integrations:
+    email:
+      # stub = log only; live = Spring Mail / SendGrid SMTP
+      mode: ${EMAIL_MODE:stub}
+    bank:
+      # stub = fake bank transfer; live = real payout API (not wired yet)
+      mode: ${BANK_PAYOUT_MODE:stub}
   efris:
-    # Set to true to enable EFRIS submission pipeline.
-    # When false (default), the stub is used so the full pipeline runs without hitting URA.
+    # false = stub FDN/QR; true = live URA (needs merchant TIN/device key)
     enabled: ${EFRIS_ENABLED:false}
     # URA EFRIS API endpoint — switch to sandbox URL for testing with real creds.
     api-url: ${EFRIS_API_URL:https://efris.ura.go.ug/efrisws/ws/tapin/getInformation}
@@ -145,14 +176,17 @@ scanny:
     stub:
       auto-complete-seconds: ${PAYMENTS_STUB_AUTO_COMPLETE_SECONDS:0}
     mtn-momo:
-      enabled: ${MTN_MOMO_ENABLED:false}
+      # stub (default) simulates collection; live needs credentials + client impl
+      mode: ${MTN_MOMO_MODE:stub}
+      enabled: ${MTN_MOMO_ENABLED:true}
       api-url: ${MTN_MOMO_API_URL:}
       api-key: ${MTN_MOMO_API_KEY:}
       api-secret: ${MTN_MOMO_API_SECRET:}
       subscription-key: ${MTN_MOMO_SUBSCRIPTION_KEY:}
       callback-url: ${MTN_MOMO_CALLBACK_URL:}
     airtel-money:
-      enabled: ${AIRTEL_MONEY_ENABLED:false}
+      mode: ${AIRTEL_MONEY_MODE:stub}
+      enabled: ${AIRTEL_MONEY_ENABLED:true}
       api-url: ${AIRTEL_MONEY_API_URL:}
       api-key: ${AIRTEL_MONEY_API_KEY:}
       api-secret: ${AIRTEL_MONEY_API_SECRET:}

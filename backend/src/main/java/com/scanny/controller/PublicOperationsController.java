@@ -1,6 +1,8 @@
 package com.scanny.controller;
 
+import com.scanny.dto.CrmDtos;
 import com.scanny.dto.OperationsDtos;
+import com.scanny.service.CrmWelcomeService;
 import com.scanny.service.CustomerEngagementService;
 import com.scanny.service.OperationsService;
 import com.scanny.service.TableService;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,15 +26,36 @@ public class PublicOperationsController {
     private final OperationsService operationsService;
     private final CustomerEngagementService customerEngagementService;
     private final TableService tableService;
+    private final CrmWelcomeService welcomeService;
 
     public PublicOperationsController(
             OperationsService operationsService,
             CustomerEngagementService customerEngagementService,
-            TableService tableService
+            TableService tableService,
+            CrmWelcomeService welcomeService
     ) {
         this.operationsService = operationsService;
         this.customerEngagementService = customerEngagementService;
         this.tableService = tableService;
+        this.welcomeService = welcomeService;
+    }
+
+    /** Peek first-visit welcome for this device (does not mint a code). */
+    @GetMapping("/businesses/{businessId}/welcome")
+    public CrmDtos.DeviceWelcomeResponse peekWelcome(
+            @PathVariable String businessId,
+            @RequestParam String deviceId
+    ) {
+        return welcomeService.peekForDevice(businessId, deviceId);
+    }
+
+    /** Claim / resolve welcome for this device — mints once if merchant enabled it. */
+    @PostMapping("/businesses/{businessId}/welcome/claim")
+    public CrmDtos.DeviceWelcomeResponse claimWelcome(
+            @PathVariable String businessId,
+            @Valid @RequestBody CrmDtos.DeviceWelcomeRequest request
+    ) {
+        return welcomeService.resolveForDevice(businessId, request.deviceId());
     }
 
     @GetMapping("/businesses/{businessId}/operations-status")
@@ -86,5 +110,13 @@ public class PublicOperationsController {
             @RequestHeader("X-Customer-Session") String sessionToken
     ) {
         return customerEngagementService.listHistory(sessionToken);
+    }
+
+    @GetMapping("/businesses/{businessId}/rewards")
+    public OperationsDtos.CustomerRewardsResponse rewards(
+            @PathVariable String businessId,
+            @RequestHeader("X-Customer-Session") String sessionToken
+    ) {
+        return customerEngagementService.rewardsForBusiness(businessId, sessionToken);
     }
 }

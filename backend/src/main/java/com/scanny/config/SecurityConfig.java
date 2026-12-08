@@ -134,6 +134,7 @@ public class SecurityConfig {
                 // Temporary: allow public create-event image search (tighten later)
                 .requestMatchers(HttpMethod.GET, "/api/businesses/*/announcements/public").permitAll()
                 .requestMatchers("/api/images/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/integrations/readiness").hasAnyRole("MERCHANT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/tickets/qr/*/scan").hasAnyRole("MERCHANT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/tickets/scan").hasAnyRole("MERCHANT", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/tickets/stats").hasAnyRole("MERCHANT", "ADMIN")

@@ -33,11 +33,13 @@ export function PayStep({
   splitEnabled,
   splitShares,
   feeConsent,
+  marketingOptIn,
   paymentMethod,
   onPaymentMethod,
   onSplitEnabled,
   onSplitShares,
   onFeeConsent,
+  onMarketingOptIn,
   onProvider,
   onPhone,
   onSaveNumber,
@@ -58,11 +60,13 @@ export function PayStep({
   splitEnabled: boolean
   splitShares: SplitShareDraft[]
   feeConsent: boolean
+  marketingOptIn: boolean
   paymentMethod: 'MOMO' | 'CASH'
   onPaymentMethod: (method: 'MOMO' | 'CASH') => void
   onSplitEnabled: (enabled: boolean) => void
   onSplitShares: (shares: SplitShareDraft[]) => void
   onFeeConsent: (value: boolean) => void
+  onMarketingOptIn: (value: boolean) => void
   onProvider: (provider: PaymentProvider) => void
   onPhone: (value: string) => void
   onSaveNumber: (value: boolean) => void
@@ -196,15 +200,26 @@ export function PayStep({
           </strong>
         </div>
       </div>
-      <label className="cm-check">
-        <input
-          type="checkbox"
-          checked={feeConsent}
-          onChange={(e) => onFeeConsent(e.target.checked)}
-          disabled={submitting}
-        />
-        <span>I confirm the total includes the service fee shown above.</span>
-      </label>
+      <div className="cm-check-row">
+        <label className="cm-check">
+          <input
+            type="checkbox"
+            checked={feeConsent}
+            onChange={(e) => onFeeConsent(e.target.checked)}
+            disabled={submitting}
+          />
+          <span>Confirm total includes service fee</span>
+        </label>
+        <label className="cm-check">
+          <input
+            type="checkbox"
+            checked={marketingOptIn}
+            onChange={(e) => onMarketingOptIn(e.target.checked)}
+            disabled={submitting}
+          />
+          <span>Join offers via WhatsApp</span>
+        </label>
+      </div>
 
       {/* ── Cash notice OR MoMo inputs ── */}
       {paymentMethod === 'CASH' ? (
@@ -215,6 +230,16 @@ export function PayStep({
             <strong>{currency(payableTotal)}</strong> to staff when it's ready.
             They'll mark it paid on their end.
           </p>
+          <label className="cm-field" style={{ marginTop: 12 }}>
+            WhatsApp number (optional)
+            <MoMoPhoneInput
+              value={phone}
+              onChange={(v) => onPhone(v)}
+              placeholder="07XX XXX XXX"
+              disabled={submitting}
+              inputClassName=""
+            />
+          </label>
         </div>
       ) : (
         <>
