@@ -1,6 +1,13 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { DanceLoader } from '../../components/DanceLoader'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { fieldSelectStyle, fieldSelectWrapStyle, selectChevronStyle } from './styles'
 
 /** Shared building blocks for the rent-ops tabs (reports, collections, pipeline, deposits). */
@@ -133,41 +140,35 @@ export function ModalShell({
   onClose,
   children,
   width = 420,
-  zIndex = 2100,
-  padding = 22,
 }: {
   title: string
   subtitle?: string
   onClose: () => void
   children: ReactNode
   width?: number
-  /** Above fullscreen matrix (2000) so unit details open from the floorplan overlay. */
+  /** Kept for call-site compat; sheets always sit above overlays. */
   zIndex?: number
   padding?: number
 }) {
+  const maxWidth =
+    width >= 700 ? 'sm:max-w-3xl' : width >= 520 ? 'sm:max-w-xl' : 'sm:max-w-md'
+
   return (
-    // Closes only via the X button — tapping the dimmed backdrop does nothing.
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        style={{ background: 'var(--card)', borderRadius: 14, padding, width: '100%', maxWidth: width, maxHeight: '90dvh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 18 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>{title}</h3>
-            {subtitle && <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>{subtitle}</p>}
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)', padding: 4, margin: -4, flexShrink: 0 }}>
-            <X size={18} />
-          </button>
+    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
+      <SheetContent side="right" className={`w-full ${maxWidth} flex flex-col gap-0 p-0`}>
+        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+          <SheetTitle className="text-lg font-bold">{title}</SheetTitle>
+          {subtitle ? (
+            <SheetDescription>{subtitle}</SheetDescription>
+          ) : (
+            <SheetDescription className="sr-only">{title}</SheetDescription>
+          )}
+        </SheetHeader>
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          {children}
         </div>
-        {children}
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 

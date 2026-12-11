@@ -806,6 +806,42 @@ export interface UpdatePropertyFeesRequest {
   platformFeeOverride?: number
 }
 
+/** Admin KYC: create a property-manager company account + attestation email. */
+export interface AdminCreateRentManagerRequest {
+  companyName: string
+  email: string
+  phone: string
+  contactName?: string
+  nationalIdNumber: string
+  businessRegistrationNumber: string
+  businessAddress?: string
+  city?: string
+  payoutType: 'MOBILE_MONEY' | 'BANK_ACCOUNT'
+  momoProvider?: string
+  momoNumber?: string
+  momoAccountName?: string
+  bankName?: string
+  bankAccountNumber?: string
+  bankAccountName?: string
+  bankBranch?: string
+  commissionPercent?: number
+  kycNotes?: string
+}
+
+export interface AdminCreateRentManagerResponse {
+  account: {
+    id: string
+    name: string
+    email: string
+    phone: string
+    accessKey: string
+    createdAt: string
+  }
+  email: string
+  inviteEmailSent: boolean
+  message: string
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // Accounting Ledger Types
 // ══════════════════════════════════════════════════════════════════════════════

@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Home, Bed, Bath, Maximize2, Building2, ChevronLeft, ChevronRight, Phone } from 'lucide-react'
+import { Home, Bed, Bath, Maximize2, Building2, Phone } from 'lucide-react'
+import { PaginationBar } from '../components/PaginationBar'
+import { usePagination } from '../hooks/usePagination'
 import type { UnitPickOption } from './types'
 import './VacantUnitsShowcase.css'
 
@@ -12,8 +14,6 @@ interface VacantUnitsShowcaseProps {
   ownerName: string
   ownerPhone?: string
 }
-
-const UNITS_PER_PAGE = 10
 
 function money(n: number, currency: string) {
   return `${n.toLocaleString()} ${currency}`
@@ -29,7 +29,6 @@ export default function VacantUnitsShowcase({
   ownerPhone,
 }: VacantUnitsShowcaseProps) {
   const [selectedFloor, setSelectedFloor] = useState<string | null>(null)
-  const [currentPage, setCurrentPage] = useState(1)
 
   // Filter only vacant units
   const vacantUnits = units.filter((u) => !u.hasActiveTenant)
@@ -44,17 +43,14 @@ export default function VacantUnitsShowcase({
 
   const floors = Object.keys(unitsByFloor).sort()
   const filteredUnits = selectedFloor ? unitsByFloor[selectedFloor] : vacantUnits
+  const unitsPg = usePagination(filteredUnits, {
+    initialPageSize: 10,
+    resetKey: selectedFloor ?? 'all',
+  })
+  const displayUnits = unitsPg.pageItems
 
-  // Pagination
-  const totalPages = Math.ceil(filteredUnits.length / UNITS_PER_PAGE)
-  const startIdx = (currentPage - 1) * UNITS_PER_PAGE
-  const endIdx = startIdx + UNITS_PER_PAGE
-  const displayUnits = filteredUnits.slice(startIdx, endIdx)
-
-  // Reset to page 1 when filter changes
   const handleFloorChange = (floor: string | null) => {
     setSelectedFloor(floor)
-    setCurrentPage(1)
   }
 
   // Parse amenities into array
@@ -214,29 +210,9 @@ export default function VacantUnitsShowcase({
       </div>
 
       {/* ── Pagination ── */}
-      {totalPages > 1 && (
-        <div className="vus-pagination">
-          <button
-            type="button"
-            className="vus-page-btn"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <span className="vus-page-info">
-            Page {currentPage} of {totalPages}
-          </span>
-          <button
-            type="button"
-            className="vus-page-btn"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-      )}
+      <div className="vus-pagination">
+        <PaginationBar pagination={unitsPg} hideWhenEmpty={false} />
+      </div>
 
       {/* ── Footer ── */}
       <footer className="vus-footer">

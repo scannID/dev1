@@ -45,6 +45,61 @@ public class RentAccount {
     @Column(nullable = false, length = 32)
     private String phone = "";
 
+    /** Primary contact person at the company (KYC). */
+    @Column(name = "contact_name", length = 255)
+    private String contactName;
+
+    /** Uganda National ID (NIN) of the authorised contact / director. */
+    @Column(name = "national_id_number", length = 32)
+    private String nationalIdNumber;
+
+    /** URSB Business Registration Number (BRN) — required for legitimate companies. */
+    @Column(name = "business_registration_number", length = 64)
+    private String businessRegistrationNumber;
+
+    @Column(name = "business_address", length = 512)
+    private String businessAddress;
+
+    @Column(length = 128)
+    private String city;
+
+    /**
+     * Where platform commission/cut is paid: {@code MOBILE_MONEY} or {@code BANK_ACCOUNT}.
+     */
+    @Column(name = "payout_type", nullable = false, length = 20)
+    private String payoutType = "MOBILE_MONEY";
+
+    @Column(name = "momo_provider", length = 32)
+    private String momoProvider;
+
+    @Column(name = "momo_number", length = 64)
+    private String momoNumber;
+
+    @Column(name = "momo_account_name", length = 255)
+    private String momoAccountName;
+
+    @Column(name = "bank_name", length = 100)
+    private String bankName;
+
+    @Column(name = "bank_account_number", length = 64)
+    private String bankAccountNumber;
+
+    @Column(name = "bank_account_name", length = 255)
+    private String bankAccountName;
+
+    @Column(name = "bank_branch", length = 100)
+    private String bankBranch;
+
+    /**
+     * Manager's share of the platform fee / commission (0–100).
+     * Platform keeps the remainder. Default 0 = platform keeps 100%.
+     */
+    @Column(name = "commission_percent", nullable = false)
+    private int commissionPercent = 0;
+
+    @Column(name = "kyc_notes", columnDefinition = "TEXT")
+    private String kycNotes;
+
     /**
      * Legacy access key — retained for backward compatibility with deep-link
      * dashboard URLs and the public pay-page token resolution.  Not used for
@@ -78,6 +133,51 @@ public class RentAccount {
 
     public String getPhone()                     { return phone; }
     public void setPhone(String p)               { this.phone = p != null ? p : ""; }
+
+    public String getContactName()               { return contactName; }
+    public void setContactName(String v)         { this.contactName = v; }
+
+    public String getNationalIdNumber()          { return nationalIdNumber; }
+    public void setNationalIdNumber(String v)    { this.nationalIdNumber = v; }
+
+    public String getBusinessRegistrationNumber()       { return businessRegistrationNumber; }
+    public void setBusinessRegistrationNumber(String v) { this.businessRegistrationNumber = v; }
+
+    public String getBusinessAddress()           { return businessAddress; }
+    public void setBusinessAddress(String v)     { this.businessAddress = v; }
+
+    public String getCity()                      { return city; }
+    public void setCity(String v)                { this.city = v; }
+
+    public String getPayoutType()                { return payoutType; }
+    public void setPayoutType(String v)          { this.payoutType = v != null && !v.isBlank() ? v : "MOBILE_MONEY"; }
+
+    public String getMomoProvider()              { return momoProvider; }
+    public void setMomoProvider(String v)        { this.momoProvider = v; }
+
+    public String getMomoNumber()                { return momoNumber; }
+    public void setMomoNumber(String v)          { this.momoNumber = v; }
+
+    public String getMomoAccountName()           { return momoAccountName; }
+    public void setMomoAccountName(String v)     { this.momoAccountName = v; }
+
+    public String getBankName()                  { return bankName; }
+    public void setBankName(String v)            { this.bankName = v; }
+
+    public String getBankAccountNumber()         { return bankAccountNumber; }
+    public void setBankAccountNumber(String v)   { this.bankAccountNumber = v; }
+
+    public String getBankAccountName()           { return bankAccountName; }
+    public void setBankAccountName(String v)     { this.bankAccountName = v; }
+
+    public String getBankBranch()                { return bankBranch; }
+    public void setBankBranch(String v)          { this.bankBranch = v; }
+
+    public int getCommissionPercent()            { return commissionPercent; }
+    public void setCommissionPercent(int v)      { this.commissionPercent = Math.max(0, Math.min(100, v)); }
+
+    public String getKycNotes()                  { return kycNotes; }
+    public void setKycNotes(String v)            { this.kycNotes = v; }
 
     public String getAccessKey()                 { return accessKey; }
     public void setAccessKey(String k)           { this.accessKey = k; }

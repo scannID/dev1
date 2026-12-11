@@ -388,6 +388,8 @@ import type {
   RentAccountingSummary,
   AdminPropertiesResponse,
   AdminPropertyDetail,
+  AdminCreateRentManagerRequest,
+  AdminCreateRentManagerResponse,
   UpdatePropertyFeesRequest,
 } from './types'
 
@@ -411,6 +413,9 @@ export const rentAdminApi = {
     if (params?.sortBy) q.set('sortBy', params.sortBy)
     return api.get<AdminPropertiesResponse>(`/admin/rent/properties?${q.toString()}`)
   },
+
+  createManager: (req: AdminCreateRentManagerRequest): Promise<AdminCreateRentManagerResponse> =>
+    api.post<AdminCreateRentManagerResponse>('/admin/rent/managers', req),
 
   getProperty: (propertyId: string): Promise<AdminPropertyDetail> =>
     api.get<AdminPropertyDetail>(`/admin/rent/properties/${propertyId}`),

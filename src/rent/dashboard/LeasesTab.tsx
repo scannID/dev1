@@ -166,9 +166,7 @@ export function LeasesTab({
             })}
           </TableBody>
         </Table>
-        <div className="border-t border-border px-5 py-3">
-          <PaginationBar pagination={pg} hideWhenEmpty={false} />
-        </div>
+        <PaginationBar pagination={pg} hideWhenEmpty={false} />
       </div>
 
       {action && (

@@ -374,7 +374,7 @@ export function InventoryActionPage({
                       })}
                     </TableBody>
                   </Table>
-                  <PaginationBar pagination={pagination} hideWhenEmpty={false} className="report-list-pagination" />
+                  <PaginationBar pagination={pagination} hideWhenEmpty={false} />
                 </>
               )}
             </div>

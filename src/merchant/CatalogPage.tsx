@@ -315,10 +315,7 @@ export function CatalogPage({
             )}
           </div>
 
-          {/* Pagination */}
-          <div className="border-t border-border px-5 py-3">
-            <PaginationBar pagination={pagination} hideWhenEmpty={false} />
-          </div>
+          <PaginationBar pagination={pagination} hideWhenEmpty={false} />
         </div>
         </>
       )}

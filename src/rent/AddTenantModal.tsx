@@ -1,8 +1,13 @@
 import { type CSSProperties, type FormEvent, useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
 import { rentDashboardApi } from './api'
 import { DatePicker } from '../components/ui/date-picker'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import type { RentUnit, TenantScreeningResult } from './types'
 import { TenantScreeningHistory } from './dashboard/TenantScreeningHistory'
 import { unlockScreeningAudio } from './dashboard/screeningAlert'
@@ -192,49 +197,15 @@ export default function AddTenantModal({
     }
   }
 
-  return createPortal(
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10000,
-        background: 'rgba(0,0,0,0.45)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Add tenant — Unit ${unit.unitNumber}`}
-        style={{
-          width: '100%',
-          maxWidth: 520,
-          background: 'var(--card)',
-          borderRadius: 16,
-          padding: 24,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          fontFamily: 'inherit',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-            Add tenant — Unit {unit.unitNumber}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}
-            aria-label="Close"
-          >
-            <X size={20} />
-          </button>
-        </div>
+  return (
+    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
+      <SheetContent side="right" className="w-full sm:max-w-xl flex flex-col gap-0 p-0">
+        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+          <SheetTitle className="text-lg font-bold">Add tenant — Unit {unit.unitNumber}</SheetTitle>
+          <SheetDescription>Assign someone to this vacant unit</SheetDescription>
+        </SheetHeader>
 
+        <div className="flex-1 overflow-y-auto px-6 py-5">
         {error && <p className="scanny-error" style={{ marginBottom: 12 }}>{error}</p>}
 
         <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }} noValidate>
@@ -390,8 +361,8 @@ export default function AddTenantModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body,
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }

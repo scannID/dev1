@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Toaster } from '@/components/ui/sonner'
-import { BarChart3, Building2, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileText, Home, Landmark, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, MessageCircleQuestion, Minimize2, Moon, Plus, Search, Shield, SlidersHorizontal, Sun, Users, Wallet, X } from 'lucide-react'
+import { BarChart3, Building2, AlertTriangle, Bell, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileText, Home, Landmark, LayoutGrid, LogOut, Maximize2, Megaphone, Menu, MessageCircleQuestion, Minimize2, Moon, Plus, Search, Shield, SlidersHorizontal, Sun, Users, Wallet, X } from 'lucide-react'
 import { rentDashboardApi } from './api'
+import { usePropertyManagerBroadcasts } from './hooks/usePropertyManagerBroadcasts'
+import { PropertyAnnouncementsSheet } from './PropertyAnnouncementsSheet'
 import { logoutRentManager } from '../keycloak'
 import { applyDarkMode, persistDarkMode, readDarkMode } from '../lib/theme'
 import { usePagination } from '../hooks/usePagination'
 import { PaginationBar } from '../components/PaginationBar'
+import { PagedList, PagedListBar } from './dashboard/PagedList'
 import { CenteredDanceLoader } from './dashboard/opsShared'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import type {
@@ -136,13 +139,18 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
   const [viewAllLocations, setViewAllLocations] = useState(false)
   const [viewAllDispatch, setViewAllDispatch] = useState(false)
   const [viewAllLeases, setViewAllLeases] = useState(false)
-  // Fullscreen properties list pagination
-  const [matrixFsPage, setMatrixFsPage] = useState(0)
-  const [matrixFsPageSize, setMatrixFsPageSize] = useState(8)
-  // Per-property pagination in fullscreen view (propertyId -> page number)
-  const [propertyUnitPages, setPropertyUnitPages] = useState<Record<string, number>>({})
   // Single property fullscreen view
   const [singlePropertyView, setSinglePropertyView] = useState<string | null>(null)
+  const [showAnnouncements, setShowAnnouncements] = useState(false)
+  const {
+    broadcasts: platformBroadcasts,
+    unread: announcementUnread,
+    loading: announcementsLoading,
+    error: announcementsError,
+    markRead: markAnnouncementRead,
+    dismiss: dismissAnnouncement,
+    markAllRead: markAllAnnouncementsRead,
+  } = usePropertyManagerBroadcasts(true)
   // Apply dark mode class whenever it changes
   useEffect(() => { applyDarkMode(darkMode) }, [darkMode])
 
@@ -454,12 +462,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [portfolio])
-
-  // Reset per-property unit pages when matrix filters change
-  useEffect(() => {
-    setPropertyUnitPages({})
-    setMatrixFsPage(0)
-  }, [matrixSearch, matrixFilter])
 
   function handleCreatedProperty(property: RentProperty) {
     setShowAdd(false)
@@ -1095,123 +1097,108 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       })
     }
 
+    function renderUnitTiles(
+      propDash: PropertyDashboard,
+      units: UnitDashboardRow[],
+      wide: boolean,
+    ) {
+      return (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: wide ? 12 : 10 }}>
+          {units.map((row) => {
+            const status = tileStatus(row)
+            const ts = tileStyles[status]
+            const isSelected = selectedUnitId === row.unit.id
+            const isVacant = !row.unit.activeTenant
+            return (
+              <button
+                key={row.unit.id}
+                type="button"
+                onClick={() => {
+                  if (isVacant) {
+                    setSelectedUnitId(null)
+                    openAssignTenant(propDash, row.unit)
+                    return
+                  }
+                  setSelectedUnitId(isSelected ? null : row.unit.id)
+                }}
+                className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
+                style={{
+                  padding: '8px 12px', borderRadius: 8, minWidth: wide ? 96 : 80,
+                  background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
+                  color: isSelected ? 'var(--sidebar-primary-foreground)' : ts.fg,
+                  border: isVacant ? undefined : `1.5px solid ${isSelected ? 'var(--sidebar-primary)' : ts.border}`,
+                  cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
+                  <span style={{ fontWeight: 800, fontSize: 13 }}>{row.unit.unitNumber}</span>
+                  {ts.tag && <span style={{ fontSize: 9, fontWeight: 700, background: ts.tagBg, color: ts.tagFg, borderRadius: 3, padding: '1px 4px' }}>{ts.tag}</span>}
+                </div>
+                <div style={{ fontSize: 10, opacity: 0.9 }}>
+                  {row.unit.activeTenant ? money(row.unit.monthlyAmount, propDash.property.currency) : 'Available'}
+                </div>
+                {row.unit.activeTenant && (
+                  <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: wide ? 110 : 90 }}>
+                    {row.unit.activeTenant.name}
+                  </div>
+                )}
+                {status === 'vacant' && (
+                  <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
+
     function renderMatrixGroups(wide: boolean, paginate: boolean = false) {
       let anyShown = false
-      const UNITS_PER_PAGE = 24 // 24 units per page in fullscreen
       const groups = allD.map((propDash) => {
         const propOccPct = propDash.totalUnits > 0 ? Math.round((propDash.occupiedUnits / propDash.totalUnits) * 100) : 0
         const allUnits = filterMatrixUnits(propDash)
         if (allUnits.length === 0) return null
         anyShown = true
 
-        // Get current page for this property (default to 0)
-        const currentPage = propertyUnitPages[propDash.property.id] || 0
-        const totalPages = Math.max(1, Math.ceil(allUnits.length / UNITS_PER_PAGE))
-        const safeCurrentPage = Math.min(currentPage, totalPages - 1)
+        const header = (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Building2 size={13} color="var(--muted-foreground)" />
+              <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                {propDash.property.name}
+              </span>
+              <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>
+                · {allUnits.length} shown / {propDash.totalUnits} unit{propDash.totalUnits !== 1 ? 's' : ''}
+              </span>
+            </div>
+            <span style={{ fontSize: 10, fontWeight: 700, color: propOccPct >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)' }}>{propOccPct}% Occupancy</span>
+          </div>
+        )
 
-        // Paginate units if in fullscreen view
-        const units = paginate
-          ? allUnits.slice(safeCurrentPage * UNITS_PER_PAGE, (safeCurrentPage + 1) * UNITS_PER_PAGE)
-          : allUnits
+        if (!paginate) {
+          return (
+            <div key={propDash.property.id} className="matrix-property-group">
+              {header}
+              {renderUnitTiles(propDash, allUnits, wide)}
+            </div>
+          )
+        }
 
         return (
-          <div key={propDash.property.id} className="matrix-property-group">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Building2 size={13} color="var(--muted-foreground)" />
-                <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  {propDash.property.name}
-                </span>
-                <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>
-                  · {allUnits.length} shown / {propDash.totalUnits} unit{propDash.totalUnits !== 1 ? 's' : ''}
-                </span>
+          <PagedList
+            key={propDash.property.id}
+            items={allUnits}
+            initialPageSize={20}
+            resetKey={`${propDash.property.id}:${allUnits.length}:${matrixFilter}:${matrixSearch}`}
+          >
+            {(pageItems, pagination) => (
+              <div className="matrix-property-group">
+                {header}
+                {renderUnitTiles(propDash, pageItems, wide)}
+                <PagedListBar pagination={pagination} />
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 10, fontWeight: 700, color: propOccPct >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)' }}>{propOccPct}% Occupancy</span>
-                {paginate && totalPages > 1 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <button
-                      type="button"
-                      disabled={safeCurrentPage === 0}
-                      onClick={() => setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: Math.max(0, safeCurrentPage - 1) }))}
-                      style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        width: 24, height: 24, borderRadius: 5,
-                        border: '1px solid var(--border)', background: 'var(--card)',
-                        cursor: safeCurrentPage === 0 ? 'not-allowed' : 'pointer',
-                        opacity: safeCurrentPage === 0 ? 0.4 : 1,
-                      }}
-                    >
-                      <ChevronLeft size={12} />
-                    </button>
-                    <span style={{ fontSize: 10, color: 'var(--muted-foreground)', minWidth: 70, textAlign: 'center' }}>
-                      {safeCurrentPage + 1} / {totalPages}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={safeCurrentPage >= totalPages - 1}
-                      onClick={() => setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: Math.min(totalPages - 1, safeCurrentPage + 1) }))}
-                      style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        width: 24, height: 24, borderRadius: 5,
-                        border: '1px solid var(--border)', background: 'var(--card)',
-                        cursor: safeCurrentPage >= totalPages - 1 ? 'not-allowed' : 'pointer',
-                        opacity: safeCurrentPage >= totalPages - 1 ? 0.4 : 1,
-                      }}
-                    >
-                      <ChevronRight size={12} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: wide ? 12 : 10 }}>
-              {units.map((row) => {
-                const status = tileStatus(row)
-                const ts = tileStyles[status]
-                const isSelected = selectedUnitId === row.unit.id
-                const isVacant = !row.unit.activeTenant
-                return (
-                  <button
-                    key={row.unit.id}
-                    type="button"
-                    onClick={() => {
-                      if (isVacant) {
-                        setSelectedUnitId(null)
-                        openAssignTenant(propDash, row.unit)
-                        return
-                      }
-                      setSelectedUnitId(isSelected ? null : row.unit.id)
-                    }}
-                    className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
-                    style={{
-                      padding: '8px 12px', borderRadius: 8, minWidth: wide ? 96 : 80,
-                      background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
-                      color: isSelected ? 'var(--sidebar-primary-foreground)' : ts.fg,
-                      border: isVacant ? undefined : `1.5px solid ${isSelected ? 'var(--sidebar-primary)' : ts.border}`,
-                      cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
-                      <span style={{ fontWeight: 800, fontSize: 13 }}>{row.unit.unitNumber}</span>
-                      {ts.tag && <span style={{ fontSize: 9, fontWeight: 700, background: ts.tagBg, color: ts.tagFg, borderRadius: 3, padding: '1px 4px' }}>{ts.tag}</span>}
-                    </div>
-                    <div style={{ fontSize: 10, opacity: 0.9 }}>
-                      {row.unit.activeTenant ? money(row.unit.monthlyAmount, propDash.property.currency) : 'Available'}
-                    </div>
-                    {row.unit.activeTenant && (
-                      <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: wide ? 110 : 90 }}>
-                        {row.unit.activeTenant.name}
-                      </div>
-                    )}
-                    {status === 'vacant' && (
-                      <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+            )}
+          </PagedList>
         )
       })
       return (
@@ -1298,7 +1285,45 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               <span className="scanny-live-badge">LIVE</span>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              aria-label={announcementUnread > 0 ? `${announcementUnread} unread announcements` : 'Announcements'}
+              onClick={() => setShowAnnouncements(true)}
+              style={{
+                ...btnSecondaryStyle,
+                fontSize: 12,
+                padding: '6px 10px',
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Bell size={14} />
+              {announcementUnread > 0 ? (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    minWidth: 16,
+                    height: 16,
+                    borderRadius: 999,
+                    background: 'var(--destructive)',
+                    color: '#fff',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 4px',
+                  }}
+                >
+                  {announcementUnread > 99 ? '99+' : announcementUnread}
+                </span>
+              ) : null}
+            </button>
             <button type="button" onClick={() => rentDashboardApi.triggerCsvExport(d.property.id)} style={{ ...btnSecondaryStyle, fontSize: 12, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 6 }}>
               <FileText size={13} /> Export CSV
             </button>
@@ -1480,7 +1505,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 type="button"
                 title="Open matrix fullscreen"
                 aria-label="Open matrix fullscreen"
-                onClick={() => { setMatrixFullscreen(true); setMatrixFsPage(0) }}
+                onClick={() => setMatrixFullscreen(true)}
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   width: 30, height: 30, borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit',
@@ -1586,7 +1611,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)' }}>
                 <button
                   type="button"
-                  onClick={() => { setMatrixFullscreen(true); setMatrixFsPage(0) }}
+                  onClick={() => setMatrixFullscreen(true)}
                   style={{
                     width: '100%',
                     padding: '10px 16px',
@@ -1637,7 +1662,28 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 {allD.slice(0, 4).map((pd) => {
                   const propOccPct = pd.totalUnits > 0 ? Math.round((pd.occupiedUnits / pd.totalUnits) * 100) : 0
                   return (
-                    <div key={pd.property.id} style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+                    <button
+                      key={pd.property.id}
+                      type="button"
+                      onClick={() => {
+                        setSidebarTab('units')
+                        setSelectedProperty({
+                          id: pd.property.id,
+                          role: portfolio.find((p) => p.propertyId === pd.property.id)?.role ?? 'OWNER_MANAGER',
+                        })
+                      }}
+                      style={{
+                        padding: '12px 16px',
+                        border: 'none',
+                        borderBottom: '1px solid var(--border)',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        textAlign: 'left',
+                        width: '100%',
+                        color: 'inherit',
+                      }}
+                    >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>{pd.property.name}</p>
                         <span style={{ fontSize: 11, fontWeight: 700, color: propOccPct >= 90 ? 'var(--primary)' : 'var(--muted-foreground)' }}>
@@ -1650,7 +1696,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                       <div style={{ height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${propOccPct}%`, background: 'var(--primary)', borderRadius: 99 }} />
                       </div>
-                    </div>
+                    </button>
                   )
                 })}
               </div>
@@ -1789,13 +1835,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           const propOccPct = propDash.totalUnits > 0 ? Math.round((propDash.occupiedUnits / propDash.totalUnits) * 100) : 0
           const allUnits = filterMatrixUnits(propDash)
           
-          // Pagination
-          const UNITS_PER_PAGE = 24
-          const currentPage = propertyUnitPages[propDash.property.id] || 0
-          const totalPages = Math.max(1, Math.ceil(allUnits.length / UNITS_PER_PAGE))
-          const safeCurrentPage = Math.min(currentPage, totalPages - 1)
-          const displayUnits = allUnits.slice(safeCurrentPage * UNITS_PER_PAGE, (safeCurrentPage + 1) * UNITS_PER_PAGE)
-          
           return (
             <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'var(--background)', display: 'flex', flexDirection: 'column' }}>
               {/* Header */}
@@ -1813,7 +1852,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setSinglePropertyView(null); setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: 0 })) }}
+                  onClick={() => setSinglePropertyView(null)}
                   style={{ ...btnSecondaryStyle, padding: '8px 14px' }}
                 >
                   <X size={15} /> Close
@@ -1823,88 +1862,20 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               {/* Body */}
               <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
                 <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
-                  <div style={{ padding: '16px 20px' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                      {displayUnits.map((row) => {
-                        const status = tileStatus(row)
-                        const ts = tileStyles[status]
-                        const isSelected = selectedUnitId === row.unit.id
-                        const isVacant = !row.unit.activeTenant
-                        return (
-                          <button
-                            key={row.unit.id}
-                            type="button"
-                            onClick={() => {
-                              if (isVacant) {
-                                setSelectedUnitId(null)
-                                openAssignTenant(propDash, row.unit)
-                                return
-                              }
-                              setSelectedUnitId(isSelected ? null : row.unit.id)
-                            }}
-                            className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
-                            style={{
-                              padding: '8px 12px', borderRadius: 8, minWidth: 96,
-                              background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
-                              color: isSelected ? 'var(--sidebar-primary-foreground)' : ts.fg,
-                              border: isVacant ? undefined : `1.5px solid ${isSelected ? 'var(--sidebar-primary)' : ts.border}`,
-                              cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
-                              <span style={{ fontWeight: 800, fontSize: 13 }}>{row.unit.unitNumber}</span>
-                              {ts.tag && <span style={{ fontSize: 9, fontWeight: 700, background: ts.tagBg, color: ts.tagFg, borderRadius: 3, padding: '1px 4px' }}>{ts.tag}</span>}
-                            </div>
-                            <div style={{ fontSize: 10, opacity: 0.9 }}>
-                              {row.unit.activeTenant ? money(row.unit.monthlyAmount, propDash.property.currency) : 'Available'}
-                            </div>
-                            {row.unit.activeTenant && <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 110 }}>{row.unit.activeTenant.name}</div>}
-                            {status === 'vacant' && (
-                              <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                  
-                  {/* Pagination footer */}
-                  {totalPages > 1 && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', borderTop: '1px solid var(--border)', fontSize: 12, color: 'var(--muted-foreground)' }}>
-                      <span>{safeCurrentPage * UNITS_PER_PAGE + 1}–{Math.min((safeCurrentPage + 1) * UNITS_PER_PAGE, allUnits.length)} of {allUnits.length} units</span>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button 
-                          type="button" 
-                          disabled={safeCurrentPage === 0} 
-                          onClick={() => setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: Math.max(0, safeCurrentPage - 1) }))}
-                          style={{ 
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', 
-                            width: 26, height: 26, borderRadius: 6, 
-                            border: '1px solid var(--border)', background: 'var(--card)', 
-                            cursor: safeCurrentPage === 0 ? 'not-allowed' : 'pointer', 
-                            opacity: safeCurrentPage === 0 ? 0.4 : 1 
-                          }}
-                        >
-                          <ChevronLeft size={13} />
-                        </button>
-                        <button 
-                          type="button" 
-                          disabled={safeCurrentPage >= totalPages - 1} 
-                          onClick={() => setPropertyUnitPages(prev => ({ ...prev, [propDash.property.id]: Math.min(totalPages - 1, safeCurrentPage + 1) }))}
-                          style={{ 
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', 
-                            width: 26, height: 26, borderRadius: 6, 
-                            border: '1px solid var(--border)', background: 'var(--card)', 
-                            cursor: safeCurrentPage >= totalPages - 1 ? 'not-allowed' : 'pointer', 
-                            opacity: safeCurrentPage >= totalPages - 1 ? 0.4 : 1 
-                          }}
-                        >
-                          <ChevronRight size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  
+                  <PagedList
+                    items={allUnits}
+                    initialPageSize={20}
+                    resetKey={`${propDash.property.id}:${allUnits.length}:${matrixFilter}:${matrixSearch}`}
+                  >
+                    {(pageItems, pagination) => (
+                      <>
+                        <div style={{ padding: '16px 20px' }}>
+                          {renderUnitTiles(propDash, pageItems, true)}
+                        </div>
+                        <PagedListBar pagination={pagination} />
+                      </>
+                    )}
+                  </PagedList>
                   {renderSelectedFooter()}
                 </div>
               </div>
@@ -1973,7 +1944,6 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                   setSelectedUnitId(null)
                   setMatrixSearch('')
                   setMatrixFilter('all')
-                  setMatrixFsPage(0)
                   setSinglePropertyView(null)
                 }}
                 style={{ ...btnSecondaryStyle, padding: '8px 14px' }}
@@ -1988,98 +1958,66 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                 {/* Properties list (paginated; respects search + occupancy filter) */}
                 {(() => {
                   const filteredProps = allD.filter((pd) => filterMatrixUnits(pd).length > 0)
-                  const [fsPage, setFsPage] = [matrixFsPage, setMatrixFsPage]
-                  const totalFsPages = Math.max(1, Math.ceil(filteredProps.length / matrixFsPageSize))
-                  const safeFsPage = Math.min(fsPage, totalFsPages - 1)
-                  const pageProperties = filteredProps.slice(safeFsPage * matrixFsPageSize, (safeFsPage + 1) * matrixFsPageSize)
                   return (
                     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
-                      {/* Properties header */}
-                      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <Building2 size={14} color="var(--muted-foreground)" />
-                          <span style={{ fontSize: 13, fontWeight: 700 }}>Properties</span>
-                          <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
-                            · {filteredProps.length} shown{filteredProps.length !== allD.length ? ` / ${allD.length}` : ''}
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted-foreground)' }}>
-                          <span>Show</span>
-                          <select
-                            value={matrixFsPageSize}
-                            onChange={(e) => { setMatrixFsPageSize(Number(e.target.value)); setMatrixFsPage(0) }}
-                            style={{
-                              fontSize: 12, padding: '2px 6px', borderRadius: 6,
-                              border: '1px solid var(--border)', background: 'var(--card)',
-                              color: 'var(--foreground)', cursor: 'pointer',
-                            }}
-                          >
-                            {[8, 16, 24, 50].map((n) => <option key={n} value={n}>{n}</option>)}
-                          </select>
-                          <span>per page</span>
-                        </div>
+                      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Building2 size={14} color="var(--muted-foreground)" />
+                        <span style={{ fontSize: 13, fontWeight: 700 }}>Properties</span>
+                        <span style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
+                          · {filteredProps.length} shown{filteredProps.length !== allD.length ? ` / ${allD.length}` : ''}
+                        </span>
                       </div>
-                      {/* Properties table */}
-                      <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                          <thead>
-                            <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                              {['Property', 'City', 'Matching units', 'Occupied', 'Occupancy'].map((h) => (
-                                <th key={h} style={{ padding: '8px 14px', textAlign: 'left', fontWeight: 600, color: 'var(--muted-foreground)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {pageProperties.length === 0 ? (
-                              <tr>
-                                <td colSpan={5} style={{ padding: '20px 14px', textAlign: 'center', color: 'var(--muted-foreground)' }}>
-                                  No properties match your filters.
-                                </td>
-                              </tr>
-                            ) : pageProperties.map((pd) => {
-                              const matched = filterMatrixUnits(pd)
-                              const matchedOccupied = matched.filter((r) => r.unit.activeTenant).length
-                              const occ = pd.totalUnits > 0 ? Math.round((pd.occupiedUnits / pd.totalUnits) * 100) : 0
-                              return (
-                                <tr key={pd.property.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                                  <td style={{ padding: '8px 14px', fontWeight: 600 }}>{pd.property.name}</td>
-                                  <td style={{ padding: '8px 14px', color: 'var(--muted-foreground)' }}>{pd.property.city || '—'}</td>
-                                  <td style={{ padding: '8px 14px' }}>{matched.length} / {pd.totalUnits}</td>
-                                  <td style={{ padding: '8px 14px' }}>{matchedOccupied}</td>
-                                  <td style={{ padding: '8px 14px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                      <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', minWidth: 50 }}>
-                                        <div style={{ height: '100%', width: `${occ}%`, background: occ >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)', borderRadius: 99 }} />
-                                      </div>
-                                      <span style={{ fontWeight: 700, color: occ >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)', minWidth: 32 }}>{occ}%</span>
-                                    </div>
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                      {/* Pagination footer */}
-                      {(totalFsPages > 1 || filteredProps.length > 0) && (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 14px', borderTop: '1px solid var(--border)', fontSize: 12, color: 'var(--muted-foreground)' }}>
-                          <span>
-                            {filteredProps.length === 0
-                              ? '0 properties'
-                              : `${safeFsPage * matrixFsPageSize + 1}–${Math.min((safeFsPage + 1) * matrixFsPageSize, filteredProps.length)} of ${filteredProps.length} properties`}
-                          </span>
-                          {totalFsPages > 1 && (
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              <button type="button" disabled={safeFsPage === 0} onClick={() => setFsPage((p) => Math.max(0, p - 1))} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', cursor: safeFsPage === 0 ? 'not-allowed' : 'pointer', opacity: safeFsPage === 0 ? 0.4 : 1 }}>
-                                <ChevronLeft size={13} />
-                              </button>
-                              <button type="button" disabled={safeFsPage >= totalFsPages - 1} onClick={() => setFsPage((p) => Math.min(totalFsPages - 1, p + 1))} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', cursor: safeFsPage >= totalFsPages - 1 ? 'not-allowed' : 'pointer', opacity: safeFsPage >= totalFsPages - 1 ? 0.4 : 1 }}>
-                                <ChevronRight size={13} />
-                              </button>
+                      <PagedList
+                        items={filteredProps}
+                        initialPageSize={20}
+                        resetKey={`${filteredProps.length}:${matrixFilter}:${matrixSearch}`}
+                      >
+                        {(pageProperties, pagination) => (
+                          <>
+                            <div style={{ overflowX: 'auto' }}>
+                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                                <thead>
+                                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                                    {['Property', 'City', 'Matching units', 'Occupied', 'Occupancy'].map((h) => (
+                                      <th key={h} style={{ padding: '8px 14px', textAlign: 'left', fontWeight: 600, color: 'var(--muted-foreground)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {pageProperties.length === 0 ? (
+                                    <tr>
+                                      <td colSpan={5} style={{ padding: '20px 14px', textAlign: 'center', color: 'var(--muted-foreground)' }}>
+                                        No properties match your filters.
+                                      </td>
+                                    </tr>
+                                  ) : pageProperties.map((pd) => {
+                                    const matched = filterMatrixUnits(pd)
+                                    const matchedOccupied = matched.filter((r) => r.unit.activeTenant).length
+                                    const occ = pd.totalUnits > 0 ? Math.round((pd.occupiedUnits / pd.totalUnits) * 100) : 0
+                                    return (
+                                      <tr key={pd.property.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                                        <td style={{ padding: '8px 14px', fontWeight: 600 }}>{pd.property.name}</td>
+                                        <td style={{ padding: '8px 14px', color: 'var(--muted-foreground)' }}>{pd.property.city || '—'}</td>
+                                        <td style={{ padding: '8px 14px' }}>{matched.length} / {pd.totalUnits}</td>
+                                        <td style={{ padding: '8px 14px' }}>{matchedOccupied}</td>
+                                        <td style={{ padding: '8px 14px' }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden', minWidth: 50 }}>
+                                              <div style={{ height: '100%', width: `${occ}%`, background: occ >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)', borderRadius: 99 }} />
+                                            </div>
+                                            <span style={{ fontWeight: 700, color: occ >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)', minWidth: 32 }}>{occ}%</span>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )
+                                  })}
+                                </tbody>
+                              </table>
                             </div>
-                          )}
-                        </div>
-                      )}
+                            <PagedListBar pagination={pagination} />
+                          </>
+                        )}
+                      </PagedList>
                     </div>
                   )
                 })()}
@@ -2171,9 +2109,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               })}
             </TableBody>
           </Table>
-          <div className="border-t border-border px-5 py-3">
-            <PaginationBar pagination={tenantPg} hideWhenEmpty={false} />
-          </div>
+          <PaginationBar pagination={tenantPg} hideWhenEmpty={false} />
         </div>
       </div>
     )
@@ -2299,9 +2235,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
               })}
             </TableBody>
           </Table>
-          <div className="border-t border-border px-5 py-3">
-            <PaginationBar pagination={rentPg} hideWhenEmpty={false} />
-          </div>
+          <PaginationBar pagination={rentPg} hideWhenEmpty={false} />
         </div>
       </div>
     )
@@ -2451,6 +2385,18 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
           </div>
         </div>
       )}
+
+      <PropertyAnnouncementsSheet
+        open={showAnnouncements}
+        onOpenChange={setShowAnnouncements}
+        broadcasts={platformBroadcasts}
+        unread={announcementUnread}
+        loading={announcementsLoading}
+        error={announcementsError}
+        onMarkRead={(id) => void markAnnouncementRead(id)}
+        onDismiss={(id) => void dismissAnnouncement(id)}
+        onMarkAllRead={() => void markAllAnnouncementsRead()}
+      />
     </div>
   )
 }

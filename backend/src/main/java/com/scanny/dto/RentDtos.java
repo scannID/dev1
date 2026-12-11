@@ -86,6 +86,43 @@ public final class RentDtos {
             @Min(0) Long minPaymentAmount
     ) {}
 
+    /**
+     * Admin-console KYC: create a property-manager company account and email
+     * Keycloak attestation (VERIFY_EMAIL + UPDATE_PASSWORD). The manager then
+     * logs in and creates their own properties — same pattern as Add Merchant.
+     */
+    public record AdminCreateRentManagerRequest(
+            @NotBlank @Size(max = 255) String companyName,
+            @NotBlank @Email @Size(max = 255) String email,
+            @NotBlank @Size(max = 32) String phone,
+            @Size(max = 255) String contactName,
+            /** Uganda National ID (NIN) of authorised contact / director. */
+            @NotBlank @Size(max = 32) String nationalIdNumber,
+            /** URSB Business Registration Number — only registered companies. */
+            @NotBlank @Size(max = 64) String businessRegistrationNumber,
+            @Size(max = 512) String businessAddress,
+            @Size(max = 128) String city,
+            /** MOBILE_MONEY | BANK_ACCOUNT — where commission cut is paid. */
+            @NotBlank @Size(max = 20) String payoutType,
+            @Size(max = 32) String momoProvider,
+            @Size(max = 64) String momoNumber,
+            @Size(max = 255) String momoAccountName,
+            @Size(max = 100) String bankName,
+            @Size(max = 64) String bankAccountNumber,
+            @Size(max = 255) String bankAccountName,
+            @Size(max = 100) String bankBranch,
+            /** Manager share of platform fee (0–100). Null = 0. */
+            @Min(0) Integer commissionPercent,
+            @Size(max = 2000) String kycNotes
+    ) {}
+
+    public record AdminCreateRentManagerResponse(
+            AccountResponse account,
+            String email,
+            boolean inviteEmailSent,
+            String message
+    ) {}
+
     /** Grant / invite staff access to a property (admin-console style: pick what they can see). */
     public record GrantAccessRequest(
             /** Email of the account to grant access to. */

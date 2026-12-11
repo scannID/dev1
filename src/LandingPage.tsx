@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Scissors, Building2, UtensilsCrossed, Ticket, Hand } from 'lucide-react'
 import { usePageMeta } from './hooks/usePageMeta'
-import { C, FONT, heroPhoto } from './landing/tokens'
+import { C, FONT, heroPhoto, heroPropertyPhoto } from './landing/tokens'
 import { PunchHoles } from './landing/primitives'
-import { HeroSceneCycler } from './landing/OrderHero'
+import { HeroSceneCycler, type HeroMode } from './landing/OrderHero'
 import { EventTicketStub } from './landing/EventHero'
 import { RentLedger, RentFeatureCards, RentPhotoStrip } from './landing/RentSection'
 import { TicketStack, FeatureCards, Manifest, PhotoStrip, GetStartedButton } from './landing/Marketing'
@@ -20,6 +20,9 @@ export default function KoddlyLandingPage({
   onOpenRentManager,
 }: KoddlyLandingPageProps = {}) {
   const [showNavbarChoiceHint, setShowNavbarChoiceHint] = useState(false)
+  const [heroMode, setHeroMode] = useState<HeroMode>('restaurant')
+  const onHeroModeChange = useCallback((mode: HeroMode) => setHeroMode(mode), [])
+  const showPropertyHero = heroMode === 'rent'
 
   useEffect(() => {
     function handleChooseWorkspaceHint() {
@@ -492,14 +495,13 @@ export default function KoddlyLandingPage({
             overflow: 'hidden',
           }}
         >
-          {/* Backdrop photo — a real counter, faded under a paper wash
-              so the illustration reads as printed on top of it rather
-              than a photo competing with the ticket graphics. */}
+          {/* Backdrop photos — smooth crossfade + gentle ken-burns drift */}
           <div
             style={{
               position: 'absolute',
               inset: 0,
               zIndex: 0,
+              overflow: 'hidden',
             }}
           >
             <img
@@ -508,11 +510,34 @@ export default function KoddlyLandingPage({
               loading="eager"
               decoding="async"
               style={{
+                position: 'absolute',
+                inset: 0,
                 width: '100%',
                 height: '100%',
                 objectFit: 'cover',
                 objectPosition: 'center 45%',
                 filter: 'sepia(0.18) contrast(0.96) brightness(1.08) saturate(1.05)',
+                opacity: showPropertyHero ? 0 : 1,
+                transform: showPropertyHero ? 'scale(1.04)' : 'scale(1)',
+                transition: 'opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1), transform 1.4s cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            />
+            <img
+              src={heroPropertyPhoto}
+              alt=""
+              loading="eager"
+              decoding="async"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: 'center 40%',
+                filter: 'sepia(0.12) contrast(0.98) brightness(1.04) saturate(1.08)',
+                opacity: showPropertyHero ? 1 : 0,
+                transform: showPropertyHero ? 'scale(1)' : 'scale(1.04)',
+                transition: 'opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1), transform 1.4s cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             />
 
@@ -605,7 +630,7 @@ export default function KoddlyLandingPage({
 
             <div className="koddly-scene-wrap">
               <div className="koddly-scene-inner">
-                <HeroSceneCycler />
+                <HeroSceneCycler onModeChange={onHeroModeChange} />
               </div>
             </div>
           </div>
@@ -986,6 +1011,25 @@ export default function KoddlyLandingPage({
               </p>
 
               <GetStartedButton onClick={onGetStarted} />
+
+              <p
+                style={{
+                  fontFamily: FONT,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  lineHeight: 1.65,
+                  color: '#00000099',
+                  margin: '28px auto 0',
+                  maxWidth: 640,
+                }}
+              >
+                Operating under URSB company registration frameworks and DPO data-controller
+                obligations pursuant to the Data Protection and Privacy Act, with lawful-basis
+                processing for MoMo settlement flows, tenant KYC retention schedules, and
+                cross-border transfer safeguards — including subject-access request handling,
+                breach-notification readiness, and continuous accountability documentation for
+                Uganda-domiciled digital commerce and property receivables operations.
+              </p>
             </div>
           </div>
         </section>
@@ -1205,7 +1249,7 @@ export default function KoddlyLandingPage({
                 color: '#000000',
               }}
             >
-              <span>
+              <span style={{ fontWeight: 700 }}>
                 Koddly is a product of Qbilabs SMC Ltd. © {new Date().getFullYear()} Qbilabs SMC Ltd. All rights reserved.
               </span>
             </div>

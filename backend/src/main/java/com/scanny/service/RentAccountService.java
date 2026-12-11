@@ -85,6 +85,90 @@ public class RentAccountService {
                 });
     }
 
+    /**
+     * Admin KYC onboarding: create a property-manager company account and send
+     * Keycloak attestation (verify email + set password). No property is created
+     * here — the manager logs in later and adds properties themselves.
+     */
+    @Transactional
+    public RentDtos.AdminCreateRentManagerResponse createByAdmin(
+            RentDtos.AdminCreateRentManagerRequest req,
+            String adminEmail) {
+
+        String email = req.email().trim().toLowerCase(Locale.ROOT);
+        if (accountRepository.findByEmail(email).isPresent()) {
+            throw new ApiException(400, "A property manager account with this email already exists");
+        }
+
+        String companyName = req.companyName().trim();
+        String displayName = (req.contactName() != null && !req.contactName().isBlank())
+                ? req.contactName().trim()
+                : companyName;
+
+        var invite = keycloakAdminService.inviteRentManagerUser(email, displayName);
+
+        // Prefer an existing Keycloak-linked row if invite reused a user; else create.
+        RentAccount account = accountRepository.findByKeycloakUserId(invite.userId())
+                .orElseGet(() -> {
+                    RentAccount created = new RentAccount();
+                    created.setId(generateId());
+                    created.setKeycloakUserId(invite.userId());
+                    created.setEmail(email);
+                    created.setAccessKey(generateAccessKey());
+                    created.setCreatedAt(Instant.now());
+                    return created;
+                });
+
+        String payoutType = req.payoutType().trim().toUpperCase(Locale.ROOT);
+        if (!payoutType.equals("MOBILE_MONEY") && !payoutType.equals("BANK_ACCOUNT")) {
+            throw new ApiException(400, "payoutType must be MOBILE_MONEY or BANK_ACCOUNT");
+        }
+        if (payoutType.equals("MOBILE_MONEY")) {
+            if (req.momoNumber() == null || req.momoNumber().isBlank()) {
+                throw new ApiException(400, "MoMo number is required for mobile money payout");
+            }
+        } else {
+            if (req.bankName() == null || req.bankName().isBlank()
+                    || req.bankAccountNumber() == null || req.bankAccountNumber().isBlank()) {
+                throw new ApiException(400, "Bank name and account number are required for bank payout");
+            }
+        }
+
+        account.setName(companyName);
+        account.setEmail(email);
+        account.setPhone(req.phone() != null ? req.phone().trim() : "");
+        account.setContactName(req.contactName() != null && !req.contactName().isBlank()
+                ? req.contactName().trim() : displayName);
+        account.setNationalIdNumber(req.nationalIdNumber().trim().toUpperCase(Locale.ROOT));
+        account.setBusinessRegistrationNumber(req.businessRegistrationNumber().trim().toUpperCase(Locale.ROOT));
+        account.setBusinessAddress(req.businessAddress() != null ? req.businessAddress().trim() : null);
+        account.setCity(req.city() != null ? req.city().trim() : null);
+        account.setPayoutType(payoutType);
+        account.setMomoProvider(req.momoProvider() != null ? req.momoProvider().trim() : null);
+        account.setMomoNumber(req.momoNumber() != null ? req.momoNumber().trim() : null);
+        account.setMomoAccountName(req.momoAccountName() != null ? req.momoAccountName().trim() : null);
+        account.setBankName(req.bankName() != null ? req.bankName().trim() : null);
+        account.setBankAccountNumber(req.bankAccountNumber() != null ? req.bankAccountNumber().trim() : null);
+        account.setBankAccountName(req.bankAccountName() != null ? req.bankAccountName().trim() : null);
+        account.setBankBranch(req.bankBranch() != null ? req.bankBranch().trim() : null);
+        account.setCommissionPercent(req.commissionPercent() != null ? req.commissionPercent() : 0);
+        account.setKycNotes(req.kycNotes() != null ? req.kycNotes().trim() : null);
+        account.setCreatedBy(adminEmail != null && !adminEmail.isBlank()
+                ? adminEmail.trim().toLowerCase(Locale.ROOT)
+                : "admin");
+        account.setUpdatedAt(Instant.now());
+        account = accountRepository.save(account);
+
+        log.info("Admin created rent manager KYC account: {} ({}) by {}",
+                companyName, email, account.getCreatedBy());
+
+        return new RentDtos.AdminCreateRentManagerResponse(
+                RentDtos.AccountResponse.from(account),
+                email,
+                true,
+                "Property manager account created. Attestation email sent — they can set a password and log in to add properties.");
+    }
+
     // ── Post-login resolution (Keycloak JWT) ──────────────────────────────────
 
     /**

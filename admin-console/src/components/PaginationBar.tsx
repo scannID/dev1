@@ -1,11 +1,5 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import type { PaginationResult } from '../hooks/usePagination'
 
 type PaginationBarProps = {
@@ -55,71 +49,152 @@ export function PaginationBar({
   if (hideWhenEmpty && totalItems === 0) return null
 
   return (
-    <div className={`pagination-bar ${className}`.trim()}>
-      <div className="pagination-bar-meta">
-        <span className="pagination-bar-summary">
-          {totalItems === 0
-            ? 'No items'
-            : `Showing ${firstItem}–${lastItem} of ${totalItems}`}
-        </span>
-        <label className="pagination-bar-size">
-          <span>Per page</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={(value) => setPageSize(Number(value))}
-          >
-            <SelectTrigger className="h-7 w-[72px] text-xs" aria-label="Items per page">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {pageSizeOptions.map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-      </div>
+    <nav
+      className={`pagination-bar ${className}`.trim()}
+      aria-label="Pagination"
+      style={{
+        display: 'flex',
+        flexDirection: 'row',
+        flexWrap: 'nowrap',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: 16,
+        width: '100%',
+        boxSizing: 'border-box',
+        padding: '16px 24px',
+        borderTop: '1px solid var(--border)',
+        marginLeft: 'auto',
+      }}
+    >
+      <p
+        className="pagination-bar-summary"
+        aria-live="polite"
+        style={{
+          margin: 0,
+          fontSize: 12,
+          color: 'var(--muted-foreground)',
+          fontVariantNumeric: 'tabular-nums',
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+        }}
+      >
+        {totalItems === 0 ? 'No items' : `${firstItem}–${lastItem} of ${totalItems}`}
+      </p>
 
-      <div className="pagination-bar-nav">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 text-xs"
-          disabled={page <= 1}
-          onClick={() => setPage(page - 1)}
+      <label
+        className="pagination-bar-size"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: 12,
+          fontWeight: 600,
+          color: 'var(--muted-foreground)',
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+        }}
+      >
+        <span>Per page</span>
+        <select
+          className="pagination-bar-size-select"
+          value={pageSize}
+          aria-label="Items per page"
+          onChange={(e) => setPageSize(Number(e.target.value))}
+          style={{
+            height: 28,
+            minWidth: 64,
+            padding: '0 8px',
+            borderRadius: 6,
+            border: '1px solid var(--border)',
+            background: 'var(--card)',
+            color: 'var(--foreground)',
+            fontSize: 12,
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+            cursor: 'pointer',
+          }}
         >
-          Previous
+          {pageSizeOptions.map((size) => (
+            <option key={size} value={size}>
+              {size}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div
+        className="pagination-bar-nav"
+        role="group"
+        aria-label="Page navigation"
+        style={{
+          display: 'flex',
+          flexDirection: 'row',
+          flexWrap: 'nowrap',
+          alignItems: 'center',
+          gap: 8,
+          flexShrink: 0,
+          marginLeft: 4,
+        }}
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          disabled={page <= 1}
+          aria-label="Previous page"
+          onClick={() => setPage(page - 1)}
+          style={{ marginRight: 6 }}
+        >
+          <ChevronLeft />
         </Button>
+
         {totalPages > 1 &&
           pageButtons(page, totalPages).map((p, i) =>
             p === '…' ? (
-              <span key={`e-${i}`} className="px-1 text-xs text-muted-foreground">
+              <span
+                key={`e-${i}`}
+                className="pagination-bar-ellipsis"
+                aria-hidden
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minWidth: 16,
+                  padding: '0 4px',
+                  color: 'var(--muted-foreground)',
+                  fontSize: 12,
+                  userSelect: 'none',
+                }}
+              >
                 …
               </span>
             ) : (
               <Button
                 key={p}
+                type="button"
                 variant={p === page ? 'default' : 'outline'}
-                size="sm"
-                className="h-7 w-7 text-xs p-0"
+                size="icon-sm"
+                aria-label={`Page ${p}`}
+                aria-current={p === page ? 'page' : undefined}
                 onClick={() => setPage(p as number)}
               >
                 {p}
               </Button>
             ),
           )}
+
         <Button
+          type="button"
           variant="outline"
-          size="sm"
-          className="h-7 text-xs"
+          size="icon-sm"
           disabled={page >= totalPages}
+          aria-label="Next page"
           onClick={() => setPage(page + 1)}
+          style={{ marginLeft: 6 }}
         >
-          Next
+          <ChevronRight />
         </Button>
       </div>
-    </div>
+    </nav>
   )
 }

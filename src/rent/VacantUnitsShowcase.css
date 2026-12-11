@@ -390,44 +390,19 @@
 /* ── Pagination ───────────────────────────────────────────────────────────── */
 
 .vus-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 20px;
   margin: 0 auto;
   max-width: 1200px;
+  padding: 0 20px 8px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
-.vus-page-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  border: 1.5px solid #e5e7eb;
-  background: #ffffff;
-  color: #111827;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  font-family: inherit;
-}
-
-.vus-page-btn:hover:not(:disabled) {
-  border-color: var(--vus-orange);
-  color: var(--vus-orange);
-}
-
-.vus-page-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.vus-page-info {
-  font-size: 14px;
-  font-weight: 600;
-  color: #6b7280;
+.vus-pagination .pagination-bar {
+  border-top: 1px solid #e5e7eb;
+  background: transparent;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 16px;
 }
 
 /* ── Contact Section ──────────────────────────────────────────────────────── */

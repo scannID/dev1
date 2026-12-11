@@ -424,55 +424,63 @@ export function OrderScene() {
 
 /* -------------------------------------------------------------
    Hero Scene Cycler — Restaurant order → Rent ledger
+   Hard wipe / slide so the swap is obvious (not a soft camouflage fade).
    ------------------------------------------------------------- */
 
-type HeroMode = 'restaurant' | 'rent'
+export type HeroMode = 'restaurant' | 'rent'
 
-export function HeroSceneCycler() {
+export function HeroSceneCycler({
+  onModeChange,
+}: {
+  onModeChange?: (mode: HeroMode) => void
+} = {}) {
   const [mode, setMode] = useState<HeroMode>('restaurant')
   const [key, setKey] = useState(0)
 
   useEffect(() => {
-    // Show restaurant scene for ~12 seconds, then switch to rent for ~8 seconds
-    const timer = setTimeout(() => {
-      if (mode === 'restaurant') {
-        setMode('rent')
-        setKey(k => k + 1)
-        setTimeout(() => {
-          setMode('restaurant')
-          setKey(k => k + 1)
-        }, 8000)
-      }
-    }, 12000)
+    onModeChange?.(mode)
+  }, [mode, onModeChange])
 
-    return () => clearTimeout(timer)
+  useEffect(() => {
+    // Restaurant ~11s, then rent ~9s, then loop
+    const dwell = mode === 'restaurant' ? 11000 : 9000
+    const timer = window.setTimeout(() => {
+      setMode((m) => (m === 'restaurant' ? 'rent' : 'restaurant'))
+      setKey((k) => k + 1)
+    }, dwell)
+    return () => window.clearTimeout(timer)
   }, [mode])
 
+  const showRent = mode === 'rent'
+  const ease = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
   return (
-    <div style={{ position: 'relative', width: '100%', minHeight: 420 }}>
-      {/* Restaurant scene */}
+    <div style={{ position: 'relative', width: '100%', minHeight: 420, overflow: 'hidden' }}>
+      {/* Restaurant scene — gentle fade + slight drift */}
       <div style={{
-        position: mode === 'rent' ? 'absolute' : 'relative',
+        position: showRent ? 'absolute' : 'relative',
         inset: 0,
-        opacity: mode === 'rent' ? 0 : 1,
-        transform: mode === 'rent' ? 'scale(0.95) translateY(12px)' : 'scale(1) translateY(0)',
-        transition: 'opacity 0.6s ease, transform 0.6s ease',
-        pointerEvents: mode === 'rent' ? 'none' : 'auto',
+        opacity: showRent ? 0 : 1,
+        transform: showRent ? 'translateX(-18px) scale(0.985)' : 'translateX(0) scale(1)',
+        transition: `opacity 1.05s ${ease}, transform 1.15s ${ease}`,
+        pointerEvents: showRent ? 'none' : 'auto',
+        zIndex: showRent ? 0 : 1,
       }}>
         <OrderScene key={`order-${key}`} />
       </div>
 
-      {/* Rent ledger scene */}
+      {/* Rent ledger — overlaps with a soft crossfade */}
       <div style={{
-        position: mode !== 'rent' ? 'absolute' : 'relative',
+        position: showRent ? 'relative' : 'absolute',
         inset: 0,
-        opacity: mode === 'rent' ? 1 : 0,
-        transform: mode === 'rent' ? 'scale(1) translateY(0)' : 'scale(0.95) translateY(12px)',
-        transition: 'opacity 0.6s ease, transform 0.6s ease',
-        pointerEvents: mode === 'rent' ? 'auto' : 'none',
+        opacity: showRent ? 1 : 0,
+        transform: showRent ? 'translateX(0) scale(1)' : 'translateX(18px) scale(0.985)',
+        transition: `opacity 1.05s ${ease}, transform 1.15s ${ease}`,
+        pointerEvents: showRent ? 'auto' : 'none',
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'center',
+        zIndex: showRent ? 1 : 0,
       }}>
         <RentLedger key={`rent-${key}`} />
       </div>

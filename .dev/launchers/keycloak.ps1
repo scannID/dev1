@@ -6,5 +6,4 @@ $env:KC_BOOTSTRAP_ADMIN_USERNAME = 'admin'
 $env:KC_BOOTSTRAP_ADMIN_PASSWORD = 'admin'
 $env:KEYCLOAK_ADMIN = 'admin'
 $env:KEYCLOAK_ADMIN_PASSWORD = 'admin'
-Write-Host 'Starting Keycloak on :8080 ...' -ForegroundColor Cyan
 .\kc.bat start-dev --http-port=8080

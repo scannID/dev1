@@ -22,6 +22,7 @@ import {
   Sun,
   Users,
   UserCog,
+  UserPlus,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -67,6 +68,7 @@ import AdminsPage from './pages/AdminsPage'
 // Ticketing module chilled
 // import FunnelDropsPage from './pages/FunnelDropsPage'
 import RentPropertiesPage from './pages/RentPropertiesPage'
+import RentAddManagerPage from './pages/RentAddManagerPage'
 import { InlineSpinner } from './components/LoadingSpinner'
 import { PaginationBar } from './components/PaginationBar'
 import { usePagination } from './hooks/usePagination'
@@ -78,7 +80,7 @@ type View =
   | 'overview' | 'merchants' | 'orders' | 'ticketing'
   | 'users' | 'communications' | 'revenue' | 'cash-collections'
   | 'qr-activity' | 'cookie-consent' | 'reports' | 'funnel-drops'
-  | 'system' | 'audit' | 'configs' | 'admins' | 'rent-properties'
+  | 'system' | 'audit' | 'configs' | 'admins' | 'rent-properties' | 'rent-add-manager'
   | 'accounting-restaurants' | 'accounting-ticketing' | 'accounting-properties' | 'accounting-ledger'
 
 type NavItem = {
@@ -111,6 +113,7 @@ const PAGE_META: Record<View, { eyebrow: string; title: string }> = {
   configs:            { eyebrow: 'Admin · System',          title: 'Configs' },
   admins:             { eyebrow: 'Admin · System',          title: 'Admin Accounts' },
   'rent-properties':  { eyebrow: 'Admin · Properties',      title: 'Properties' },
+  'rent-add-manager': { eyebrow: 'Admin · Properties',      title: 'Add property manager' },
 }
 
 function relativeTime(iso: string) {
@@ -290,6 +293,7 @@ export default function AdminApp({
         label: 'Properties',
         items: [
           canSee('VIEW_RENT') && { id: 'rent-properties' as const, label: 'Properties', icon: Building2 },
+          canSee('VIEW_RENT') && { id: 'rent-add-manager' as const, label: 'Add property manager', icon: UserPlus },
         ].filter(Boolean) as NavItem[],
       },
       {
@@ -567,6 +571,7 @@ export default function AdminApp({
           {view === 'configs' && <ConfigsPage />}
           {view === 'admins' && <AdminsPage />}
           {view === 'rent-properties' && <RentPropertiesPage />}
+          {view === 'rent-add-manager' && <RentAddManagerPage />}
           {view === 'accounting-restaurants' && <RestaurantsFinancialPage />}
           {/* {view === 'accounting-ticketing' && <TicketingFinancialPage />} */}
           {view === 'accounting-properties' && <PropertiesFinancialPage />}
@@ -623,26 +628,29 @@ function AdminNotificationsPanel({
       <div style={{ padding: '14px 20px 10px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>
-            {unread > 0
-              ? <><strong style={{ color: 'var(--foreground)' }}>{unread}</strong> unread</>
-              : 'All caught up'}
+            {notifications.length === 0
+              ? 'No notifications'
+              : unread > 0
+                ? <><strong style={{ color: 'var(--foreground)' }}>{unread}</strong> unread</>
+                : 'All caught up'}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onMarkAllRead}
-          disabled={unread === 0}
-          style={{
-            fontSize: 12,
-            color: unread === 0 ? 'var(--muted-foreground)' : 'var(--primary)',
-            background: 'none',
-            border: 'none',
-            cursor: unread === 0 ? 'default' : 'pointer',
-            fontWeight: 500,
-          }}
-        >
-          Mark all read
-        </button>
+        {unread > 0 ? (
+          <button
+            type="button"
+            onClick={onMarkAllRead}
+            style={{
+              fontSize: 12,
+              color: 'var(--primary)',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              fontWeight: 500,
+            }}
+          >
+            Mark all read
+          </button>
+        ) : null}
       </div>
 
       <div>

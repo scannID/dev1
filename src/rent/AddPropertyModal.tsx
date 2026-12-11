@@ -1,6 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
 import { rentDashboardApi } from './api'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import type { RentProperty } from './types'
 
 interface Props {
@@ -132,45 +138,14 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
   }
 
   return (
-    // Closes only via the X button — tapping the dimmed backdrop does nothing.
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.4)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 16,
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add property"
-        style={{
-          width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto',
-          background: 'var(--card)', color: 'var(--foreground)', borderRadius: 16, padding: '28px 28px 24px',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
-          border: '1px solid var(--border)',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <div>
-            <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-              Property Management
-            </p>
-            <h2 style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 800 }}>Add property</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--muted-foreground)' }}
-          >
-            <X size={20} />
-          </button>
-        </div>
+    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
+      <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col gap-0 p-0">
+        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+          <SheetTitle className="text-lg font-bold">Add property</SheetTitle>
+          <SheetDescription>Create a property and where rent money should go</SheetDescription>
+        </SheetHeader>
 
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 14 }} noValidate>
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5" style={{ display: 'grid', gap: 14, alignContent: 'start' }} noValidate>
           <label style={{ display: 'grid' }}>
             <span style={labelStyle}>Property name <span style={{ color: '#ef4444' }}>*</span></span>
             <input className="scanny-input" value={name} onChange={(e) => setName(e.target.value)}
@@ -307,7 +282,7 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
             {saving ? 'Creating property…' : 'Create property'}
           </button>
         </form>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   )
 }

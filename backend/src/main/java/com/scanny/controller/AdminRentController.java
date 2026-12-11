@@ -9,13 +9,16 @@ import com.scanny.repository.RentPaymentRepository;
 import com.scanny.repository.RentPropertyRepository;
 import com.scanny.repository.RentTenantRepository;
 import com.scanny.repository.RentUnitRepository;
-import com.scanny.service.RentPropertyService;
+import com.scanny.service.RentAccountService;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Admins can:
  * <ul>
+ *   <li>Create a property-manager company account (KYC) and send attestation email</li>
  *   <li>List all properties across all managers</li>
  *   <li>View detailed stats per property</li>
  *   <li>Update fee configuration (platform fee override, late fee)</li>
@@ -48,7 +52,7 @@ public class AdminRentController {
     private final RentTenantRepository tenantRepository;
     private final RentChargeRepository chargeRepository;
     private final RentUnitRepository unitRepository;
-    private final RentPropertyService propertyService;
+    private final RentAccountService accountService;
     private final RentPaymentRepository paymentRepository;
 
     @Value("${scanny.customer-url:https://scanny.app}")
@@ -59,13 +63,13 @@ public class AdminRentController {
             RentTenantRepository tenantRepository,
             RentChargeRepository chargeRepository,
             RentUnitRepository unitRepository,
-            RentPropertyService propertyService,
+            RentAccountService accountService,
             RentPaymentRepository paymentRepository) {
         this.propertyRepository = propertyRepository;
         this.tenantRepository   = tenantRepository;
         this.chargeRepository   = chargeRepository;
         this.unitRepository     = unitRepository;
-        this.propertyService    = propertyService;
+        this.accountService     = accountService;
         this.paymentRepository  = paymentRepository;
     }
 
@@ -142,6 +146,34 @@ public class AdminRentController {
             long totalUnits,
             long overdueCharges
     ) {}
+
+    // ── Create property manager (KYC + attestation email) ─────────────────────
+
+    /**
+     * Creates a property-manager company account from the admin console and
+     * emails Keycloak attestation (verify email + set password). Same pattern
+     * as Add Merchant — the manager logs in later and creates properties.
+     */
+    @PostMapping("/managers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RentDtos.AdminCreateRentManagerResponse createManager(
+            @Valid @RequestBody RentDtos.AdminCreateRentManagerRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return accountService.createByAdmin(request, emailFromJwt(jwt));
+    }
+
+    private static String emailFromJwt(Jwt jwt) {
+        if (jwt == null) return "admin";
+        String email = jwt.getClaimAsString("email");
+        if (email != null && !email.isBlank()) {
+            return email.trim().toLowerCase(Locale.ROOT);
+        }
+        String preferred = jwt.getClaimAsString("preferred_username");
+        if (preferred != null && preferred.contains("@")) {
+            return preferred.trim().toLowerCase(Locale.ROOT);
+        }
+        return preferred != null && !preferred.isBlank() ? preferred.trim() : "admin";
+    }
 
     // ── Properties list ───────────────────────────────────────────────────────
 

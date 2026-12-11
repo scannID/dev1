@@ -278,10 +278,7 @@ export function Dashboard({
           </TableBody>
         </Table>
 
-        {/* Pagination */}
-        <div className="border-t border-border px-5 py-3">
-          <PaginationBar pagination={pagination} hideWhenEmpty={false} />
-        </div>
+        <PaginationBar pagination={pagination} hideWhenEmpty={false} />
       </div>
 
       {/* Order detail — shadcn Sheet */}

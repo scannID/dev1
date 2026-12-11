@@ -123,10 +123,7 @@ export function ReportsPage({ business, orders }: { business: Business; orders: 
                     </div>
                   ))}
                 </div>
-                <PaginationBar
-                  pagination={itemsPagination}
-                  className="report-list-pagination"
-                />
+                <PaginationBar pagination={itemsPagination} hideWhenEmpty={false} />
               </>
             ) : (
               <p className="report-empty">No sales data available for this period.</p>
@@ -198,10 +195,7 @@ export function ReportsPage({ business, orders }: { business: Business; orders: 
                     </div>
                   </div>
                 ))}
-                <PaginationBar
-                  pagination={statusOrdersPagination}
-                  className="report-list-pagination"
-                />
+                <PaginationBar pagination={statusOrdersPagination} hideWhenEmpty={false} />
               </>
             ) : (
               <p className="report-empty">No {selectedStatus.toLowerCase()} orders for this period.</p>

@@ -10,25 +10,25 @@ import { XIcon } from "lucide-react"
 function Sheet({
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+  return <SheetPrimitive.Root data-slot="sheet" {...props} />
 }
 
 function SheetTrigger({
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
+  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
 }
 
 function SheetClose({
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Close>) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
+  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
 }
 
 function SheetPortal({
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
+  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
 function SheetOverlay({
@@ -39,11 +39,12 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-        className
+        "fixed inset-0 z-50 bg-black/50 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        className,
       )}
-      {...props} />
-  );
+      {...props}
+    />
+  )
 }
 
 function SheetContent({
@@ -51,8 +52,6 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
-  onInteractOutside,
-  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
@@ -65,20 +64,19 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          // Every "sheet" is a centered modal now: dimmed backdrop, X button to close, tapping outside does nothing.
-          // Width: full width minus a 1rem gutter on phones; callers narrow it with `sm:max-w-*`.
-          "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl bg-popover bg-clip-padding text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10 outline-none sm:max-w-lg duration-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className
+          "fixed z-50 flex flex-col gap-4 bg-background text-sm text-foreground shadow-lg outline-none transition ease-in-out data-open:animate-in data-closed:animate-out",
+          side === "right" &&
+            "inset-y-0 right-0 h-full w-full border-l border-border data-closed:slide-out-to-right data-open:slide-in-from-right sm:max-w-md",
+          side === "left" &&
+            "inset-y-0 left-0 h-full w-full border-r border-border data-closed:slide-out-to-left data-open:slide-in-from-left sm:max-w-md",
+          side === "top" &&
+            "inset-x-0 top-0 h-auto border-b border-border data-closed:slide-out-to-top data-open:slide-in-from-top",
+          side === "bottom" &&
+            "inset-x-0 bottom-0 h-auto border-t border-border data-closed:slide-out-to-bottom data-open:slide-in-from-bottom",
+          className,
         )}
-        onInteractOutside={(event) => {
-          onInteractOutside?.(event);
-          event.preventDefault();
-        }}
-        onPointerDownOutside={(event) => {
-          onPointerDownOutside?.(event);
-          event.preventDefault();
-        }}
-        {...props}>
+        {...props}
+      >
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
@@ -90,7 +88,7 @@ function SheetContent({
         )}
       </SheetPrimitive.Content>
     </SheetPortal>
-  );
+  )
 }
 
 function SheetHeader({
@@ -101,8 +99,9 @@ function SheetHeader({
     <div
       data-slot="sheet-header"
       className={cn("flex flex-col gap-0.5 p-4", className)}
-      {...props} />
-  );
+      {...props}
+    />
+  )
 }
 
 function SheetFooter({
@@ -113,8 +112,9 @@ function SheetFooter({
     <div
       data-slot="sheet-footer"
       className={cn("mt-auto flex flex-col gap-2 p-4", className)}
-      {...props} />
-  );
+      {...props}
+    />
+  )
 }
 
 function SheetTitle({
@@ -125,8 +125,9 @@ function SheetTitle({
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn("font-heading text-base font-medium text-foreground", className)}
-      {...props} />
-  );
+      {...props}
+    />
+  )
 }
 
 function SheetDescription({
@@ -137,8 +138,9 @@ function SheetDescription({
     <SheetPrimitive.Description
       data-slot="sheet-description"
       className={cn("text-sm text-muted-foreground", className)}
-      {...props} />
-  );
+      {...props}
+    />
+  )
 }
 
 export {

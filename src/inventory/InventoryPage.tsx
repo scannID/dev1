@@ -336,7 +336,7 @@ function StockTab({
                   ))}
                 </TableBody>
               </Table>
-              <PaginationBar pagination={pagination} hideWhenEmpty={false} className="report-list-pagination" />
+              <PaginationBar pagination={pagination} hideWhenEmpty={false} />
             </>
           )}
         </div>
@@ -939,7 +939,7 @@ function MovementsTab({
                 })}
               </TableBody>
             </Table>
-            <PaginationBar pagination={pagination} hideWhenEmpty={false} className="report-list-pagination" />
+            <PaginationBar pagination={pagination} hideWhenEmpty={false} />
           </>
         )}
       </div>

@@ -594,6 +594,25 @@ export interface BroadcastStats {
   averageReadRate: number
 }
 
+/** Admin → property manager platform announcements. */
+export type PlatformBroadcastSeverity = 'INFO' | 'WARNING' | 'CRITICAL'
+
+export interface PlatformBroadcastItem {
+  id: string
+  title: string
+  body: string
+  severity: PlatformBroadcastSeverity
+  publishedAt: string | null
+  expiresAt: string | null
+  unread: boolean
+  dismissed: boolean
+}
+
+export interface PlatformBroadcastListResponse {
+  broadcasts: PlatformBroadcastItem[]
+  unread: number
+}
+
 
 // ── Rent ops: leases, reports, collections, deposits, pipeline, checklists ───
 

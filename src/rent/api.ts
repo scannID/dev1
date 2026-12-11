@@ -50,6 +50,7 @@ import type {
   UpdateAccessRequest,
   Checklist,
   TenantBroadcastMessage,
+  PlatformBroadcastListResponse,
   PropertyAccountingSummary,
   PropertyAccountingLedgerResponse,
   CreatePropertyExpenseRequest,
@@ -704,9 +705,19 @@ export const rentDashboardApi = {
       `/public/rent/dashboard/properties/${encodeURIComponent(propertyId)}/broadcasts/${encodeURIComponent(broadcastId)}/cancel`,
     ),
 
-  /** Get admin broadcasts for property managers. */
-  listAdminBroadcasts: (): Promise<unknown[]> =>
-    authRequest('/auth/property-manager/broadcasts'),
+  /** Platform announcements from admin → property managers. */
+  listPlatformBroadcasts: (): Promise<PlatformBroadcastListResponse> =>
+    authRequest<PlatformBroadcastListResponse>('/auth/property-manager/broadcasts'),
+
+  markPlatformBroadcastRead: (id: string): Promise<void> =>
+    authRequest(`/auth/property-manager/broadcasts/${encodeURIComponent(id)}/read`, {
+      method: 'POST',
+    }),
+
+  dismissPlatformBroadcast: (id: string): Promise<void> =>
+    authRequest(`/auth/property-manager/broadcasts/${encodeURIComponent(id)}/dismiss`, {
+      method: 'POST',
+    }),
 
   screenTenant: (nin: string, propertyId?: string): Promise<TenantScreeningResult> =>
     post('/public/rent/dashboard/tenant-screening', { nin, propertyId: propertyId || undefined }),

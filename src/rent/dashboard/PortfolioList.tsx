@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Building2, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { Building2, Plus } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import { PaginationBar } from '../../components/PaginationBar'
+import { usePagination } from '../../hooks/usePagination'
 import type { PortfolioEntry } from '../types'
 import { money } from './format'
-
-const PORTFOLIO_PAGE_SIZE_OPTIONS = [8, 16, 24, 50] as const
 
 export function PortfolioList({
   portfolio,
@@ -15,11 +14,10 @@ export function PortfolioList({
   onSelect: (id: string, role: string) => void
   onAddProperty: () => void
 }) {
-  const [pageSize, setPageSize] = useState<number>(8)
-  const [page, setPage] = useState(0)
-
-  // Reset to page 0 whenever the portfolio or page size changes
-  useEffect(() => { setPage(0) }, [portfolio.length, pageSize])
+  const pg = usePagination(portfolio, {
+    initialPageSize: 20,
+    resetKey: portfolio.length,
+  })
 
   if (portfolio.length === 0) {
     return (
@@ -32,10 +30,6 @@ export function PortfolioList({
       </div>
     )
   }
-
-  const totalPages = Math.max(1, Math.ceil(portfolio.length / pageSize))
-  const safePage = Math.min(page, totalPages - 1)
-  const pageItems = portfolio.slice(safePage * pageSize, safePage * pageSize + pageSize)
 
   return (
     <div>
@@ -62,7 +56,7 @@ export function PortfolioList({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {pageItems.map((p) => (
+            {pg.pageItems.map((p) => (
               <TableRow
                 key={p.propertyId}
                 className="border-b border-border hover:bg-muted/40 cursor-pointer"
@@ -87,67 +81,7 @@ export function PortfolioList({
             ))}
           </TableBody>
         </Table>
-      </div>
-
-      {/* ── Pagination footer ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
-        {/* Page size selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--muted-foreground)' }}>
-          <span>Show</span>
-          <select
-            value={pageSize}
-            onChange={(e) => setPageSize(Number(e.target.value))}
-            style={{
-              fontSize: 12, padding: '2px 6px', borderRadius: 6,
-              border: '1px solid var(--border)', background: 'var(--card)',
-              color: 'var(--foreground)', cursor: 'pointer',
-            }}
-          >
-            {PORTFOLIO_PAGE_SIZE_OPTIONS.map((n) => (
-              <option key={n} value={n}>{n}</option>
-            ))}
-          </select>
-          <span>per page</span>
-        </div>
-
-        {/* Prev / Next */}
-        {totalPages > 1 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted-foreground)' }}>
-            <span>
-              {safePage * pageSize + 1}–{Math.min((safePage + 1) * pageSize, portfolio.length)} of {portfolio.length}
-            </span>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button
-                type="button"
-                disabled={safePage === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 28, height: 28, borderRadius: 6,
-                  border: '1px solid var(--border)', background: 'var(--card)',
-                  cursor: safePage === 0 ? 'not-allowed' : 'pointer',
-                  opacity: safePage === 0 ? 0.4 : 1,
-                }}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <button
-                type="button"
-                disabled={safePage >= totalPages - 1}
-                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: 28, height: 28, borderRadius: 6,
-                  border: '1px solid var(--border)', background: 'var(--card)',
-                  cursor: safePage >= totalPages - 1 ? 'not-allowed' : 'pointer',
-                  opacity: safePage >= totalPages - 1 ? 0.4 : 1,
-                }}
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+        <PaginationBar pagination={pg} hideWhenEmpty={false} />
       </div>
     </div>
   )

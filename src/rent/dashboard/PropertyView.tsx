@@ -1,13 +1,22 @@
 ﻿import { type FormEvent, useCallback, useEffect, useState } from 'react'
-import { ChevronDown, Megaphone, Plus, X } from 'lucide-react'
+import { ChevronDown, Megaphone, Plus } from 'lucide-react'
 import { rentDashboardApi } from '../api'
-import { CenteredDanceLoader } from './opsShared'
+import { CenteredDanceLoader, fmtDate } from './opsShared'
 import { DatePicker } from '../../components/ui/date-picker'
-import { Table, TableHeader, TableBody, TableRow, TableHead } from '@/components/ui/table'
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { PaginationBar } from '../../components/PaginationBar'
+import { usePagination } from '../../hooks/usePagination'
 import type { PropertyDashboard, RentUnit, TenantSummary } from '../types'
 import AddTenantModal from '../AddTenantModal'
 import { BroadcastPanel } from '../BroadcastPanel'
-import { currentPeriod, money } from './format'
+import { currentPeriod, money, periodDisplay } from './format'
 import {
   btnPrimaryStyle,
   btnSecondaryStyle,
@@ -16,6 +25,20 @@ import {
 } from './styles'
 import { QRCodePanel } from './QRCodePanel'
 import { UnitRow } from './UnitRow'
+
+function paymentStatusLabel(status: string) {
+  if (status === 'Completed') return { text: 'Paid', tone: 'ok' as const }
+  if (status === 'Pending') return { text: 'Waiting', tone: 'warn' as const }
+  if (status === 'Failed') return { text: 'Failed', tone: 'bad' as const }
+  return { text: status, tone: 'muted' as const }
+}
+
+function paymentStatusStyle(tone: 'ok' | 'warn' | 'bad' | 'muted') {
+  if (tone === 'ok') return { color: '#15803d', background: '#dcfce7', border: '1px solid #bbf7d0' }
+  if (tone === 'warn') return { color: '#a16207', background: '#fef9c3', border: '1px solid #fde68a' }
+  if (tone === 'bad') return { color: '#b91c1c', background: '#fee2e2', border: '1px solid #fecaca' }
+  return { color: 'var(--muted-foreground)', background: 'var(--muted)', border: '1px solid var(--border)' }
+}
 type PropertyViewTab = 'units' | 'broadcasts'
 
 export function PropertyView({ propertyId, role, onBack, onDataChanged, initialTab }: { propertyId: string; role: string; onBack: () => void; onDataChanged?: () => void; initialTab?: PropertyViewTab }) {
@@ -61,6 +84,18 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
 
   // Unit QR modal
   const [activeQrUnit, setActiveQrUnit] = useState<RentUnit | null>(null)
+
+  const units = dashboard?.units ?? []
+  const unitsPg = usePagination(units, {
+    initialPageSize: 20,
+    resetKey: `${propertyId}:${units.length}:${period}`,
+  })
+
+  const recentPayments = dashboard?.recentPayments ?? []
+  const paymentsPg = usePagination(recentPayments, {
+    initialPageSize: 20,
+    resetKey: `${propertyId}:${recentPayments.length}:${period}`,
+  })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -419,33 +454,94 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {d.units.map((row) => (
-                    <UnitRow
-                      key={row.unit.id}
-                      row={row}
-                      currency={currency}
-                      canManage={canManage}
-                      onShowQr={setActiveQrUnit}
-                      onEditUnit={openEditUnit}
-                      onManageTenant={openManageTenant}
-                    />
-                  ))}
+                  {unitsPg.pageItems.length === 0 ? (
+                    <TableRow className="hover:bg-transparent">
+                      <td colSpan={5} style={{ padding: '20px 16px', color: 'var(--muted-foreground)', fontSize: 13 }}>
+                        No units yet.
+                      </td>
+                    </TableRow>
+                  ) : (
+                    unitsPg.pageItems.map((row) => (
+                      <UnitRow
+                        key={row.unit.id}
+                        row={row}
+                        currency={currency}
+                        canManage={canManage}
+                        onShowQr={setActiveQrUnit}
+                        onEditUnit={openEditUnit}
+                        onManageTenant={openManageTenant}
+                      />
+                    ))
+                  )}
                 </TableBody>
               </Table>
+              <PaginationBar pagination={unitsPg} hideWhenEmpty={false} />
             </div>
 
               {/* Recent payments */}
-              {d.recentPayments.length > 0 && (
-                <section>
-                  <h3 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 8px' }}>Recent payments</h3>
-                  <div style={{ display: 'grid', gap: 6 }}>
-                    {d.recentPayments.map((p) => (
-                      <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--card)', fontSize: 13 }}>
-                        <span style={{ fontFamily: 'ui-monospace, monospace' }}>{p.transactionRef}</span>
-                        <span>{money(p.amount, currency)} · {p.status}</span>
-                      </div>
-                    ))}
+              {recentPayments.length > 0 && (
+                <section className="overflow-hidden rounded-xl border border-border bg-card">
+                  <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
+                    <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Money received lately</h3>
+                    <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--muted-foreground)' }}>
+                      Simple list of rent payments that came in for this property
+                    </p>
                   </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent border-b border-border">
+                        <TableHead className="pl-5 text-[10px] font-medium tracking-widest text-muted-foreground uppercase">When</TableHead>
+                        <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Amount</TableHead>
+                        <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">For month</TableHead>
+                        <TableHead className="text-[10px] font-medium tracking-widest text-muted-foreground uppercase">How paid</TableHead>
+                        <TableHead className="pr-5 text-[10px] font-medium tracking-widest text-muted-foreground uppercase">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {paymentsPg.pageItems.map((p) => {
+                        const status = paymentStatusLabel(p.status)
+                        const when = p.paidAt || p.createdAt
+                        return (
+                          <TableRow key={p.id} className="border-b border-border">
+                            <TableCell className="pl-5 py-3">
+                              <p className="text-sm font-medium text-foreground m-0">{fmtDate(when)}</p>
+                              <p className="text-xs text-muted-foreground m-0 mt-0.5">
+                                Ref {p.transactionRef}
+                              </p>
+                            </TableCell>
+                            <TableCell className="text-sm font-semibold tabular-nums text-foreground">
+                              {money(p.amount, p.currency || currency)}
+                            </TableCell>
+                            <TableCell className="text-sm text-foreground">
+                              {p.periodLabel ? periodDisplay(p.periodLabel) : '—'}
+                            </TableCell>
+                            <TableCell className="text-sm text-foreground">
+                              {p.paymentMethod || 'Mobile money'}
+                            </TableCell>
+                            <TableCell className="pr-5">
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  borderRadius: 999,
+                                  padding: '3px 9px',
+                                  ...paymentStatusStyle(status.tone),
+                                }}
+                              >
+                                {status.text}
+                              </span>
+                              {p.status === 'Failed' && p.failureReason ? (
+                                <p className="text-xs text-muted-foreground m-0 mt-1">{p.failureReason}</p>
+                              ) : null}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                  <PaginationBar pagination={paymentsPg} hideWhenEmpty={false} />
                 </section>
               )}
             </div>
@@ -457,207 +553,127 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
         <BroadcastPanel propertyId={propertyId} units={d.units.map(row => row.unit)} />
       )}
 
-      {/* ── Add unit modal ───────────────────────────────────────────────── */}
-      {showAddUnit && (
-        <div
-          onClick={() => setShowAddUnit(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 540,
-              background: 'var(--card)',
-              borderRadius: 16,
-              padding: 24,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-            }}
-          >
-            <form onSubmit={handleAddUnit} style={{ display: 'grid', gap: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Add unit</h2>
-                <button type="button" onClick={() => setShowAddUnit(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}>
-                  <X size={22} />
-                </button>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Unit number *</span>
-                  <input className="scanny-input" value={addUnitNum} onChange={(e) => setAddUnitNum(e.target.value)} style={fieldInputStyle} placeholder="A1" disabled={addingUnit} required />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Floor</span>
-                  <input className="scanny-input" value={addUnitFloor} onChange={(e) => setAddUnitFloor(e.target.value)} style={fieldInputStyle} placeholder="Ground Floor" disabled={addingUnit} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Monthly rent *</span>
-                  <input className="scanny-input" type="number" value={addUnitAmount} onChange={(e) => setAddUnitAmount(e.target.value)} style={fieldInputStyle} placeholder="500000" disabled={addingUnit} required />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Bedrooms</span>
-                  <input className="scanny-input" type="number" min="0" value={addUnitBedrooms} onChange={(e) => setAddUnitBedrooms(e.target.value)} style={fieldInputStyle} placeholder="2" disabled={addingUnit} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Bathrooms</span>
-                  <input className="scanny-input" type="number" min="0" value={addUnitBathrooms} onChange={(e) => setAddUnitBathrooms(e.target.value)} style={fieldInputStyle} placeholder="1" disabled={addingUnit} />
-                </label>
-              </div>
+      {/* ── Add unit sheet ───────────────────────────────────────────────── */}
+      <Sheet open={showAddUnit} onOpenChange={(open) => { if (!open) setShowAddUnit(false) }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl flex flex-col gap-0 p-0">
+          <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+            <SheetTitle className="text-lg font-bold">Add unit</SheetTitle>
+            <SheetDescription>Create a new unit for this property</SheetDescription>
+          </SheetHeader>
+          <form onSubmit={handleAddUnit} className="flex-1 overflow-y-auto px-6 py-5" style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid' }}>
-                <span style={fieldLabelStyle}>Amenities</span>
-                <textarea className="scanny-input" value={addUnitAmenities} onChange={(e) => setAddUnitAmenities(e.target.value)} style={{...fieldInputStyle, minHeight: 70, resize: 'vertical'}} placeholder="WiFi, AC, Parking, Furnished, Balcony..." disabled={addingUnit} />
+                <span style={fieldLabelStyle}>Unit number *</span>
+                <input className="scanny-input" value={addUnitNum} onChange={(e) => setAddUnitNum(e.target.value)} style={fieldInputStyle} placeholder="A1" disabled={addingUnit} required />
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 10, cursor: 'pointer', background: addUnitSecurityDeposit ? 'rgba(234, 88, 12, 0.05)' : 'transparent' }}>
-                <input 
-                  type="checkbox" 
-                  checked={addUnitSecurityDeposit} 
-                  onChange={(e) => setAddUnitSecurityDeposit(e.target.checked)}
-                  disabled={addingUnit}
-                  style={{ width: 18, height: 18, cursor: 'pointer', accentColor: 'var(--primary)' }}
-                />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>Security Deposit Required</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>
-                    One of the months a tenant pays is held as a security deposit — e.g. 5 months paid = 4 months rent + 1 month deposit.
-                    It is refunded when they vacate, minus any damage to the house. Shown on the vacant units page.
-                  </div>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Floor</span>
+                <input className="scanny-input" value={addUnitFloor} onChange={(e) => setAddUnitFloor(e.target.value)} style={fieldInputStyle} placeholder="Ground Floor" disabled={addingUnit} />
+              </label>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Monthly rent *</span>
+                <input className="scanny-input" type="number" value={addUnitAmount} onChange={(e) => setAddUnitAmount(e.target.value)} style={fieldInputStyle} placeholder="500000" disabled={addingUnit} required />
+              </label>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Bedrooms</span>
+                <input className="scanny-input" type="number" min="0" value={addUnitBedrooms} onChange={(e) => setAddUnitBedrooms(e.target.value)} style={fieldInputStyle} placeholder="2" disabled={addingUnit} />
+              </label>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Bathrooms</span>
+                <input className="scanny-input" type="number" min="0" value={addUnitBathrooms} onChange={(e) => setAddUnitBathrooms(e.target.value)} style={fieldInputStyle} placeholder="1" disabled={addingUnit} />
+              </label>
+            </div>
+            <label style={{ display: 'grid' }}>
+              <span style={fieldLabelStyle}>Amenities</span>
+              <textarea className="scanny-input" value={addUnitAmenities} onChange={(e) => setAddUnitAmenities(e.target.value)} style={{...fieldInputStyle, minHeight: 70, resize: 'vertical'}} placeholder="WiFi, AC, Parking, Furnished, Balcony..." disabled={addingUnit} />
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 10, cursor: 'pointer', background: addUnitSecurityDeposit ? 'rgba(234, 88, 12, 0.05)' : 'transparent' }}>
+              <input
+                type="checkbox"
+                checked={addUnitSecurityDeposit}
+                onChange={(e) => setAddUnitSecurityDeposit(e.target.checked)}
+                disabled={addingUnit}
+                style={{ width: 18, height: 18, cursor: 'pointer', accentColor: 'var(--primary)' }}
+              />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>Security Deposit Required</div>
+                <div style={{ fontSize: 12, color: 'var(--muted-foreground)', marginTop: 2 }}>
+                  One of the months a tenant pays is held as a security deposit — e.g. 5 months paid = 4 months rent + 1 month deposit.
+                  It is refunded when they vacate, minus any damage to the house. Shown on the vacant units page.
                 </div>
-              </label>
-              {addUnitError && <p className="scanny-error" style={{ fontSize: 13, margin: 0 }}>{addUnitError}</p>}
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setShowAddUnit(false)} disabled={addingUnit} style={btnSecondaryStyle}>
-                  Cancel
-                </button>
-                <button type="submit" disabled={addingUnit} style={btnPrimaryStyle}>
-                  {addingUnit ? 'Adding…' : 'Add unit'}
-                </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── Edit unit modal ─────────────────────────────────────────────── */}
-      {editUnit && (
-        <div
-          onClick={() => setEditUnit(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            background: 'rgba(0,0,0,0.4)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 420,
-              background: 'var(--card)',
-              borderRadius: 16,
-              padding: '24px',
-              boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Edit unit {editUnit.unitNumber}</h2>
-              <button type="button" onClick={() => setEditUnit(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}>
-                <X size={20} />
+            </label>
+            {addUnitError && <p className="scanny-error" style={{ fontSize: 13, margin: 0 }}>{addUnitError}</p>}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setShowAddUnit(false)} disabled={addingUnit} style={btnSecondaryStyle}>
+                Cancel
+              </button>
+              <button type="submit" disabled={addingUnit} style={btnPrimaryStyle}>
+                {addingUnit ? 'Adding…' : 'Add unit'}
               </button>
             </div>
-            <form onSubmit={handleSaveUnit} style={{ display: 'grid', gap: 12 }} noValidate>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Unit number</span>
-                  <input className="scanny-input" value={editUnitNum} onChange={(e) => setEditUnitNum(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Floor</span>
-                  <input className="scanny-input" value={editUnitFloor} onChange={(e) => setEditUnitFloor(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Monthly rent</span>
-                  <input className="scanny-input" type="number" value={editUnitAmount} onChange={(e) => setEditUnitAmount(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Bedrooms</span>
-                  <input className="scanny-input" type="number" min="0" value={editUnitBedrooms} onChange={(e) => setEditUnitBedrooms(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
-                </label>
-                <label style={{ display: 'grid' }}>
-                  <span style={fieldLabelStyle}>Bathrooms</span>
-                  <input className="scanny-input" type="number" min="0" value={editUnitBathrooms} onChange={(e) => setEditUnitBathrooms(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
-                </label>
-              </div>
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Edit unit sheet ─────────────────────────────────────────────── */}
+      <Sheet open={!!editUnit} onOpenChange={(open) => { if (!open) setEditUnit(null) }}>
+        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
+          <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+            <SheetTitle className="text-lg font-bold">Edit unit {editUnit?.unitNumber}</SheetTitle>
+            <SheetDescription>Update rent and unit details</SheetDescription>
+          </SheetHeader>
+          <form onSubmit={handleSaveUnit} className="flex-1 overflow-y-auto px-6 py-5" style={{ display: 'grid', gap: 12, alignContent: 'start' }} noValidate>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid' }}>
-                <span style={fieldLabelStyle}>Amenities</span>
-                <textarea className="scanny-input" value={editUnitAmenities} onChange={(e) => setEditUnitAmenities(e.target.value)} style={{...fieldInputStyle, minHeight: 60, resize: 'vertical'}} placeholder="WiFi, AC, Parking, Furnished, Balcony..." disabled={savingUnit} />
+                <span style={fieldLabelStyle}>Unit number</span>
+                <input className="scanny-input" value={editUnitNum} onChange={(e) => setEditUnitNum(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
               </label>
-              {editUnitError && <p className="scanny-error">{editUnitError}</p>}
-              <button type="submit" disabled={savingUnit} style={btnPrimaryStyle}>
-                {savingUnit ? 'Saving…' : 'Save unit'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── Tenant management modal ──────────────────────────────────────── */}
-      {manageTenantUnit && (
-        <div
-          onClick={() => setManageTenantUnit(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            background: 'rgba(0,0,0,0.4)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 440,
-              background: 'var(--card)',
-              borderRadius: 16,
-              padding: '24px',
-              boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-                {tenantPanel === 'view' ? 'Tenant' : 'Edit tenant'} — Unit {manageTenantUnit.unitNumber}
-              </h2>
-              <button type="button" onClick={() => setManageTenantUnit(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}>
-                <X size={20} />
-              </button>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Floor</span>
+                <input className="scanny-input" value={editUnitFloor} onChange={(e) => setEditUnitFloor(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
+              </label>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Monthly rent</span>
+                <input className="scanny-input" type="number" value={editUnitAmount} onChange={(e) => setEditUnitAmount(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
+              </label>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Bedrooms</span>
+                <input className="scanny-input" type="number" min="0" value={editUnitBedrooms} onChange={(e) => setEditUnitBedrooms(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
+              </label>
+              <label style={{ display: 'grid' }}>
+                <span style={fieldLabelStyle}>Bathrooms</span>
+                <input className="scanny-input" type="number" min="0" value={editUnitBathrooms} onChange={(e) => setEditUnitBathrooms(e.target.value)} style={fieldInputStyle} disabled={savingUnit} />
+              </label>
             </div>
+            <label style={{ display: 'grid' }}>
+              <span style={fieldLabelStyle}>Amenities</span>
+              <textarea className="scanny-input" value={editUnitAmenities} onChange={(e) => setEditUnitAmenities(e.target.value)} style={{...fieldInputStyle, minHeight: 60, resize: 'vertical'}} placeholder="WiFi, AC, Parking, Furnished, Balcony..." disabled={savingUnit} />
+            </label>
+            {editUnitError && <p className="scanny-error">{editUnitError}</p>}
+            <button type="submit" disabled={savingUnit} style={btnPrimaryStyle}>
+              {savingUnit ? 'Saving…' : 'Save unit'}
+            </button>
+          </form>
+        </SheetContent>
+      </Sheet>
 
+      {/* ── Tenant management sheet ─────────────────────────────────────── */}
+      <Sheet open={!!manageTenantUnit} onOpenChange={(open) => { if (!open) setManageTenantUnit(null) }}>
+        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
+          <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+            <SheetTitle className="text-lg font-bold">
+              {tenantPanel === 'view' ? 'Tenant' : 'Edit tenant'}
+              {manageTenantUnit ? ` — Unit ${manageTenantUnit.unitNumber}` : ''}
+            </SheetTitle>
+            <SheetDescription>
+              {tenantPanel === 'view' ? 'Who lives here and their lease details' : 'Update phone, email, or lease end'}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-6 py-5">
             {tenantOpError && <p className="scanny-error" style={{ marginBottom: 12 }}>{tenantOpError}</p>}
 
-            {/* View panel */}
-            {tenantPanel === 'view' && manageTenantUnit.activeTenant && (
+            {tenantPanel === 'view' && manageTenantUnit?.activeTenant && (
               <div style={{ display: 'grid', gap: 10 }}>
                 <div>
                   <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase' }}>Name</p>
@@ -695,7 +711,6 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
               </div>
             )}
 
-            {/* Edit panel */}
             {tenantPanel === 'edit' && (
               <form onSubmit={handleUpdateTenant} style={{ display: 'grid', gap: 12 }} noValidate>
                 <label style={{ display: 'grid' }}>
@@ -708,9 +723,9 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
                 </label>
                 <label style={{ display: 'grid' }}>
                   <span style={fieldLabelStyle}>Lease end</span>
-                  <DatePicker 
-                    value={editTenantLeaseEnd} 
-                    onChange={setEditTenantLeaseEnd} 
+                  <DatePicker
+                    value={editTenantLeaseEnd}
+                    onChange={setEditTenantLeaseEnd}
                     disabled={tenantOpBusy}
                     placeholder="Select lease end date"
                   />
@@ -724,66 +739,43 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
               </form>
             )}
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
 
-      {/* ── Unit QR modal ────────────────────────────────────────────────── */}
-      {activeQrUnit && (
-        <div
-          onClick={() => setActiveQrUnit(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            background: 'rgba(0,0,0,0.4)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 420,
-              background: 'var(--card)',
-              borderRadius: 16,
-              padding: '24px',
-              boxShadow: '0 24px 64px rgba(0,0,0,0.2)',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>QR — Unit {activeQrUnit.unitNumber}</h2>
-              <button type="button" onClick={() => setActiveQrUnit(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted-foreground)' }}>
-                <X size={20} />
-              </button>
-            </div>
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted-foreground)' }}>
+      {/* ── Unit QR sheet ────────────────────────────────────────────────── */}
+      <Sheet open={!!activeQrUnit} onOpenChange={(open) => { if (!open) setActiveQrUnit(null) }}>
+        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
+          <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+            <SheetTitle className="text-lg font-bold">QR — Unit {activeQrUnit?.unitNumber}</SheetTitle>
+            <SheetDescription>
               Give this QR to the tenant — they can view activity and pay rent for this unit.
-            </p>
-            <QRCodePanel
-              url={activeQrUnit.qrCodeUrl ?? ''}
-              label={`Unit ${activeQrUnit.unitNumber}`}
-              sublabel={activeQrUnit.activeTenant?.name ?? 'Door sticker / tenant QR'}
-              defaultExpanded
-            />
-            {canManage && (
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => rentDashboardApi.downloadUnitQr(propertyId, activeQrUnit.id, activeQrUnit.unitNumber)}
-                  style={btnSecondaryStyle}
-                >
-                  Download QR
-                </button>
-              </div>
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-6 py-5">
+            {activeQrUnit && (
+              <>
+                <QRCodePanel
+                  url={activeQrUnit.qrCodeUrl ?? ''}
+                  label={`Unit ${activeQrUnit.unitNumber}`}
+                  sublabel={activeQrUnit.activeTenant?.name ?? 'Door sticker / tenant QR'}
+                  defaultExpanded
+                />
+                {canManage && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => rentDashboardApi.downloadUnitQr(propertyId, activeQrUnit.id, activeQrUnit.unitNumber)}
+                      style={btnSecondaryStyle}
+                    >
+                      Download QR
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
 
       {addTenantUnit && (
         <AddTenantModal
