@@ -2,12 +2,12 @@ import type { CSSProperties, ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { DanceLoader } from '../../components/DanceLoader'
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { fieldSelectStyle, fieldSelectWrapStyle, selectChevronStyle } from './styles'
 
 /** Shared building blocks for the rent-ops tabs (reports, collections, pipeline, deposits). */
@@ -146,7 +146,7 @@ export function ModalShell({
   onClose: () => void
   children: ReactNode
   width?: number
-  /** Kept for call-site compat; sheets always sit above overlays. */
+  /** Kept for call-site compat. */
   zIndex?: number
   padding?: number
 }) {
@@ -154,21 +154,24 @@ export function ModalShell({
     width >= 700 ? 'sm:max-w-3xl' : width >= 520 ? 'sm:max-w-xl' : 'sm:max-w-md'
 
   return (
-    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent side="right" className={`w-full ${maxWidth} flex flex-col gap-0 p-0`}>
-        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
-          <SheetTitle className="text-lg font-bold">{title}</SheetTitle>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent
+        className={`w-full ${maxWidth} max-h-[min(92vh,900px)] flex flex-col gap-0 p-0 overflow-hidden`}
+        showCloseButton
+      >
+        <DialogHeader className="border-b border-border px-6 py-4 pr-12 text-left shrink-0">
+          <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
           {subtitle ? (
-            <SheetDescription>{subtitle}</SheetDescription>
+            <DialogDescription>{subtitle}</DialogDescription>
           ) : (
-            <SheetDescription className="sr-only">{title}</SheetDescription>
+            <DialogDescription className="sr-only">{title}</DialogDescription>
           )}
-        </SheetHeader>
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        </DialogHeader>
+        <div className="flex-1 overflow-y-auto px-6 py-5 min-h-0">
           {children}
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 

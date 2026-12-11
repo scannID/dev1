@@ -50,6 +50,11 @@ tr.vacant-unit-pulse {
   contain: layout paint style;
 }
 
+/* Partial paid: left green (paid) / right orange (outstanding) — applied via inline bg when not selected */
+.matrix-unit-tile.matrix-unit-partial {
+  color: #fff;
+}
+
 .rent-side-nav svg.lucide {
   stroke-width: 1.15 !important;
 }

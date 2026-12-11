@@ -6,7 +6,9 @@
 
 .admin-shell {
   display: flex;
+  height: 100svh;
   min-height: 100svh;
+  overflow: hidden;
   background: var(--background);
 }
 
@@ -20,14 +22,14 @@ form :where(input, select, textarea)[aria-invalid="true"] {
 
 /* ── Sidebar ─────────────────────────────── */
 .admin-sidebar {
-  position: sticky;
+  position: relative;
   top: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
   width: 240px;
   flex-shrink: 0;
-  height: 100svh;
+  height: 100%;
   padding: 12px;
   background: var(--sidebar);
   color: var(--sidebar-foreground);
@@ -314,12 +316,15 @@ form :where(input, select, textarea)[aria-invalid="true"] {
   flex-direction: column;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .admin-topbar {
   position: sticky;
   top: 0;
   z-index: 10;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -362,6 +367,9 @@ form :where(input, select, textarea)[aria-invalid="true"] {
 
 .admin-page {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 28px 32px 40px;
   display: flex;
   flex-direction: column;

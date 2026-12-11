@@ -416,7 +416,7 @@ export default function RentPropertiesPage() {
                     <div style={{ display: 'grid', gap: 6 }}>
                       <Label>Late fee type</Label>
                       <Select value={feeForm.lateFeeType} onValueChange={(v) => setFeeForm((f) => ({ ...f, lateFeeType: v }))}>
-                        <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 text-sm" aria-label="Late fee type"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="NONE">None — no late fee</SelectItem>
                           <SelectItem value="FLAT">Flat amount (UGX)</SelectItem>
@@ -436,6 +436,7 @@ export default function RentPropertiesPage() {
                               setFeeForm((f) => ({ ...f, lateFeeAmount: String(f.lateFeeType === 'PERCENT' ? Math.round(raw * 100) : Math.round(raw)) }))
                             }}
                             className="h-9 text-sm w-40"
+                            aria-label={feeForm.lateFeeType === 'FLAT' ? 'Late fee amount (UGX)' : 'Late fee percentage (e.g. 5.00 for 5%)'}
                           />
                           {feeForm.lateFeeType === 'PERCENT' && <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>%</span>}
                         </div>
@@ -443,7 +444,7 @@ export default function RentPropertiesPage() {
                     )}
                     <div style={{ display: 'grid', gap: 6 }}>
                       <Label>Platform fee override (UGX)</Label>
-                      <Input type="number" min={0} step={500} value={feeForm.platformFeeOverride} onChange={(e) => setFeeForm((f) => ({ ...f, platformFeeOverride: e.target.value }))} className="h-9 text-sm w-40" />
+                      <Input type="number" min={0} step={500} value={feeForm.platformFeeOverride} onChange={(e) => setFeeForm((f) => ({ ...f, platformFeeOverride: e.target.value }))} className="h-9 text-sm w-40" aria-label="Platform fee override (UGX)" />
                       <p style={{ margin: 0, fontSize: 11, color: 'var(--muted-foreground)' }}>0 = use platform-wide default.</p>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>

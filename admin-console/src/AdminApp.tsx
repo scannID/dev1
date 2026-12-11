@@ -113,7 +113,7 @@ const PAGE_META: Record<View, { eyebrow: string; title: string }> = {
   configs:            { eyebrow: 'Admin · System',          title: 'Configs' },
   admins:             { eyebrow: 'Admin · System',          title: 'Admin Accounts' },
   'rent-properties':  { eyebrow: 'Admin · Properties',      title: 'Properties' },
-  'rent-add-manager': { eyebrow: 'Admin · Properties',      title: 'Add property manager' },
+  'rent-add-manager': { eyebrow: 'Admin · Properties',      title: 'Property company' },
 }
 
 function relativeTime(iso: string) {
@@ -293,7 +293,7 @@ export default function AdminApp({
         label: 'Properties',
         items: [
           canSee('VIEW_RENT') && { id: 'rent-properties' as const, label: 'Properties', icon: Building2 },
-          canSee('VIEW_RENT') && { id: 'rent-add-manager' as const, label: 'Add property manager', icon: UserPlus },
+          canSee('VIEW_RENT') && { id: 'rent-add-manager' as const, label: 'Property company', icon: UserPlus },
         ].filter(Boolean) as NavItem[],
       },
       {

@@ -30,6 +30,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { toast } from 'sonner'
+import { MoMoPhoneInput } from '@shared/ui/MoMoPhoneInput'
+import { detectMoMoProvider, toApiMoMoProvider } from '@shared/lib/phone'
 import { InlineSpinner } from '../components/LoadingSpinner'
 import { PaginationBar } from '../components/PaginationBar'
 import { MerchantActivityPanel } from '../components/MerchantActivityPanel'
@@ -37,6 +39,9 @@ import { useMerchants } from '../hooks/useMerchants'
 import { useServerPagination } from '../hooks/useServerPagination'
 import { adminApi } from '../api/services'
 import type { Merchant } from '../api/types'
+
+const ADMIN_INPUT_CLASS =
+  'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30'
 
 type StatusAction = {
   merchantId: string
@@ -115,13 +120,17 @@ export default function MerchantsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (formData.paymentType === 'MOBILE_MONEY' && !detectMoMoProvider(formData.mobileNumber)) {
+      toast.error('Enter a valid MTN or Airtel MoMo number so the provider can be detected')
+      return
+    }
     setSubmitting(true)
 
     try {
       const paymentDestination = formData.paymentType === 'MOBILE_MONEY'
         ? {
             type: 'MOBILE_MONEY',
-            provider: formData.mobileProvider,
+            provider: toApiMoMoProvider(detectMoMoProvider(formData.mobileNumber)) ?? formData.mobileProvider,
             number: formData.mobileNumber,
             accountName: formData.businessName,
           }
@@ -348,12 +357,12 @@ export default function MerchantsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="businessName">Business Name *</Label>
-                  <Input id="businessName" value={formData.businessName} onChange={(e) => setFormData({ ...formData, businessName: e.target.value })} required />
+                  <Input id="businessName" value={formData.businessName} onChange={(e) => setFormData({ ...formData, businessName: e.target.value })} aria-label="Business Name *" required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="businessType">Business Type *</Label>
                   <Select value={formData.businessType} onValueChange={(value) => setFormData({ ...formData, businessType: value })}>
-                    <SelectTrigger id="businessType"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="businessType" aria-label="Business Type *"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="RESTAURANT">Restaurant</SelectItem>
                       <SelectItem value="HOTEL">Hotel</SelectItem>
@@ -365,39 +374,44 @@ export default function MerchantsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="email">Email *</Label>
-                  <Input id="email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required />
+                  <Input id="email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} aria-label="Email *" required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="phoneNumber">Phone Number *</Label>
-                  <Input id="phoneNumber" type="tel" value={formData.phoneNumber} onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })} required />
+                  <Input id="phoneNumber" type="tel" value={formData.phoneNumber} onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })} aria-label="Phone Number *" required />
                 </div>
               </div>
 
               {formData.paymentType === 'MOBILE_MONEY' ? (
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
+                  <div className="space-y-2 col-span-2">
                     <Label>Payment Method *</Label>
                     <Select value={formData.paymentType} onValueChange={(value: 'MOBILE_MONEY' | 'BANK_ACCOUNT') => setFormData({ ...formData, paymentType: value })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Payment Method *"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="MOBILE_MONEY">Mobile Money</SelectItem>
                         <SelectItem value="BANK_ACCOUNT">Bank Account</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Provider *</Label>
-                    <Select value={formData.mobileProvider} onValueChange={(value) => setFormData({ ...formData, mobileProvider: value })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="MTN">MTN</SelectItem>
-                        <SelectItem value="AIRTEL">Airtel</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
                   <div className="space-y-2 col-span-2">
-                    <Label>Mobile Number *</Label>
-                    <Input value={formData.mobileNumber} onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })} required />
+                    <Label htmlFor="mobileNumber">Mobile Number *</Label>
+                    <MoMoPhoneInput
+                      id="mobileNumber"
+                      value={formData.mobileNumber}
+                      onChange={(v) => setFormData({ ...formData, mobileNumber: v })}
+                      onProvider={(p) => {
+                        const api = toApiMoMoProvider(p)
+                        if (api) setFormData((prev) => ({ ...prev, mobileProvider: api }))
+                      }}
+                      placeholder=""
+                      required
+                      inputClassName={ADMIN_INPUT_CLASS}
+                      aria-label="Mobile Number *"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Provider is detected automatically from the number (MTN or Airtel).
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -405,7 +419,7 @@ export default function MerchantsPage() {
                   <div className="space-y-2">
                     <Label>Payment Method *</Label>
                     <Select value={formData.paymentType} onValueChange={(value: 'MOBILE_MONEY' | 'BANK_ACCOUNT') => setFormData({ ...formData, paymentType: value })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Payment Method *"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="MOBILE_MONEY">Mobile Money</SelectItem>
                         <SelectItem value="BANK_ACCOUNT">Bank Account</SelectItem>
@@ -414,11 +428,11 @@ export default function MerchantsPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>Bank Name *</Label>
-                    <Input value={formData.bankName} onChange={(e) => setFormData({ ...formData, bankName: e.target.value })} required />
+                    <Input value={formData.bankName} onChange={(e) => setFormData({ ...formData, bankName: e.target.value })} aria-label="Bank Name *" required />
                   </div>
                   <div className="space-y-2 col-span-2">
                     <Label>Account Number *</Label>
-                    <Input value={formData.bankAccountNumber} onChange={(e) => setFormData({ ...formData, bankAccountNumber: e.target.value })} required />
+                    <Input value={formData.bankAccountNumber} onChange={(e) => setFormData({ ...formData, bankAccountNumber: e.target.value })} aria-label="Account Number *" required />
                   </div>
                 </div>
               )}
@@ -443,6 +457,7 @@ export default function MerchantsPage() {
                       })
                     }
                     className="w-24"
+                    aria-label="Service Fee Commission — Merchant Share"
                   />
                   <span className="text-sm text-muted-foreground">%</span>
                   <span className="text-xs text-muted-foreground">
@@ -500,11 +515,7 @@ export default function MerchantsPage() {
               </Label>
               <Textarea
                 id="action-reason"
-                placeholder={
-                  pendingAction?.status === 'SUSPENDED'
-                    ? 'e.g. Payment dispute under review'
-                    : 'e.g. Merchant requested account closure'
-                }
+                aria-label="Reason (optional — shown to merchant)"
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
                 rows={3}

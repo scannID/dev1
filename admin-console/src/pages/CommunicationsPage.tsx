@@ -145,7 +145,7 @@ export default function CommunicationsPage() {
                 id="broadcast-title"
                 value={title}
                 maxLength={120}
-                placeholder="e.g. Scheduled maintenance tonight"
+                aria-label="Title"
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
@@ -155,7 +155,7 @@ export default function CommunicationsPage() {
                 id="broadcast-body"
                 value={body}
                 rows={5}
-                placeholder="Write the message merchants will see in their banner and inbox…"
+                aria-label="Message"
                 onChange={(e) => setBody(e.target.value)}
               />
             </div>
@@ -166,6 +166,7 @@ export default function CommunicationsPage() {
                   id="broadcast-severity"
                   value={severity}
                   onChange={(e) => setSeverity(e.target.value as BroadcastSeverity)}
+                  aria-label="Severity"
                   style={{
                     height: 36,
                     borderRadius: 8,
@@ -187,7 +188,7 @@ export default function CommunicationsPage() {
                   id="broadcast-expires"
                   value={expiresLocal}
                   onChange={(v) => setExpiresLocal(v)}
-                  placeholder="No expiry"
+                  placeholder=""
                   aria-label="Broadcast expiry date and time"
                 />
               </div>

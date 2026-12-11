@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useState } from 'react'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
+import { MoMoPhoneInput } from '../components/MoMoPhoneInput'
 import { quickPaymentsApi } from '../api/services'
 import type { QuickPaymentCode } from '../api/types'
 import { usePageMeta } from '../hooks/usePageMeta'
@@ -179,13 +180,13 @@ export default function QuickPayCreate({ onBack, onOpenTrack }: Props) {
               />
             </Field>
             <Field label="Mobile money number (where money goes)" required>
-              <input
+              <MoMoPhoneInput
                 required
-                className="scanny-input"
+                inputClassName="scanny-input"
                 value={paymentDestination}
-                onChange={(e) => setPaymentDestination(e.target.value)}
-                placeholder="+256700111222"
-                maxLength={128}
+                onChange={setPaymentDestination}
+                placeholder="07XX XXX XXX"
+                aria-label="Mobile money destination"
               />
             </Field>
             <Field label="Your phone (optional)">

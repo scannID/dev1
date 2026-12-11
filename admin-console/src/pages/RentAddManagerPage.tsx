@@ -6,8 +6,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { MoMoPhoneInput } from '@shared/ui/MoMoPhoneInput'
+import { detectMoMoProvider, toApiMoMoProvider } from '@shared/lib/phone'
 import { rentAdminApi } from '../api/services'
 import type { AdminCreateRentManagerRequest } from '../api/types'
+
+const ADMIN_INPUT_CLASS =
+  'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30'
 
 const EMPTY_FORM = {
   companyName: '',
@@ -101,6 +106,10 @@ export default function RentAddManagerPage() {
       toast.error('MoMo number is required for mobile money payout')
       return
     }
+    if (form.payoutType === 'MOBILE_MONEY' && !detectMoMoProvider(form.momoNumber)) {
+      toast.error('Enter a valid MTN or Airtel MoMo number so the provider can be detected')
+      return
+    }
     if (
       form.payoutType === 'BANK_ACCOUNT' &&
       (!form.bankName.trim() || !form.bankAccountNumber.trim())
@@ -119,7 +128,10 @@ export default function RentAddManagerPage() {
       businessAddress: form.businessAddress.trim() || undefined,
       city: form.city.trim() || undefined,
       payoutType: form.payoutType,
-      momoProvider: form.payoutType === 'MOBILE_MONEY' ? form.momoProvider : undefined,
+      momoProvider:
+        form.payoutType === 'MOBILE_MONEY'
+          ? toApiMoMoProvider(detectMoMoProvider(form.momoNumber)) ?? form.momoProvider
+          : undefined,
       momoNumber: form.payoutType === 'MOBILE_MONEY' ? form.momoNumber.trim() : undefined,
       momoAccountName:
         form.payoutType === 'MOBILE_MONEY'
@@ -139,32 +151,25 @@ export default function RentAddManagerPage() {
 
     setSubmitting(true)
     try {
-      const res = await rentAdminApi.createManager(payload)
-      toast.success(
-        res.inviteEmailSent
-          ? `Manager account created. Attestation email sent to ${res.email}.`
-          : res.message || `Manager account created for ${res.email}.`,
-      )
+      await rentAdminApi.createManager(payload)
+      toast.success('Rent manager account created — attestation email sent')
       reset()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create property manager')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create manager account')
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
-      <div className="admin-card" style={{ marginBottom: 16 }}>
-        <div className="admin-card-header">
-          <div>
-            <h3>Property manager KYC</h3>
-            <p>
-              Onboard a property management company. We create their login credentials and email an
-              attestation link so they can verify and set a password. They add properties after login.
-            </p>
-          </div>
-        </div>
+    <form onSubmit={handleSubmit}>
+      <div style={{ marginBottom: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em' }}>
+          Property company
+        </h2>
+        <p style={{ margin: '6px 0 0', color: 'var(--muted-foreground)', fontSize: 14 }}>
+          Onboard a registered property company. They get a login invite and commission payout destination.
+        </p>
       </div>
 
       <Section
@@ -179,7 +184,7 @@ export default function RentAddManagerPage() {
               id="companyName"
               value={form.companyName}
               onChange={(e) => set('companyName', e.target.value)}
-              placeholder="e.g. Nakawa Property Ltd"
+              aria-label="Company name"
               required
               disabled={submitting}
             />
@@ -190,7 +195,7 @@ export default function RentAddManagerPage() {
               id="businessRegistrationNumber"
               value={form.businessRegistrationNumber}
               onChange={(e) => set('businessRegistrationNumber', e.target.value.toUpperCase())}
-              placeholder="URSB BRN"
+              aria-label="Business Registration Number"
               required
               disabled={submitting}
             />
@@ -204,7 +209,7 @@ export default function RentAddManagerPage() {
               id="businessAddress"
               value={form.businessAddress}
               onChange={(e) => set('businessAddress', e.target.value)}
-              placeholder="Street / building / area"
+              aria-label="Business address"
               disabled={submitting}
             />
           </div>
@@ -214,7 +219,7 @@ export default function RentAddManagerPage() {
               id="city"
               value={form.city}
               onChange={(e) => set('city', e.target.value)}
-              placeholder="e.g. Kampala"
+              aria-label="City"
               disabled={submitting}
             />
           </div>
@@ -233,7 +238,7 @@ export default function RentAddManagerPage() {
               id="contactName"
               value={form.contactName}
               onChange={(e) => set('contactName', e.target.value)}
-              placeholder="Defaults to company name"
+              aria-label="Contact person"
               disabled={submitting}
             />
           </div>
@@ -243,19 +248,19 @@ export default function RentAddManagerPage() {
               id="nationalIdNumber"
               value={form.nationalIdNumber}
               onChange={(e) => set('nationalIdNumber', e.target.value.toUpperCase())}
-              placeholder="e.g. CM90012…"
+              aria-label="National ID"
               required
               disabled={submitting}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="email">Login email *</Label>
+            <Label htmlFor="email">Email *</Label>
             <Input
               id="email"
               type="email"
               value={form.email}
               onChange={(e) => set('email', e.target.value)}
-              placeholder="company@email.com"
+              aria-label="Email"
               required
               disabled={submitting}
             />
@@ -270,7 +275,7 @@ export default function RentAddManagerPage() {
               type="tel"
               value={form.phone}
               onChange={(e) => set('phone', e.target.value)}
-              placeholder="07XX XXX XXX"
+              aria-label="Phone"
               required
               disabled={submitting}
             />
@@ -291,7 +296,7 @@ export default function RentAddManagerPage() {
               onValueChange={(v: 'MOBILE_MONEY' | 'BANK_ACCOUNT') => set('payoutType', v)}
               disabled={submitting}
             >
-              <SelectTrigger>
+              <SelectTrigger className="w-full" aria-label="Payout method">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -314,6 +319,7 @@ export default function RentAddManagerPage() {
                   set('commissionPercent', Math.max(0, Math.min(100, Number(e.target.value) || 0)))
                 }
                 className="w-24"
+                aria-label="Commission share percent"
                 disabled={submitting}
               />
               <span className="text-xs text-muted-foreground">
@@ -330,33 +336,25 @@ export default function RentAddManagerPage() {
             <div className="space-y-2 sm:col-span-2" style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--muted-foreground)', fontSize: 12, fontWeight: 600 }}>
               <Smartphone size={14} /> Mobile money destination
             </div>
-            <div className="space-y-2">
-              <Label>Provider *</Label>
-              <Select
-                value={form.momoProvider}
-                onValueChange={(v) => set('momoProvider', v)}
-                disabled={submitting}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="MTN">MTN</SelectItem>
-                  <SelectItem value="AIRTEL">Airtel</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
+            <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="momoNumber">MoMo number *</Label>
-              <Input
+              <MoMoPhoneInput
                 id="momoNumber"
-                type="tel"
                 value={form.momoNumber}
-                onChange={(e) => set('momoNumber', e.target.value)}
-                placeholder="07XX XXX XXX"
+                onChange={(v) => set('momoNumber', v)}
+                onProvider={(p) => {
+                  const api = toApiMoMoProvider(p)
+                  if (api) set('momoProvider', api)
+                }}
+                placeholder=""
                 required
                 disabled={submitting}
+                inputClassName={ADMIN_INPUT_CLASS}
+                aria-label="Commission payout MoMo number"
               />
+              <p className="text-xs text-muted-foreground">
+                Provider is detected automatically from the number (MTN or Airtel).
+              </p>
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="momoAccountName">Account name</Label>
@@ -364,7 +362,7 @@ export default function RentAddManagerPage() {
                 id="momoAccountName"
                 value={form.momoAccountName}
                 onChange={(e) => set('momoAccountName', e.target.value)}
-                placeholder="Defaults to company name"
+                aria-label="MoMo account name"
                 disabled={submitting}
               />
             </div>
@@ -380,7 +378,7 @@ export default function RentAddManagerPage() {
                 id="bankName"
                 value={form.bankName}
                 onChange={(e) => set('bankName', e.target.value)}
-                placeholder="e.g. Stanbic Bank"
+                aria-label="Bank name"
                 required
                 disabled={submitting}
               />
@@ -391,7 +389,7 @@ export default function RentAddManagerPage() {
                 id="bankBranch"
                 value={form.bankBranch}
                 onChange={(e) => set('bankBranch', e.target.value)}
-                placeholder="e.g. Crested Towers"
+                aria-label="Bank branch"
                 disabled={submitting}
               />
             </div>
@@ -401,7 +399,7 @@ export default function RentAddManagerPage() {
                 id="bankAccountNumber"
                 value={form.bankAccountNumber}
                 onChange={(e) => set('bankAccountNumber', e.target.value)}
-                placeholder="Account number"
+                aria-label="Bank account number"
                 required
                 disabled={submitting}
               />
@@ -412,7 +410,7 @@ export default function RentAddManagerPage() {
                 id="bankAccountName"
                 value={form.bankAccountName}
                 onChange={(e) => set('bankAccountName', e.target.value)}
-                placeholder="Defaults to company name"
+                aria-label="Bank account name"
                 disabled={submitting}
               />
             </div>
@@ -431,7 +429,7 @@ export default function RentAddManagerPage() {
             id="kycNotes"
             value={form.kycNotes}
             onChange={(e) => set('kycNotes', e.target.value)}
-            placeholder="Documents checked, referral source, special terms…"
+            aria-label="Internal KYC notes"
             rows={4}
             disabled={submitting}
           />

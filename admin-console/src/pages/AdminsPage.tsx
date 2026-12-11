@@ -423,7 +423,7 @@ export default function AdminsPage() {
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="admin@example.com"
+                aria-label="Email *"
               />
             </div>
             <div className="grid gap-1.5">
@@ -431,7 +431,7 @@ export default function AdminsPage() {
               <Input
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
-                placeholder="Jane Nakato"
+                aria-label="Display name *"
               />
             </div>
 
@@ -547,7 +547,7 @@ function PermissionPicker({
   return (
     <div className="grid gap-4">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Label>Permissions</Label>
+        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}>Permissions</span>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" style={{ fontSize: 11, color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer' }} onClick={onSelectAll}>
             Select all

@@ -2,12 +2,12 @@ import { type CSSProperties, type FormEvent, useEffect, useState } from 'react'
 import { rentDashboardApi } from './api'
 import { DatePicker } from '../components/ui/date-picker'
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import type { RentUnit, TenantScreeningResult } from './types'
 import { TenantScreeningHistory } from './dashboard/TenantScreeningHistory'
 import { unlockScreeningAudio } from './dashboard/screeningAlert'
@@ -198,14 +198,14 @@ export default function AddTenantModal({
   }
 
   return (
-    <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent side="right" className="w-full sm:max-w-xl flex flex-col gap-0 p-0">
-        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
-          <SheetTitle className="text-lg font-bold">Add tenant — Unit {unit.unitNumber}</SheetTitle>
-          <SheetDescription>Assign someone to this vacant unit</SheetDescription>
-        </SheetHeader>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="w-full sm:max-w-xl max-h-[min(92vh,900px)] flex flex-col gap-0 p-0 overflow-hidden" showCloseButton>
+        <DialogHeader className="border-b border-border px-6 py-4 pr-12 text-left shrink-0">
+          <DialogTitle className="text-lg font-bold">Add tenant — Unit {unit.unitNumber}</DialogTitle>
+          <DialogDescription>Assign someone to this vacant unit</DialogDescription>
+        </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-6 py-5 min-h-0">
         {error && <p className="scanny-error" style={{ marginBottom: 12 }}>{error}</p>}
 
         <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }} noValidate>
@@ -362,7 +362,7 @@ export default function AddTenantModal({
           </div>
         </form>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }

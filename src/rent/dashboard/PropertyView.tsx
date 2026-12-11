@@ -5,6 +5,13 @@ import { CenteredDanceLoader, fmtDate } from './opsShared'
 import { DatePicker } from '../../components/ui/date-picker'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -658,19 +665,19 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
         </SheetContent>
       </Sheet>
 
-      {/* ── Tenant management sheet ─────────────────────────────────────── */}
-      <Sheet open={!!manageTenantUnit} onOpenChange={(open) => { if (!open) setManageTenantUnit(null) }}>
-        <SheetContent side="right" className="w-full sm:max-w-md flex flex-col gap-0 p-0">
-          <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
-            <SheetTitle className="text-lg font-bold">
+      {/* ── Tenant management modal ─────────────────────────────────────── */}
+      <Dialog open={!!manageTenantUnit} onOpenChange={(open) => { if (!open) setManageTenantUnit(null) }}>
+        <DialogContent className="w-full sm:max-w-md max-h-[min(92vh,900px)] flex flex-col gap-0 p-0 overflow-hidden" showCloseButton>
+          <DialogHeader className="border-b border-border px-6 py-4 pr-12 text-left shrink-0">
+            <DialogTitle className="text-lg font-bold">
               {tenantPanel === 'view' ? 'Tenant' : 'Edit tenant'}
               {manageTenantUnit ? ` — Unit ${manageTenantUnit.unitNumber}` : ''}
-            </SheetTitle>
-            <SheetDescription>
+            </DialogTitle>
+            <DialogDescription>
               {tenantPanel === 'view' ? 'Who lives here and their lease details' : 'Update phone, email, or lease end'}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-6 py-5">
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto px-6 py-5 min-h-0">
             {tenantOpError && <p className="scanny-error" style={{ marginBottom: 12 }}>{tenantOpError}</p>}
 
             {tenantPanel === 'view' && manageTenantUnit?.activeTenant && (
@@ -739,8 +746,8 @@ export function PropertyView({ propertyId, role, onBack, onDataChanged, initialT
               </form>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Unit QR sheet ────────────────────────────────────────────────── */}
       <Sheet open={!!activeQrUnit} onOpenChange={(open) => { if (!open) setActiveQrUnit(null) }}>

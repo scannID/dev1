@@ -2,6 +2,8 @@ import { useState, FormEvent } from 'react'
 import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
+import { MoMoPhoneInput } from './components/MoMoPhoneInput'
+import { toApiMoMoProvider } from './lib/phone'
 import keycloak from './keycloak'
 
 /* ─── Design tokens ─────────────────────────────────────────────────── */
@@ -40,6 +42,7 @@ export default function AuthPage({ onBack, onSuccess }: AuthPageProps) {
   const [regEmail, setRegEmail] = useState('')
   const [regPhone, setRegPhone] = useState('')
   const [regPaymentDest, setRegPaymentDest] = useState('')
+  const [regMomoProvider, setRegMomoProvider] = useState<'MTN' | 'AIRTEL'>('MTN')
   const [regPaymentType, setRegPaymentType] = useState<'MOBILE_MONEY' | 'BANK_ACCOUNT'>('MOBILE_MONEY')
 
   // Forgot password form state
@@ -105,7 +108,7 @@ export default function AuthPage({ onBack, onSuccess }: AuthPageProps) {
             regPaymentType === 'MOBILE_MONEY'
               ? {
                   type: 'MOBILE_MONEY',
-                  provider: 'MTN',
+                  provider: regMomoProvider,
                   number: regPaymentDest.trim(),
                   accountName: regBusinessName.trim(),
                 }
@@ -556,21 +559,43 @@ export default function AuthPage({ onBack, onSuccess }: AuthPageProps) {
                 <span style={{ color: C.text, fontSize: 13, fontWeight: 600 }}>
                   {regPaymentType === 'MOBILE_MONEY' ? 'Mobile number' : 'Account number'} *
                 </span>
-                <input
-                  type="text"
-                  value={regPaymentDest}
-                  onChange={(e) => setRegPaymentDest(e.target.value)}
-                  placeholder={regPaymentType === 'MOBILE_MONEY' ? '+256 700 000 000' : '123456789'}
-                  disabled={loading}
-                  style={{
-                    padding: '12px 14px',
-                    fontSize: 14,
-                    border: `1px solid ${C.border}`,
-                    borderRadius: 8,
-                    background: C.bg,
-                    color: C.text,
-                  }}
-                />
+                {regPaymentType === 'MOBILE_MONEY' ? (
+                  <MoMoPhoneInput
+                    value={regPaymentDest}
+                    onChange={setRegPaymentDest}
+                    onProvider={(p) => {
+                      const api = toApiMoMoProvider(p)
+                      if (api) setRegMomoProvider(api)
+                    }}
+                    placeholder="07XX XXX XXX"
+                    disabled={loading}
+                    aria-label="Mobile money payout number"
+                    inputStyle={{
+                      padding: '12px 14px',
+                      fontSize: 14,
+                      border: `1px solid ${C.border}`,
+                      borderRadius: 8,
+                      background: C.bg,
+                      color: C.text,
+                    }}
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    value={regPaymentDest}
+                    onChange={(e) => setRegPaymentDest(e.target.value)}
+                    placeholder="123456789"
+                    disabled={loading}
+                    style={{
+                      padding: '12px 14px',
+                      fontSize: 14,
+                      border: `1px solid ${C.border}`,
+                      borderRadius: 8,
+                      background: C.bg,
+                      color: C.text,
+                    }}
+                  />
+                )}
               </label>
             </div>
 

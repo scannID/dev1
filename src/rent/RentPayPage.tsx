@@ -25,6 +25,7 @@ import TenantHome, { NoticeInbox } from "./TenantHome";
 import VacantUnitsShowcase from "./VacantUnitsShowcase";
 import PropertyViewPayment from "./PropertyViewPayment";
 import { DanceLoader } from "../components/DanceLoader";
+import { MoMoPhoneInput } from "../components/MoMoPhoneInput";
 import "./RentPayPage.css";
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -1121,17 +1122,16 @@ export default function RentPayPage({ token }: { token: string }) {
                         Mobile money number{" "}
                         <span style={{ color: "var(--rp-red)" }}>*</span>
                       </label>
-                      <input
+                      <MoMoPhoneInput
                         id="rp-phone"
-                        className="rp-input"
-                        type="tel"
-                        inputMode="tel"
+                        inputClassName="rp-input"
                         placeholder="07XX XXX XXX"
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={setPhone}
                         required
                         disabled={submitting}
                         autoComplete="tel"
+                        aria-label="Mobile money number"
                       />
                       <span className="rp-hint">
                         You'll receive a MoMo prompt on this number

@@ -1,5 +1,6 @@
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react'
 import { Building2, ChevronDown, Search } from 'lucide-react'
+import { MoMoPhoneInput } from '../../components/MoMoPhoneInput'
 import { rentDashboardApi } from '../api'
 import { CenteredDanceLoader } from './opsShared'
 import type { PropertyDashboard } from '../types'
@@ -393,7 +394,14 @@ export function ConfigTab({ dashboards, loading, onSaved }: ConfigTabProps) {
                   </label>
                   <label style={{ display: 'grid', gap: 6 }}>
                     <span style={fieldLabelStyle}>Owner MoMo number</span>
-                    <input className="scanny-input" value={cfgOwnerMomo} onChange={(e) => setCfgOwnerMomo(e.target.value)} style={fieldInputStyle} disabled={cfgSaving} />
+                    <MoMoPhoneInput
+                      value={cfgOwnerMomo}
+                      onChange={setCfgOwnerMomo}
+                      inputClassName="scanny-input"
+                      inputStyle={fieldInputStyle}
+                      disabled={cfgSaving}
+                      aria-label="Owner MoMo number"
+                    />
                   </label>
                   <label style={{ display: 'grid', gap: 6 }}>
                     <span style={fieldLabelStyle}>Timezone</span>

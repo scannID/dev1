@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * A Scanny rent account — used by property managers and/or property owners
@@ -67,6 +68,7 @@ public class RentAccount {
      * Where platform commission/cut is paid: {@code MOBILE_MONEY} or {@code BANK_ACCOUNT}.
      */
     @Column(name = "payout_type", nullable = false, length = 20)
+    @ColumnDefault("'MOBILE_MONEY'")
     private String payoutType = "MOBILE_MONEY";
 
     @Column(name = "momo_provider", length = 32)
@@ -95,6 +97,7 @@ public class RentAccount {
      * Platform keeps the remainder. Default 0 = platform keeps 100%.
      */
     @Column(name = "commission_percent", nullable = false)
+    @ColumnDefault("0")
     private int commissionPercent = 0;
 
     @Column(name = "kyc_notes", columnDefinition = "TEXT")

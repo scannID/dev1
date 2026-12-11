@@ -1039,19 +1039,29 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
     const selectedDash = dashboardsToSearch.find((pd) => pd.units.some((r) => r.unit.id === selectedUnitId)) ?? null
     const selectedRow = selectedDash?.units.find((r) => r.unit.id === selectedUnitId) ?? null
 
-    function tileStatus(row: import('./types').UnitDashboardRow): 'paid' | 'late' | 'vacant' | 'ok' {
+    function tileStatus(row: import('./types').UnitDashboardRow): 'paid' | 'partial' | 'late' | 'vacant' | 'ok' {
       if (!row.unit.activeTenant) return 'vacant'
       const s = row.currentCharge?.status
       if (s === 'OVERDUE' || s === 'UNPAID') return 'late'
+      if (s === 'PARTIAL') return 'partial'
       if (s === 'PAID' || s === 'WAIVED') return 'paid'
       return 'ok'
     }
 
     const tileStyles: Record<string, { bg: string; fg: string; border: string; tag?: string; tagBg?: string; tagFg?: string }> = {
-      paid:   { bg: 'var(--primary)',       fg: 'var(--primary-foreground)', border: 'transparent' },
-      late:   { bg: 'oklch(0.55 0.18 30)',  fg: '#fff', border: 'transparent', tag: 'LATE', tagBg: '#dc2626', tagFg: '#fff' },
-      vacant: { bg: 'var(--muted)',          fg: 'var(--muted-foreground)',   border: 'var(--border)', tag: 'VACANT', tagBg: 'var(--muted)', tagFg: 'var(--muted-foreground)' },
-      ok:     { bg: 'var(--primary)',       fg: 'var(--primary-foreground)', border: 'transparent' },
+      paid:    { bg: 'var(--primary)', fg: 'var(--primary-foreground)', border: 'transparent' },
+      // Half paid (green) / half outstanding (orange)
+      partial: {
+        bg: 'linear-gradient(90deg, #059669 50%, #d97706 50%)',
+        fg: '#fff',
+        border: 'transparent',
+        tag: 'PARTIAL',
+        tagBg: 'rgba(0,0,0,0.35)',
+        tagFg: '#fff',
+      },
+      late:    { bg: 'oklch(0.55 0.18 30)', fg: '#fff', border: 'transparent', tag: 'LATE', tagBg: '#dc2626', tagFg: '#fff' },
+      vacant:  { bg: 'var(--muted)', fg: 'var(--muted-foreground)', border: 'var(--border)', tag: 'VACANT', tagBg: 'var(--muted)', tagFg: 'var(--muted-foreground)' },
+      ok:      { bg: 'var(--primary)', fg: 'var(--primary-foreground)', border: 'transparent' },
     }
 
     // ── Matrix helpers (shared by the inline card and the fullscreen overlay) ──
@@ -1097,55 +1107,114 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
       })
     }
 
+    function renderUnitTileButton(
+      propDash: PropertyDashboard,
+      row: UnitDashboardRow,
+      wide: boolean,
+    ) {
+      const status = tileStatus(row)
+      const ts = tileStyles[status]
+      const isSelected = selectedUnitId === row.unit.id
+      const isVacant = !row.unit.activeTenant
+      return (
+        <button
+          key={row.unit.id}
+          type="button"
+          aria-label={
+            isVacant
+              ? `Unit ${row.unit.unitNumber}, vacant — add tenant`
+              : status === 'partial'
+                ? `Unit ${row.unit.unitNumber}, partially paid — ${row.unit.activeTenant?.name ?? 'occupied'}`
+                : `Unit ${row.unit.unitNumber}, ${row.unit.activeTenant?.name ?? 'occupied'}`
+          }
+          onClick={(e) => {
+            e.stopPropagation()
+            if (isVacant) {
+              setSelectedUnitId(null)
+              openAssignTenant(propDash, row.unit)
+              return
+            }
+            setSelectedUnitId(isSelected ? null : row.unit.id)
+          }}
+          className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}${status === 'partial' ? ' matrix-unit-partial' : ''}`}
+          style={{
+            padding: '8px 12px', borderRadius: 8, minWidth: wide ? 96 : 80,
+            background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
+            color: isSelected ? 'var(--sidebar-primary-foreground)' : ts.fg,
+            border: isVacant ? undefined : `1.5px solid ${isSelected ? 'var(--sidebar-primary)' : ts.border}`,
+            cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
+            touchAction: 'manipulation',
+            position: 'relative',
+            zIndex: 1,
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
+            <span style={{ fontWeight: 800, fontSize: 13 }}>{row.unit.unitNumber}</span>
+            {ts.tag && <span style={{ fontSize: 9, fontWeight: 700, background: ts.tagBg, color: ts.tagFg, borderRadius: 3, padding: '1px 4px' }}>{ts.tag}</span>}
+          </div>
+          <div style={{ fontSize: 10, opacity: 0.9 }}>
+            {row.unit.activeTenant ? money(row.unit.monthlyAmount, propDash.property.currency) : 'Available'}
+          </div>
+          {row.unit.activeTenant && (
+            <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: wide ? 110 : 90 }}>
+              {row.unit.activeTenant.name}
+            </div>
+          )}
+          {status === 'vacant' && (
+            <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
+          )}
+        </button>
+      )
+    }
+
     function renderUnitTiles(
       propDash: PropertyDashboard,
       units: UnitDashboardRow[],
       wide: boolean,
     ) {
+      // Floor-plan layout: group by floor so each row is a tappable corridor of units
+      const byFloor = new Map<string, UnitDashboardRow[]>()
+      for (const row of units) {
+        const floor = (row.unit.floor || 'Other').trim() || 'Other'
+        const list = byFloor.get(floor) ?? []
+        list.push(row)
+        byFloor.set(floor, list)
+      }
+      const floors = [...byFloor.keys()].sort((a, b) => {
+        const na = parseInt(a.replace(/\D/g, ''), 10)
+        const nb = parseInt(b.replace(/\D/g, ''), 10)
+        if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb
+        return a.localeCompare(b)
+      })
+
+      if (!wide || floors.length <= 1) {
+        return (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: wide ? 12 : 10 }}>
+            {units.map((row) => renderUnitTileButton(propDash, row, wide))}
+          </div>
+        )
+      }
+
       return (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: wide ? 12 : 10 }}>
-          {units.map((row) => {
-            const status = tileStatus(row)
-            const ts = tileStyles[status]
-            const isSelected = selectedUnitId === row.unit.id
-            const isVacant = !row.unit.activeTenant
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {floors.map((floor) => {
+            const floorUnits = byFloor.get(floor) ?? []
             return (
-              <button
-                key={row.unit.id}
-                type="button"
-                onClick={() => {
-                  if (isVacant) {
-                    setSelectedUnitId(null)
-                    openAssignTenant(propDash, row.unit)
-                    return
-                  }
-                  setSelectedUnitId(isSelected ? null : row.unit.id)
-                }}
-                className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
-                style={{
-                  padding: '8px 12px', borderRadius: 8, minWidth: wide ? 96 : 80,
-                  background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
-                  color: isSelected ? 'var(--sidebar-primary-foreground)' : ts.fg,
-                  border: isVacant ? undefined : `1.5px solid ${isSelected ? 'var(--sidebar-primary)' : ts.border}`,
-                  cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
-                  <span style={{ fontWeight: 800, fontSize: 13 }}>{row.unit.unitNumber}</span>
-                  {ts.tag && <span style={{ fontSize: 9, fontWeight: 700, background: ts.tagBg, color: ts.tagFg, borderRadius: 3, padding: '1px 4px' }}>{ts.tag}</span>}
+              <div key={floor}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    {floor}
+                  </span>
+                  <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                  <span style={{ fontSize: 10, color: 'var(--muted-foreground)' }}>
+                    {floorUnits.length} unit{floorUnits.length !== 1 ? 's' : ''}
+                  </span>
                 </div>
-                <div style={{ fontSize: 10, opacity: 0.9 }}>
-                  {row.unit.activeTenant ? money(row.unit.monthlyAmount, propDash.property.currency) : 'Available'}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                  {floorUnits.map((row) => renderUnitTileButton(propDash, row, wide))}
                 </div>
-                {row.unit.activeTenant && (
-                  <div style={{ fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: wide ? 110 : 90 }}>
-                    {row.unit.activeTenant.name}
-                  </div>
-                )}
-                {status === 'vacant' && (
-                  <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
-                )}
-              </button>
+              </div>
             )
           })}
         </div>
@@ -1540,47 +1609,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
                         <span style={{ fontSize: 10, fontWeight: 700, color: propOccPct >= 80 ? 'var(--primary)' : 'oklch(0.55 0.18 30)' }}>{propOccPct}% Occupancy</span>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                        {displayUnits.map((row) => {
-                          const status = tileStatus(row)
-                          const ts = tileStyles[status]
-                          const isSelected = selectedUnitId === row.unit.id
-                          const isVacant = !row.unit.activeTenant
-                          return (
-                            <button
-                              key={row.unit.id}
-                              type="button"
-                              onClick={() => {
-                                if (isVacant) {
-                                  setSelectedUnitId(null)
-                                  openAssignTenant(propDash, row.unit)
-                                  return
-                                }
-                                setSelectedUnitId(isSelected ? null : row.unit.id)
-                              }}
-                              className={`matrix-unit-tile${isVacant ? ' vacant-unit-pulse' : ''}`}
-                              style={{
-                                padding: '8px 12px', borderRadius: 8, minWidth: 80,
-                                background: isSelected ? 'var(--sidebar-primary)' : ts.bg,
-                                color: isSelected ? 'var(--sidebar-primary-foreground)' : ts.fg,
-                                border: isVacant ? undefined : `1.5px solid ${isSelected ? 'var(--sidebar-primary)' : ts.border}`,
-                                cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left',
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
-                                <span style={{ fontWeight: 800, fontSize: 13 }}>{row.unit.unitNumber}</span>
-                                {ts.tag && <span style={{ fontSize: 9, fontWeight: 700, background: ts.tagBg, color: ts.tagFg, borderRadius: 3, padding: '1px 4px' }}>{ts.tag}</span>}
-                              </div>
-                              {row.unit.activeTenant && (
-                                <p style={{ margin: 0, fontSize: 9, opacity: 0.7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {row.unit.activeTenant.name}
-                                </p>
-                              )}
-                              {isVacant && (
-                                <div style={{ fontSize: 9, color: 'var(--primary)', marginTop: 1, fontWeight: 700 }}>+ Add tenant</div>
-                              )}
-                            </button>
-                          )
-                        })}
+                        {displayUnits.map((row) => renderUnitTileButton(propDash, row, false))}
                         {hasMore && (
                           <button
                             type="button"
@@ -1885,7 +1914,7 @@ export default function RentDashboard({ onLogout }: { onLogout?: () => void }) {
 
         {/* ── Fullscreen matrix overlay (like the Kitchen board: covers everything) ── */}
         {matrixFullscreen && (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'var(--background)', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--background)', display: 'flex', flexDirection: 'column' }}>
             {/* Header */}
             <div style={{ padding: '14px 24px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'var(--card)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

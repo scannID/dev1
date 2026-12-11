@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react'
+import { MoMoPhoneInput } from '../components/MoMoPhoneInput'
 import { rentAuthApi, rentDashboardApi } from './api'
 import { loginAsRentManager } from '../keycloak'
 
@@ -203,9 +204,15 @@ export default function RentCreate({ onDone: _onDone, onCancel }: Props) {
 
               <label style={inputStyle}>
                 <span style={labelStyle}>Owner MoMo number <span style={{ color: '#ef4444' }}>*</span></span>
-                <input className="scanny-input" type="tel" value={ownerMomo}
-                  onChange={(e) => setOwnerMomo(e.target.value)}
-                  placeholder="07XX XXX XXX — rent payments go here" required disabled={creatingProp} />
+                <MoMoPhoneInput
+                  value={ownerMomo}
+                  onChange={setOwnerMomo}
+                  placeholder="07XX XXX XXX — rent payments go here"
+                  required
+                  disabled={creatingProp}
+                  inputClassName="scanny-input"
+                  aria-label="Owner MoMo number"
+                />
               </label>
 
               <label style={inputStyle}>

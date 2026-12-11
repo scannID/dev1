@@ -52,10 +52,28 @@ public class H2PreHibernateColumnPatch {
                     "INTEGER NOT NULL DEFAULT 0");
             ensureColumn(stmt, "rent_charges", "charge_type",
                     "VARCHAR(16) NOT NULL DEFAULT 'RENT'");
+            // Rent account KYC / commission payout (V81): NOT NULL on populated accounts
+            ensureColumn(stmt, "rent_accounts", "payout_type",
+                    "VARCHAR(20) NOT NULL DEFAULT 'MOBILE_MONEY'");
+            ensureColumn(stmt, "rent_accounts", "commission_percent",
+                    "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(stmt, "rent_accounts", "contact_name", "VARCHAR(255)");
+            ensureColumn(stmt, "rent_accounts", "national_id_number", "VARCHAR(32)");
+            ensureColumn(stmt, "rent_accounts", "business_registration_number", "VARCHAR(64)");
+            ensureColumn(stmt, "rent_accounts", "business_address", "VARCHAR(512)");
+            ensureColumn(stmt, "rent_accounts", "city", "VARCHAR(128)");
+            ensureColumn(stmt, "rent_accounts", "momo_provider", "VARCHAR(32)");
+            ensureColumn(stmt, "rent_accounts", "momo_number", "VARCHAR(64)");
+            ensureColumn(stmt, "rent_accounts", "momo_account_name", "VARCHAR(255)");
+            ensureColumn(stmt, "rent_accounts", "bank_name", "VARCHAR(100)");
+            ensureColumn(stmt, "rent_accounts", "bank_account_number", "VARCHAR(64)");
+            ensureColumn(stmt, "rent_accounts", "bank_account_name", "VARCHAR(255)");
+            ensureColumn(stmt, "rent_accounts", "bank_branch", "VARCHAR(100)");
+            ensureColumn(stmt, "rent_accounts", "kyc_notes", "CLOB");
             // CRM overlay (V79): NOT NULL on populated businesses
             ensureColumn(stmt, "businesses", "google_review_url",
                     "VARCHAR(2000) NOT NULL DEFAULT ''");
-            log.info("[H2PreHibernateColumnPatch] Ensured broadcast + order + rent ops + CRM columns before Hibernate");
+            log.info("[H2PreHibernateColumnPatch] Ensured broadcast + order + rent ops + CRM + rent account columns before Hibernate");
         } catch (Exception e) {
             throw new RuntimeException("Failed to patch H2 NOT NULL columns before Hibernate", e);
         }

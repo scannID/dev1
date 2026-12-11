@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { MoMoPhoneInput } from '../components/MoMoPhoneInput'
 import { rentDashboardApi } from './api'
 import {
   Sheet,
@@ -178,9 +179,16 @@ export default function AddPropertyModal({ onCreated, onClose }: Props) {
 
           <label style={{ display: 'grid' }}>
             <span style={labelStyle}>Owner MoMo number <span style={{ color: '#ef4444' }}>*</span></span>
-            <input className="scanny-input" type="tel" value={ownerMomo}
-              onChange={(e) => setOwnerMomo(e.target.value)}
-              placeholder="07XX XXX XXX — rent payments go here" required disabled={saving} style={inputStyle} />
+            <MoMoPhoneInput
+              value={ownerMomo}
+              onChange={setOwnerMomo}
+              placeholder="07XX XXX XXX — rent payments go here"
+              required
+              disabled={saving}
+              inputClassName="scanny-input"
+              inputStyle={inputStyle}
+              aria-label="Owner MoMo number"
+            />
           </label>
 
           <label style={{ display: 'grid' }}>

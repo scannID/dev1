@@ -236,7 +236,7 @@ export default function ConfigsPage() {
               type="password"
               value={accessPassword}
               onChange={(e) => { setAccessPassword(e.target.value); setAccessError(false) }}
-              placeholder="Password"
+              aria-label="Password"
               autoFocus
               style={{ borderColor: accessError ? 'var(--destructive)' : undefined, height: 40 }}
             />
@@ -268,19 +268,19 @@ export default function ConfigsPage() {
           <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Platform Name</Label>
-              <Input value={asString(draft.platform.platformName)} onChange={(e) => setField('platform', 'platformName', e.target.value)} />
+              <Input value={asString(draft.platform.platformName)} onChange={(e) => setField('platform', 'platformName', e.target.value)} aria-label="Platform Name" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Support Email</Label>
-              <Input value={asString(draft.platform.supportEmail)} type="email" onChange={(e) => setField('platform', 'supportEmail', e.target.value)} />
+              <Input value={asString(draft.platform.supportEmail)} type="email" onChange={(e) => setField('platform', 'supportEmail', e.target.value)} aria-label="Support Email" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>QR Scan Base URL</Label>
-              <Input value={asString(draft.platform.qrScanBaseUrl)} onChange={(e) => setField('platform', 'qrScanBaseUrl', e.target.value)} />
+              <Input value={asString(draft.platform.qrScanBaseUrl)} onChange={(e) => setField('platform', 'qrScanBaseUrl', e.target.value)} aria-label="QR Scan Base URL" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Merchant Portal URL</Label>
-              <Input value={asString(draft.platform.merchantPortalUrl)} onChange={(e) => setField('platform', 'merchantPortalUrl', e.target.value)} />
+              <Input value={asString(draft.platform.merchantPortalUrl)} onChange={(e) => setField('platform', 'merchantPortalUrl', e.target.value)} aria-label="Merchant Portal URL" />
             </div>
             <Button size="sm" className="w-fit" disabled={saving === 'platform'} onClick={() => save('platform')}>
               {saving === 'platform' ? 'Saving…' : 'Save'}
@@ -296,19 +296,19 @@ export default function ConfigsPage() {
           <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Keycloak Auth Server URL</Label>
-              <Input value={asString(draft.auth.keycloakUrl)} onChange={(e) => setField('auth', 'keycloakUrl', e.target.value)} />
+              <Input value={asString(draft.auth.keycloakUrl)} onChange={(e) => setField('auth', 'keycloakUrl', e.target.value)} aria-label="Keycloak Auth Server URL" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Realm</Label>
-              <Input value={asString(draft.auth.realm)} onChange={(e) => setField('auth', 'realm', e.target.value)} />
+              <Input value={asString(draft.auth.realm)} onChange={(e) => setField('auth', 'realm', e.target.value)} aria-label="Realm" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Merchant Client ID</Label>
-              <Input value={asString(draft.auth.merchantClientId)} onChange={(e) => setField('auth', 'merchantClientId', e.target.value)} />
+              <Input value={asString(draft.auth.merchantClientId)} onChange={(e) => setField('auth', 'merchantClientId', e.target.value)} aria-label="Merchant Client ID" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Admin Client ID</Label>
-              <Input value={asString(draft.auth.adminClientId)} onChange={(e) => setField('auth', 'adminClientId', e.target.value)} />
+              <Input value={asString(draft.auth.adminClientId)} onChange={(e) => setField('auth', 'adminClientId', e.target.value)} aria-label="Admin Client ID" />
             </div>
             <Button size="sm" className="w-fit" disabled={saving === 'auth'} onClick={() => save('auth')}>
               {saving === 'auth' ? 'Saving…' : 'Save'}
@@ -327,19 +327,19 @@ export default function ConfigsPage() {
           <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Default Currency</Label>
-              <Input value={asString(draft.payments.defaultCurrency)} onChange={(e) => setField('payments', 'defaultCurrency', e.target.value)} />
+              <Input value={asString(draft.payments.defaultCurrency)} onChange={(e) => setField('payments', 'defaultCurrency', e.target.value)} aria-label="Default Currency" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Min Order Amount (UGX)</Label>
-              <Input value={asString(draft.payments.minOrderAmount)} type="number" onChange={(e) => setField('payments', 'minOrderAmount', asNumber(e.target.value))} />
+              <Input value={asString(draft.payments.minOrderAmount)} type="number" onChange={(e) => setField('payments', 'minOrderAmount', asNumber(e.target.value))} aria-label="Min Order Amount (UGX)" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Max Order Amount (UGX)</Label>
-              <Input value={asString(draft.payments.maxOrderAmount)} type="number" onChange={(e) => setField('payments', 'maxOrderAmount', asNumber(e.target.value))} />
+              <Input value={asString(draft.payments.maxOrderAmount)} type="number" onChange={(e) => setField('payments', 'maxOrderAmount', asNumber(e.target.value))} aria-label="Max Order Amount (UGX)" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Payment Gateway URL</Label>
-              <Input value={asString(draft.payments.paymentGatewayUrl)} onChange={(e) => setField('payments', 'paymentGatewayUrl', e.target.value)} />
+              <Input value={asString(draft.payments.paymentGatewayUrl)} onChange={(e) => setField('payments', 'paymentGatewayUrl', e.target.value)} aria-label="Payment Gateway URL" />
             </div>
             <Button size="sm" className="w-fit" disabled={saving === 'payments'} onClick={() => save('payments')}>
               {saving === 'payments' ? 'Saving…' : 'Save'}
@@ -355,19 +355,19 @@ export default function ConfigsPage() {
           <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Order Timeout (minutes)</Label>
-              <Input value={asString(draft.orders.orderTimeoutMinutes)} type="number" onChange={(e) => setField('orders', 'orderTimeoutMinutes', asNumber(e.target.value))} />
+              <Input value={asString(draft.orders.orderTimeoutMinutes)} type="number" onChange={(e) => setField('orders', 'orderTimeoutMinutes', asNumber(e.target.value))} aria-label="Order Timeout (minutes)" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Max Items Per Order</Label>
-              <Input value={asString(draft.orders.maxItemsPerOrder)} type="number" onChange={(e) => setField('orders', 'maxItemsPerOrder', asNumber(e.target.value))} />
+              <Input value={asString(draft.orders.maxItemsPerOrder)} type="number" onChange={(e) => setField('orders', 'maxItemsPerOrder', asNumber(e.target.value))} aria-label="Max Items Per Order" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Auto-complete After (hours)</Label>
-              <Input value={asString(draft.orders.autoCompleteAfterHours)} type="number" onChange={(e) => setField('orders', 'autoCompleteAfterHours', asNumber(e.target.value))} />
+              <Input value={asString(draft.orders.autoCompleteAfterHours)} type="number" onChange={(e) => setField('orders', 'autoCompleteAfterHours', asNumber(e.target.value))} aria-label="Auto-complete After (hours)" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Order ID Prefix</Label>
-              <Input value={asString(draft.orders.orderIdPrefix)} onChange={(e) => setField('orders', 'orderIdPrefix', e.target.value)} />
+              <Input value={asString(draft.orders.orderIdPrefix)} onChange={(e) => setField('orders', 'orderIdPrefix', e.target.value)} aria-label="Order ID Prefix" />
             </div>
             <Button size="sm" className="w-fit" disabled={saving === 'orders'} onClick={() => save('orders')}>
               {saving === 'orders' ? 'Saving…' : 'Save'}
@@ -386,15 +386,15 @@ export default function ConfigsPage() {
           <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>QR Token Prefix</Label>
-              <Input value={asString(draft.qr.qrTokenPrefix)} onChange={(e) => setField('qr', 'qrTokenPrefix', e.target.value)} />
+              <Input value={asString(draft.qr.qrTokenPrefix)} onChange={(e) => setField('qr', 'qrTokenPrefix', e.target.value)} aria-label="QR Token Prefix" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>QR Code Size (px)</Label>
-              <Input value={asString(draft.qr.qrCodeSizePx)} type="number" onChange={(e) => setField('qr', 'qrCodeSizePx', asNumber(e.target.value))} />
+              <Input value={asString(draft.qr.qrCodeSizePx)} type="number" onChange={(e) => setField('qr', 'qrCodeSizePx', asNumber(e.target.value))} aria-label="QR Code Size (px)" />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>Scan Rate Limit (per min)</Label>
-              <Input value={asString(draft.qr.scanRateLimitPerMin)} type="number" onChange={(e) => setField('qr', 'scanRateLimitPerMin', asNumber(e.target.value))} />
+              <Input value={asString(draft.qr.scanRateLimitPerMin)} type="number" onChange={(e) => setField('qr', 'scanRateLimitPerMin', asNumber(e.target.value))} aria-label="Scan Rate Limit (per min)" />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
@@ -443,7 +443,7 @@ export default function ConfigsPage() {
             <Separator />
             <div style={{ display: 'grid', gap: 6 }}>
               <Label>SMS Gateway URL</Label>
-              <Input value={asString(draft.notifications.smsGatewayUrl)} onChange={(e) => setField('notifications', 'smsGatewayUrl', e.target.value)} />
+              <Input value={asString(draft.notifications.smsGatewayUrl)} onChange={(e) => setField('notifications', 'smsGatewayUrl', e.target.value)} aria-label="SMS Gateway URL" />
             </div>
             <Button size="sm" className="w-fit" disabled={saving === 'notifications'} onClick={() => save('notifications')}>
               {saving === 'notifications' ? 'Saving…' : 'Save'}
@@ -472,6 +472,7 @@ export default function ConfigsPage() {
                 min={0}
                 value={asNumber(draft.ticketing?.promoTierLocalFee, 40000)}
                 onChange={(e) => setField('ticketing', 'promoTierLocalFee', Number(e.target.value))}
+                aria-label="Local fee — 5 km (UGX)"
               />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
@@ -481,6 +482,7 @@ export default function ConfigsPage() {
                 min={0}
                 value={asNumber(draft.ticketing?.promoTierCityFee, 80000)}
                 onChange={(e) => setField('ticketing', 'promoTierCityFee', Number(e.target.value))}
+                aria-label="City fee — 20 km (UGX)"
               />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
@@ -490,6 +492,7 @@ export default function ConfigsPage() {
                 min={0}
                 value={asNumber(draft.ticketing?.promoTierBoostFee, 150000)}
                 onChange={(e) => setField('ticketing', 'promoTierBoostFee', Number(e.target.value))}
+                aria-label="Boost fee — all restaurants (UGX)"
               />
             </div>
           </div>
@@ -503,6 +506,7 @@ export default function ConfigsPage() {
                 min={1}
                 value={asNumber(draft.ticketing?.promoMaxActivePerPhone, 10)}
                 onChange={(e) => setField('ticketing', 'promoMaxActivePerPhone', Number(e.target.value))}
+                aria-label="Max active promos per organiser"
               />
             </div>
             <div style={{ display: 'grid', gap: 6 }}>
@@ -512,6 +516,7 @@ export default function ConfigsPage() {
                 min={1}
                 value={asNumber(draft.ticketing?.promoMaxDays, 30)}
                 onChange={(e) => setField('ticketing', 'promoMaxDays', Number(e.target.value))}
+                aria-label="Max promotion duration (days)"
               />
             </div>
           </div>
@@ -560,7 +565,7 @@ export default function ConfigsPage() {
                 <Label>Pause message shown to customers</Label>
                 <Input
                   value={busyMessage}
-                  placeholder="The platform is temporarily paused. Please try again shortly."
+                  aria-label="Pause message shown to customers"
                   onChange={(e) => setBusyMessage(e.target.value)}
                   disabled={busyToggling}
                 />
@@ -652,7 +657,7 @@ export default function ConfigsPage() {
               type="password"
               value={dangerPassword}
               onChange={(e) => { setDangerPassword(e.target.value); setDangerError(null) }}
-              placeholder="Enter danger zone password"
+              aria-label="Danger zone password"
               autoFocus
               style={{ borderColor: dangerError ? 'var(--destructive)' : undefined }}
             />
@@ -666,7 +671,7 @@ export default function ConfigsPage() {
             <Input
               value={confirmText}
               onChange={(e) => { setConfirmText(e.target.value); setDangerError(null) }}
-              placeholder={dangerAction?.action}
+              aria-label={dangerAction?.action ? `Type ${dangerAction.action} to confirm` : 'Type action name to confirm'}
             />
           </div>
 
